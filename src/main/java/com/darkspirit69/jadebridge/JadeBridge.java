@@ -67,11 +67,13 @@ public final class JadeBridge extends JavaPlugin implements Listener {
         EffectTimes.activate(effectTimes);
         getServer().getPluginManager().registerEvents(effectTimes, this);
 
-        getServer().getScheduler().runTaskLater(this, () -> {
+        getServer().getGlobalRegionScheduler().runDelayed(this, task -> {
             for (var player : getServer().getOnlinePlayers()) {
-                if (player.hasPermission("jadebridge.admin")) {
-                    updateNotifier.notifyIfUpdateAvailable(player);
-                }
+                player.getScheduler().run(this, playerTask -> {
+                    if (player.hasPermission("jadebridge.admin")) {
+                        updateNotifier.notifyIfUpdateAvailable(player);
+                    }
+                }, null);
             }
         }, 20L * 10L);
 

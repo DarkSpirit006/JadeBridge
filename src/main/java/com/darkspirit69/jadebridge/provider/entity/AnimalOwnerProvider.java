@@ -11,6 +11,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityReference;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.OwnableEntity;
+import org.bukkit.Bukkit;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -57,7 +58,7 @@ public final class AnimalOwnerProvider implements EntityDataProvider {
     @Nullable
     private static Component nameOf(ServerLevel level, UUID uuid) {
         Entity entity = level.getEntity(uuid);
-        if (entity != null) {
+        if (entity != null && Bukkit.isOwnedByCurrentRegion(entity.getBukkitEntity())) {
             return entityName(entity);
         }
         String name = PlayerNames.lookup(level.getServer(), uuid);

@@ -20,7 +20,7 @@ public final class RateLimiter {
         this.windowMillis = windowMillis;
     }
 
-    public boolean tryAcquire(long now) {
+    public synchronized boolean tryAcquire(long now) {
         if (now - windowStart >= windowMillis) {
             windowStart = now;
             used = 0;

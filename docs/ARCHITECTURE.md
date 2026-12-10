@@ -38,8 +38,9 @@ no packet interception — Jade's channels arrive as plugin messages.
    - decode the payload strictly (trailing bytes, unknown providers and
      oversized counts reject the whole request),
    - resolve the target — block via `getBlockState`/`getBlockEntity` (only if
-     the chunk is loaded), entity via `level.getEntity(id)` with dragon parts
-     resolved through their parent,
+     the chunk is loaded and owned by the current region, see Threading below),
+     entity via `level.getEntity(id)` with an ownership check on the parent
+     before any state is read, dragon parts resolved through their parent,
    - run the reach and (for entities) the canBeTarget check; failures still
      answer, but with coordinates only,
    - collect data: providers registered for the target's class hierarchy,
@@ -57,6 +58,31 @@ priority and then registration order. Wire ids are handed out in registration
 order; because the client remaps to the server's order during the handshake,
 they only need to be deterministic. `VanillaProviders.create()` registers the
 vanilla set in the same order Jade's plugins do.
+
+## Threading (Paper and Folia)
+
+One jar targets both servers. The plugin declares `folia-supported: true` and
+schedules only through region-aware Paper APIs: the global region scheduler for
+timers and async-callback delivery, per-player entity schedulers for permission
+checks and messages. On Paper these delegate to the main thread; on Folia they
+run where the data lives. The legacy `BukkitScheduler` is never called, so the
+jar loads unchanged on Folia.
+
+`jade:*` plugin messages arrive on the sending player's region thread on Folia
+(server thread on Paper), so handlers may always read the player. Target reads
+are ownership-checked first — `BlockRequestHandler` and `EntityRequestHandler`
+answer with coordinates only / stay silent for off-region targets, and
+`AnimalOwnerProvider` falls back to the profile cache for off-region owners —
+so nothing is ever read from a foreign thread and no cross-region task hops are
+needed. Jade re-requests while the player looks at a target, so a
+boundary-blocked target recovers automatically once it shares the player's
+region.
+
+Shared mutable state is built for concurrent region threads: `LongAdder` request
+counters, `ConcurrentHashMap` for sessions and pending handshake replies,
+concurrent sets for failed-provider dedup, a synchronized fixed-window
+`RateLimiter`, and `volatile` settings fields publishing an unmodifiable
+overrides map on reload.
 
 ## Security model
 
@@ -91,10 +117,9 @@ its fabric classtweaker, which a Paper plugin cannot use:
 
 ## Testing
 
-`src/test` holds 41 JUnit tests: byte-level round trips for every wire message
+`src/test` holds 44 JUnit tests: byte-level round trips for every wire message
 (primitive values, handshake, both request types, response trimming), the
-provider registry's hierarchy/priority rules, the ViewGroup codec and the rate
-limiter. `TestEnv` bootstraps vanilla registries in-process
-(`SharedConstants`/`Bootstrap`) against the real server jar, so codecs run
-against actual vanilla data. On top of that, the plugin was smoke-tested live
-on a Paper 26.3-142 server (enable, shearable blocks, all commands).
+provider registry's hierarchy/priority rules, the ViewGroup codec, the rate
+limiter, and multi-threaded counter/rate-limiter tests. `TestEnv` bootstraps
+vanilla registries in-process (`SharedConstants`/`Bootstrap`) against the real
+server jar, so codecs run against actual vanilla data.

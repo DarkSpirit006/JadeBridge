@@ -9,8 +9,8 @@ import com.darkspirit69.jadebridge.session.JadeSession;
 import com.darkspirit69.jadebridge.session.SessionManager;
 import com.darkspirit69.jadebridge.util.ReachCheck;
 import io.netty.buffer.Unpooled;
-import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
@@ -19,6 +19,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
+import org.bukkit.Bukkit;
 import org.bukkit.craftbukkit.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
@@ -35,7 +36,7 @@ public final class EntityRequestHandler {
     private final ProviderRegistry providers;
     private final SessionManager sessions;
     private final ReachCheck reach;
-    private final Set<Object> failedProviders = new HashSet<>();
+    private final Set<Object> failedProviders = ConcurrentHashMap.newKeySet();
 
     public EntityRequestHandler(
             Plugin plugin,
@@ -82,11 +83,14 @@ public final class EntityRequestHandler {
     }
 
     private void respond(ServerPlayer player, EntityRequest request) {
-        Entity entity = resolveEntity(player.level().getEntity(request.entityId()), request.partIndex());
-        if (entity == null) {
-            // Jade's server also stays silent when the entity is gone
+        Entity parent = player.level().getEntity(request.entityId());
+        if (parent == null) {
             return;
         }
+        if (!Bukkit.isOwnedByCurrentRegion(parent.getBukkitEntity())) {
+            return;
+        }
+        Entity entity = resolveEntity(parent, request.partIndex());
 
         CompoundTag tag = request.data();
         tag.putInt("EntityId", entity.getId());
