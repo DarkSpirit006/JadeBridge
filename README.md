@@ -5,7 +5,8 @@
 # JadeBridge
 
 Server-side support for the [Jade](https://github.com/Snownee/Jade) client mod on
-[Paper](https://papermc.io/) and Purpur for Minecraft 26.3.
+[Paper](https://papermc.io/), Purpur and [Folia](https://papermc.io/software/folia)
+for Minecraft 26.3 — one jar for all three.
 
 [![Build][build-badge]][build-link]
 [![Code Quality][codefactor-badge]][codefactor-link]
@@ -35,12 +36,22 @@ JadeBridge uses bStats to collect anonymous, aggregate plugin usage statistics. 
 | --- | --- |
 | Minecraft | 26.3 |
 | Server | Paper 26.3, development bundle build 142 |
+| Folia | supported, same jar (`folia-supported: true`) |
 | Jade client | 26.3.x, protocol version `9` |
 | Java | 25 |
 
 Purpur 26.3 is intended to be compatible but has not been tested separately. The build is pinned
 to Paper's 26.3 build 142 development bundle. When changing the Minecraft or Jade target, review
 the protocol notes and feature matrix before updating the build configuration.
+
+### Folia
+
+The same jar runs on Paper, Purpur and Folia — declare `folia-supported: true` in
+`paper-plugin.yml` and no separate build is needed. JadeBridge schedules through the
+region-aware Paper API, which Folia implements natively and Paper maps onto the main
+thread, so Paper behaviour is unchanged. Targets that live in another region get the
+same position-only / silent answer as out-of-reach targets; Jade re-requests while the
+player keeps looking, so full data appears once the target shares the player's region.
 
 ## Installation
 

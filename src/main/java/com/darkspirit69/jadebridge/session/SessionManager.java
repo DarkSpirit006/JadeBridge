@@ -3,6 +3,7 @@ package com.darkspirit69.jadebridge.session;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.LongAdder;
 import com.darkspirit69.jadebridge.Settings;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -12,9 +13,9 @@ import org.bukkit.event.player.PlayerQuitEvent;
 public final class SessionManager implements Listener {
 
     private final Map<UUID, JadeSession> sessions = new ConcurrentHashMap<>();
-    private long totalBlockRequests;
-    private long totalEntityRequests;
-    private long rejectedRequests;
+    private final LongAdder totalBlockRequests = new LongAdder();
+    private final LongAdder totalEntityRequests = new LongAdder();
+    private final LongAdder rejectedRequests = new LongAdder();
 
     /**
      * Creates or replaces the session for a player that just finished a Jade handshake.
@@ -39,15 +40,15 @@ public final class SessionManager implements Listener {
     }
 
     public void countBlockRequest() {
-        totalBlockRequests++;
+        totalBlockRequests.increment();
     }
 
     public void countEntityRequest() {
-        totalEntityRequests++;
+        totalEntityRequests.increment();
     }
 
     public void countRejected() {
-        rejectedRequests++;
+        rejectedRequests.increment();
     }
 
     public int activeSessions() {
@@ -55,21 +56,21 @@ public final class SessionManager implements Listener {
     }
 
     public long totalBlockRequests() {
-        return totalBlockRequests;
+        return totalBlockRequests.sum();
     }
 
     public long totalEntityRequests() {
-        return totalEntityRequests;
+        return totalEntityRequests.sum();
     }
 
     public long rejectedRequests() {
-        return rejectedRequests;
+        return rejectedRequests.sum();
     }
 
     public void clearCounters() {
-        totalBlockRequests = 0;
-        totalEntityRequests = 0;
-        rejectedRequests = 0;
+        totalBlockRequests.reset();
+        totalEntityRequests.reset();
+        rejectedRequests.reset();
     }
 
     @EventHandler

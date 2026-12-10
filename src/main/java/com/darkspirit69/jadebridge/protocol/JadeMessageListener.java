@@ -10,8 +10,9 @@ import org.bukkit.event.player.PlayerRegisterChannelEvent;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 
 /**
- * Single entry point for all {@code jade:*} plugin messages. Paper delivers them on
- * the server thread, so handlers can touch the world directly.
+ * Single entry point for all {@code jade:*} plugin messages. Handlers run on the
+ * player's region thread on Folia (the server thread on Paper) and may read the
+ * player directly; target reads are ownership-checked in the request handlers.
  */
 public final class JadeMessageListener implements PluginMessageListener, Listener {
 

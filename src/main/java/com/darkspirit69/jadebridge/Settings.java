@@ -1,5 +1,6 @@
 package com.darkspirit69.jadebridge;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.resources.Identifier;
@@ -7,13 +8,13 @@ import org.bukkit.configuration.ConfigurationSection;
 
 public final class Settings {
 
-    private boolean enabled = true;
-    private boolean debug;
-    private boolean bStatsEnabled = true;
-    private int blockRequestLimit = 20;
-    private int entityRequestLimit = 20;
-    private int positionDeviation = 21;
-    private Map<Identifier, Object> configOverrides = Map.of();
+    private volatile boolean enabled = true;
+    private volatile boolean debug;
+    private volatile boolean bStatsEnabled = true;
+    private volatile int blockRequestLimit = 20;
+    private volatile int entityRequestLimit = 20;
+    private volatile int positionDeviation = 21;
+    private volatile Map<Identifier, Object> configOverrides = Map.of();
 
     public void load(JadeBridge plugin) {
         plugin.reloadConfig();
@@ -49,7 +50,7 @@ public final class Settings {
                 logger.warn("Ignoring invalid config override '{}': {}", key, e.getMessage());
             }
         }
-        return values;
+        return Collections.unmodifiableMap(values);
     }
 
     public boolean isEnabled() {

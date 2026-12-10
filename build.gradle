@@ -4,7 +4,7 @@ plugins {
     id 'com.gradleup.shadow' version '9.6.1'
 }
 
-def wrapperGradleVersion = '9.8.2'
+def wrapperGradleVersion = '9.9.3'
 
 group = providers.gradleProperty('group').getOrElse('com.darkspirit69')
 version = providers.gradleProperty('version').getOrElse('1.0.0')

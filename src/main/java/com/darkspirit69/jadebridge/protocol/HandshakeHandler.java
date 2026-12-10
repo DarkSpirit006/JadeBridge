@@ -6,9 +6,9 @@ import com.darkspirit69.jadebridge.provider.ProviderRegistry;
 import com.darkspirit69.jadebridge.session.SessionManager;
 import com.darkspirit69.jadebridge.util.ShearableBlocks;
 import io.netty.buffer.Unpooled;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -32,7 +32,7 @@ public final class HandshakeHandler {
     private final Settings settings;
     private final ProviderRegistry providers;
     private final SessionManager sessions;
-    private final Map<UUID, byte[]> pendingReplies = new HashMap<>();
+    private final Map<UUID, byte[]> pendingReplies = new ConcurrentHashMap<>();
 
     public HandshakeHandler(Plugin plugin, Settings settings, ProviderRegistry providers, SessionManager sessions) {
         this.plugin = plugin;

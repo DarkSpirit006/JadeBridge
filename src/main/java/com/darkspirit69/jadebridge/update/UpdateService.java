@@ -7,7 +7,11 @@ import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
-/** Coordinates asynchronous update checks and returns results on the main server thread. */
+/**
+ * Coordinates asynchronous update checks and delivers results on the global
+ * region thread; player callbacks additionally run on each player's own
+ * scheduler so permission checks and messages stay on the right thread.
+ */
 public final class UpdateService {
 
     private static final String ADMIN_PERMISSION = "jadebridge.admin";
@@ -31,20 +35,26 @@ public final class UpdateService {
         if (!player.hasPermission(ADMIN_PERMISSION)) {
             return;
         }
-        fetchAsync(result -> {
+        fetchAsync(result -> player.getScheduler().run(plugin, task -> {
             if (!player.isOnline() || !player.hasPermission(ADMIN_PERMISSION)) {
                 return;
             }
             callback.accept(result);
-        });
+        }, null));
     }
 
     public void checkForSender(CommandSender sender, Consumer<UpdateResult> callback) {
         fetchAsync(result -> {
-            if (sender instanceof Player player && (!player.isOnline() || !player.hasPermission(ADMIN_PERMISSION))) {
-                return;
+            if (sender instanceof Player player) {
+                player.getScheduler().run(plugin, task -> {
+                    if (!player.isOnline() || !player.hasPermission(ADMIN_PERMISSION)) {
+                        return;
+                    }
+                    callback.accept(result);
+                }, null);
+            } else {
+                callback.accept(result);
             }
-            callback.accept(result);
         });
     }
 
@@ -83,7 +93,7 @@ public final class UpdateService {
             }
 
             UpdateResult delivered = finalResult == null ? UpdateResult.empty() : finalResult;
-            Bukkit.getScheduler().runTask(plugin, () -> {
+            Bukkit.getGlobalRegionScheduler().run(plugin, task -> {
                 if (plugin.isEnabled()) {
                     callback.accept(delivered);
                 }

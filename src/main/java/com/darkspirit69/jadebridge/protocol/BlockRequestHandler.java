@@ -9,14 +9,15 @@ import com.darkspirit69.jadebridge.session.JadeSession;
 import com.darkspirit69.jadebridge.session.SessionManager;
 import com.darkspirit69.jadebridge.util.ReachCheck;
 import io.netty.buffer.Unpooled;
-import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import org.bukkit.Bukkit;
 import org.bukkit.craftbukkit.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
@@ -33,7 +34,7 @@ public final class BlockRequestHandler {
     private final ProviderRegistry providers;
     private final SessionManager sessions;
     private final ReachCheck reach;
-    private final Set<Object> failedProviders = new HashSet<>();
+    private final Set<Object> failedProviders = ConcurrentHashMap.newKeySet();
 
     public BlockRequestHandler(
             Plugin plugin,
@@ -86,7 +87,9 @@ public final class BlockRequestHandler {
         tag.putInt("y", pos.getY());
         tag.putInt("z", pos.getZ());
 
-        if (reach.isOutOfReach(player, pos, player.blockInteractionRange()) || !player.level().isLoaded(pos)) {
+        if (reach.isOutOfReach(player, pos, player.blockInteractionRange())
+                || !Bukkit.isOwnedByCurrentRegion(player.level().getWorld(), pos.getX() >> 4, pos.getZ() >> 4, 1)
+                || !player.level().isLoaded(pos)) {
             ReceiveData.send(player.getBukkitEntity(), plugin, tag);
             return;
         }
