@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.darkspirit69.jadebridge.TestEnv;
+import com.darkspirit69.jadebridge.compat.PlatformCompat;
 import com.darkspirit69.jadebridge.provider.JadeProvider;
 import io.netty.buffer.Unpooled;
 import java.util.List;
@@ -53,7 +54,7 @@ class BlockRequestTest {
     private static byte[] encode(BlockHitResult hit, CompoundTag data, int... providerIds) {
         RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
         ByteBufCodecs.BOOL.encode(buf, true);
-        BlockHitResult.STREAM_CODEC.encode(buf, hit);
+        PlatformCompat.writeBlockHitResult(buf, hit);
         ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, ItemStack.EMPTY);
         ByteBufCodecs.COMPOUND_TAG.encode(buf, data);
         buf.writeVarInt(providerIds.length);
@@ -92,7 +93,7 @@ class BlockRequestTest {
     void negativeProviderCountIsRejected() {
         RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
         ByteBufCodecs.BOOL.encode(buf, false);
-        BlockHitResult.STREAM_CODEC.encode(buf, 
+        PlatformCompat.writeBlockHitResult(buf,
                 new BlockHitResult(new Vec3(0, 0, 0), Direction.UP, BlockPos.ZERO, false));
         ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, ItemStack.EMPTY);
         ByteBufCodecs.COMPOUND_TAG.encode(buf, new CompoundTag());
@@ -134,7 +135,7 @@ class BlockRequestTest {
         // a two-byte VarInt id must decode as one provider, not two
         RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
         ByteBufCodecs.BOOL.encode(buf, false);
-        BlockHitResult.STREAM_CODEC.encode(buf, new BlockHitResult(new Vec3(0, 0, 0), Direction.UP, BlockPos.ZERO, false));
+        PlatformCompat.writeBlockHitResult(buf, new BlockHitResult(new Vec3(0, 0, 0), Direction.UP, BlockPos.ZERO, false));
         ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, ItemStack.EMPTY);
         ByteBufCodecs.COMPOUND_TAG.encode(buf, new CompoundTag());
         buf.writeVarInt(1);

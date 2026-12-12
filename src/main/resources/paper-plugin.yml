@@ -1,9 +1,10 @@
 name: JadeBridge
 version: '${version}'
 main: com.darkspirit69.jadebridge.JadeBridge
-api-version: '26.3'
+api-version: '${apiVersion}'
 folia-supported: true
 description: Server-side support for the Jade client mod on Paper and Folia servers.
 authors: [DarkSpirit006]
 website: https://github.com/DarkSpirit006/JadeBridge
 bootstrapper: com.darkspirit69.jadebridge.JadeBridgeBootstrap
+

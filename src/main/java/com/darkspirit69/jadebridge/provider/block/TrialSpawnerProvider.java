@@ -1,5 +1,6 @@
 package com.darkspirit69.jadebridge.provider.block;
 
+import com.darkspirit69.jadebridge.compat.PlatformCompat;
 import com.darkspirit69.jadebridge.provider.BlockContext;
 import com.darkspirit69.jadebridge.provider.BlockDataProvider;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -29,7 +30,7 @@ public final class TrialSpawnerProvider implements BlockDataProvider {
     @Override
     public void appendServerData(BlockContext context) {
         TrialSpawnerBlockEntity spawner = context.blockEntity(TrialSpawnerBlockEntity.class);
-        if (spawner.getState() != TrialSpawnerState.COOLDOWN) {
+        if (PlatformCompat.requiresTrialSpawnerCooldownState() && spawner.getState() != TrialSpawnerState.COOLDOWN) {
             return;
         }
         var stateData = spawner.getTrialSpawner().getStateData();

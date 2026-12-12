@@ -39,10 +39,12 @@ jobs:
           fi
 
       - uses: ./.github/actions/find-jar
-        id: jar
+        id: jars
 
       - uses: actions/upload-artifact@v7
         with:
-          name: plugin-jar
-          path: ${{ steps.jar.outputs.path }}
+          name: plugin-jars
+          path: |
+            ${{ steps.jars.outputs.paths }}
+            ${{ steps.jars.outputs.manifest }}
           if-no-files-found: error

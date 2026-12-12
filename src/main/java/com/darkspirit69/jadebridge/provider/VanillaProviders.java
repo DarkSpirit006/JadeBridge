@@ -1,5 +1,6 @@
 package com.darkspirit69.jadebridge.provider;
 
+import com.darkspirit69.jadebridge.compat.PlatformCompat;
 import com.darkspirit69.jadebridge.provider.block.BeehiveProvider;
 import com.darkspirit69.jadebridge.provider.block.BlockLootTableProvider;
 import com.darkspirit69.jadebridge.provider.block.BrewingStandProvider;
@@ -87,9 +88,13 @@ public final class VanillaProviders {
         registry.registerEntity(AgeableMob.class, MobGrowthProvider.INSTANCE);
         registry.registerEntity(Tadpole.class, MobGrowthProvider.INSTANCE);
         registry.registerEntity(net.minecraft.world.entity.animal.Animal.class, MobBreedingProvider.INSTANCE);
-        registry.registerEntity(Villager.class, MobBreedingProvider.INSTANCE);
+        if (PlatformCompat.supportsVillagerBreeding()) {
+            registry.registerEntity(Villager.class, MobBreedingProvider.INSTANCE);
+        }
         registry.registerEntity(Allay.class, MobBreedingProvider.INSTANCE);
-        registry.registerEntity(Villager.class, VillagerRestockProvider.INSTANCE);
+        if (PlatformCompat.supportsVillagerRestock()) {
+            registry.registerEntity(Villager.class, VillagerRestockProvider.INSTANCE);
+        }
         registry.registerEntity(Chicken.class, NextEntityDropProvider.INSTANCE);
         registry.registerEntity(Armadillo.class, NextEntityDropProvider.INSTANCE);
         registry.registerEntity(Sniffer.class, NextEntityDropProvider.INSTANCE);
