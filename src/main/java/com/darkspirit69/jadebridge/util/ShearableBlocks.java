@@ -1,12 +1,10 @@
 package com.darkspirit69.jadebridge.util;
 
+import com.darkspirit69.jadebridge.compat.PlatformCompat;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import net.minecraft.advancements.predicates.ItemPredicate;
-import net.minecraft.core.Holder;
-import net.minecraft.core.HolderSet;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -20,17 +18,13 @@ import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.entries.AlternativesEntry;
 import net.minecraft.world.level.storage.loot.entries.LootPoolEntryContainer;
 import net.minecraft.world.level.storage.loot.entries.NestedLootTable;
-import net.minecraft.world.level.storage.loot.predicates.AnyOfCondition;
-import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
-import net.minecraft.world.level.storage.loot.predicates.MatchTool;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Collects every block whose loot table drops something when broken with shears,
  * the list Jade's {@code LootTableMineableCollector} builds for the harvest tool
- * feature. Runs once per server load and after datapack reloads; the loot
- * structure fields are private, so this class owns the reflection for them.
+ * feature. Runs once per server load and after datapack reloads; version-specific
+ * loot condition and nested-table internals delegate to {@link PlatformCompat}.
  */
 public final class ShearableBlocks {
 
@@ -38,11 +32,7 @@ public final class ShearableBlocks {
 
     private static final Field POOLS = field(LootTable.class, "pools");
     private static final Field ENTRIES = field(LootPool.class, "entries");
-    private static final Field POOL_CONDITION = field(LootPool.class, "condition");
-    private static final Field ENTRY_CONDITION = field(LootPoolEntryContainer.class, "condition");
     private static final Field CHILDREN = field(AlternativesEntry.class.getSuperclass(), "children");
-    private static final Field TERMS = field(AnyOfCondition.class.getSuperclass(), "terms");
-    private static final Field NESTED_TABLES = field(NestedLootTable.class, "value");
 
     private ShearableBlocks() {
     }
@@ -92,8 +82,7 @@ public final class ShearableBlocks {
         if (entries.isEmpty()) {
             return false;
         }
-        LootItemCondition poolCondition = conditionOf(POOL_CONDITION, pool);
-        if (poolCondition != null && isCorrectConditions(poolCondition, tool)) {
+        if (PlatformCompat.matchesPoolCondition(pool, tool)) {
             return true;
         }
         for (LootPoolEntryContainer entry : entries) {
@@ -117,47 +106,14 @@ public final class ShearableBlocks {
             return false;
         }
         if (entry instanceof NestedLootTable nested) {
-            HolderSet<LootTable> tables = value(NESTED_TABLES, nested);
-            if (tables != null) {
-                for (Holder<LootTable> table : tables) {
-                    if (matches(table.value(), lootRegistries, tool)) {
-                        return true;
-                    }
+            for (LootTable table : PlatformCompat.nestedLootTables(nested, lootRegistries)) {
+                if (matches(table, lootRegistries, tool)) {
+                    return true;
                 }
             }
             return false;
         }
-        LootItemCondition condition = conditionOf(ENTRY_CONDITION, entry);
-        return condition != null && isCorrectConditions(condition, tool);
-    }
-
-    /**
-     * A block counts as shearable when the entry's single condition is a match-tool
-     * test that the shears pass, possibly nested inside an any-of condition.
-     */
-    private static boolean isCorrectConditions(LootItemCondition condition, ItemStack tool) {
-        if (condition instanceof MatchTool matchTool) {
-            ItemPredicate predicate = matchTool.predicate().orElse(null);
-            return predicate != null && predicate.test(tool);
-        }
-        if (condition instanceof AnyOfCondition) {
-            HolderSet<LootItemCondition> terms = value(TERMS, condition);
-            if (terms != null) {
-                for (Holder<LootItemCondition> child : terms) {
-                    if (isCorrectConditions(child.value(), tool)) {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
-    }
-
-    @Nullable
-    private static LootItemCondition conditionOf(@Nullable Field field, Object owner) {
-        Optional<Holder<LootItemCondition>> condition = value(field, owner);
-        return condition == null ? null
-                : condition.map((@NonNull Holder<LootItemCondition> holder) -> holder.value()).orElse(null);
+        return PlatformCompat.matchesEntryCondition(entry, tool);
     }
 
     private static List<LootPool> poolsOf(LootTable table) {

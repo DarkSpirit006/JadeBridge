@@ -16,6 +16,7 @@ import org.bstats.bukkit.Metrics;
 import io.papermc.paper.event.server.ServerResourcesReloadedEvent;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.server.ServerLoadEvent;
 import org.bukkit.permissions.Permission;
 import org.bukkit.permissions.PermissionDefault;
@@ -35,6 +36,15 @@ public final class JadeBridge extends JavaPlugin implements Listener {
 
     @Override
     public void onEnable() {
+        String runningVersion = getServer().getMinecraftVersion();
+        String expectedVersion = com.darkspirit69.jadebridge.compat.PlatformCompat.targetMinecraftVersion();
+        if (!expectedVersion.equals(runningVersion)) {
+            getSLF4JLogger().error("This JadeBridge build targets Minecraft " + expectedVersion
+                    + ", but the server is running Minecraft " + runningVersion
+                    + ". Install JadeBridge-" + getPluginMeta().getVersion() + "-mc" + runningVersion + ".jar instead.");
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
         registerPermissions();
         saveDefaultConfig();
         settings = new Settings();
@@ -77,7 +87,7 @@ public final class JadeBridge extends JavaPlugin implements Listener {
             }
         }, 20L * 10L);
 
-        getSLF4JLogger().info("JadeBridge enabled: protocol "
+        getSLF4JLogger().info("JadeBridge enabled for Minecraft " + expectedVersion + ": protocol "
                 + JadeProtocol.PROTOCOL_VERSION + ", "
                 + providers.blockProviderCount() + " block and "
                 + providers.entityProviderCount() + " entity data providers");
@@ -86,6 +96,19 @@ public final class JadeBridge extends JavaPlugin implements Listener {
     @Override
     public void onDisable() {
         ShearableBlocks.invalidate();
+    }
+
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        var player = event.getPlayer();
+        if (!player.hasPermission("jadebridge.admin")) {
+            return;
+        }
+        player.getScheduler().runDelayed(this, task -> {
+            if (player.isOnline() && player.hasPermission("jadebridge.admin")) {
+                updateNotifier.notifyIfUpdateAvailable(player);
+            }
+        }, null, 20L * 3L);
     }
 
     @EventHandler

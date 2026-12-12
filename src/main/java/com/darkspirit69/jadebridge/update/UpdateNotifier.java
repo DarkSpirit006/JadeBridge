@@ -3,11 +3,12 @@ package com.darkspirit69.jadebridge.update;
 import com.darkspirit69.jadebridge.JadeBridge;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
-/** Presents update results to administrators and command senders. */
+/** Presents compatibility-aware update results to administrators and command senders. */
 public final class UpdateNotifier {
 
     private static final String PROJECT_URL = "https://modrinth.com/project/jadebridge";
@@ -26,10 +27,7 @@ public final class UpdateNotifier {
             if (!result.hasRelease() || !updateService.isNewer(result.latestVersion(), installed)) {
                 return;
             }
-            int versionsBehind = updateService.countVersionsBehind(result, installed);
-            player.sendMessage(Component.text("JadeBridge is " + versionsBehind + " " + versionWord(versionsBehind) + " behind.", NamedTextColor.GOLD));
-            player.sendMessage(Component.text("Download the newest version here:", NamedTextColor.YELLOW));
-            player.sendMessage(updateLink());
+            sendUpdateAvailableDetails(player, installed, result);
         });
     }
 
@@ -39,30 +37,62 @@ public final class UpdateNotifier {
 
     private void sendVersionResult(CommandSender sender, UpdateResult result) {
         String installed = plugin.getPluginMeta().getVersion();
-        if (!result.hasRelease()) {
-            sender.sendMessage(Component.text("Current version: v" + installed, NamedTextColor.GOLD));
-            sender.sendMessage(Component.text("Could not determine the latest Modrinth version.", NamedTextColor.RED));
-            return;
-        }
+        String serverMc = result.supportedMinecraftVersion() != null
+                ? result.supportedMinecraftVersion()
+                : updateService.serverMinecraftVersion();
 
-        sender.sendMessage(Component.text("Current version: v" + installed, NamedTextColor.GOLD));
-        if (!updateService.isNewer(result.latestVersion(), installed)) {
-            sender.sendMessage(Component.text("JadeBridge is up to date.", NamedTextColor.GREEN));
-            return;
-        }
+        sender.sendMessage(Component.text(
+                "Current version: v" + installed + " (Minecraft " + (serverMc == null || serverMc.isBlank() ? "unknown" : serverMc) + ")",
+                NamedTextColor.GOLD));
 
-        int versionsBehind = updateService.countVersionsBehind(result, installed);
-        sender.sendMessage(Component.text("JadeBridge is " + versionsBehind + " " + versionWord(versionsBehind) + " behind.", NamedTextColor.GOLD));
-        sender.sendMessage(Component.text("Download the newest version here:", NamedTextColor.YELLOW));
-        sender.sendMessage(updateLink());
+        switch (result.status()) {
+            case UNSUPPORTED_MINECRAFT -> sender.sendMessage(Component.text(
+                    "Could not determine a supported server Minecraft version for update checks.",
+                    NamedTextColor.RED));
+            case CHECK_FAILED -> sender.sendMessage(Component.text(
+                    "Could not check Modrinth for JadeBridge updates compatible with Minecraft " + serverMc + ".",
+                    NamedTextColor.RED));
+            case NO_COMPATIBLE_RELEASE -> sender.sendMessage(Component.text(
+                    "No stable Modrinth release of JadeBridge is published yet for Minecraft " + serverMc + ".",
+                    NamedTextColor.YELLOW));
+            case RELEASE_FOUND -> {
+                if (!updateService.isNewer(result.latestVersion(), installed)) {
+                    sender.sendMessage(Component.text(
+                            "JadeBridge is up to date for Minecraft " + result.supportedMinecraftVersion() + ".",
+                            NamedTextColor.GREEN));
+                    return;
+                }
+                sendUpdateAvailableDetails(sender, installed, result);
+            }
+        }
     }
 
-    private String versionWord(int count) {
+    private void sendUpdateAvailableDetails(CommandSender recipient, String installed, UpdateResult result) {
+        int versionsBehind = updateService.countVersionsBehind(result, installed);
+        recipient.sendMessage(Component.text(
+                "JadeBridge is " + versionsBehind + " " + versionWord(versionsBehind)
+                        + " behind (v" + installed + " -> v" + result.latestVersion()
+                        + " for Minecraft " + result.supportedMinecraftVersion() + ").",
+                NamedTextColor.GOLD));
+        recipient.sendMessage(Component.text(
+                "Artifact: " + result.primaryJarFilename(),
+                NamedTextColor.YELLOW));
+        String targetUrl = result.versionPageUrl() != null ? result.versionPageUrl()
+                : (result.downloadUrl() != null ? result.downloadUrl() : PROJECT_URL);
+        recipient.sendMessage(updateLink(targetUrl, result.downloadUrl()));
+    }
+
+    private static String versionWord(int count) {
         return count == 1 ? "version" : "versions";
     }
 
-    private Component updateLink() {
-        return Component.text(PROJECT_URL, NamedTextColor.AQUA)
-                .clickEvent(ClickEvent.openUrl(PROJECT_URL));
+    private static Component updateLink(String url, String directDownloadUrl) {
+        Component link = Component.text(url, NamedTextColor.AQUA)
+                .clickEvent(ClickEvent.openUrl(url));
+        if (directDownloadUrl != null && !directDownloadUrl.equals(url)) {
+            link = link.hoverEvent(HoverEvent.showText(
+                    Component.text("Direct JAR: " + directDownloadUrl, NamedTextColor.GRAY)));
+        }
+        return link;
     }
 }

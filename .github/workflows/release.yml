@@ -57,17 +57,19 @@ jobs:
         run: bash ./gradlew clean build "-Pversion=$VERSION"
 
       - uses: ./.github/actions/find-jar
-        id: jar
+        id: jars
 
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           TAG: ${{ steps.release.outputs.tag }}
-          JAR_PATH: ${{ steps.jar.outputs.path }}
+          JAR_PATHS: ${{ steps.jars.outputs.paths }}
           TARGET_SHA: ${{ github.sha }}
         run: |
-          gh release create "$TAG" "$JAR_PATH" \
+          set -euo pipefail
+          mapfile -t jars <<< "$JAR_PATHS"
+          gh release create "$TAG" "${jars[@]}" \
             --repo "$REPOSITORY" \
             --target "$TARGET_SHA" \
             --title "JadeBridge ${TAG#v}" \

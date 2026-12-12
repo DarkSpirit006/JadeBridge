@@ -1,0 +1,45 @@
+def minecraftTargets = [
+    [
+        id                : 'mc26_1_2',
+        minecraftVersion  : '26.1.2',
+        paperApiVersion   : '26.1.2',
+        paperDevBundle    : '26.1.2.build.74-stable',
+        paperChannel      : 'STABLE',
+        jadeProtocol      : '9',
+        jadeReference     : '26.1.9+fabric / 26.1.12+neoforge',
+        javaRelease       : 25,
+    ],
+    [
+        id                : 'mc26_2',
+        minecraftVersion  : '26.2',
+        paperApiVersion   : '26.2',
+        paperDevBundle    : '26.2.build.135-stable',
+        paperChannel      : 'STABLE',
+        jadeProtocol      : '9',
+        jadeReference     : '26.2.11+fabric / 26.2.10+neoforge',
+        javaRelease       : 25,
+    ],
+    [
+        id                : 'mc26_3',
+        minecraftVersion  : '26.3',
+        paperApiVersion   : '26.3',
+        paperDevBundle    : '26.3.build.273-stable',
+        paperChannel      : 'STABLE',
+        jadeProtocol      : '9',
+        jadeReference     : '26.3.5+fabric / 26.3.5+neoforge',
+        javaRelease       : 25,
+    ],
+    [
+        id                : 'mc26_4',
+        minecraftVersion  : '26.4',
+        paperApiVersion   : '26.4',
+        paperDevBundle    : '26.4.build.58-alpha',
+        paperChannel      : 'ALPHA',
+        jadeProtocol      : '9',
+        jadeReference     : '26.4.1+fabric / 26.4.1+neoforge',
+        javaRelease       : 25,
+    ],
+].asImmutable()
+
+ext.minecraftTargets = minecraftTargets
+ext.minecraftTargetsById = minecraftTargets.collectEntries { [(it.id): it] }.asImmutable()

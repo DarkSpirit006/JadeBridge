@@ -1,9 +1,10 @@
 # The Jade wire protocol
 
-Everything below was read out of the Jade 26.3.4 sources (`snownee.jade.network`
-and `snownee.jade.impl`, branch `26.3-fabric`); the byte-level layouts are
-covered by JadeBridge's unit tests. Jade's protocol version for the 26.x line
-is `"9"`.
+Everything below was verified against the Jade sources (`snownee.jade.network`
+and `snownee.jade.impl`) across branches `26.1-fabric`, `26.2-fabric`,
+`26.3-fabric` and `26.4-fabric`; the byte-level layouts are covered by
+JadeBridge's unit tests on every target. Jade's protocol version across all
+supported 26.x releases (`26.1.2`, `26.2`, `26.3`, `26.4`) is `"9"`.
 
 ## Channels
 
@@ -35,7 +36,7 @@ session and answers on `jade:server_handshake` with, in order:
    ids (VarInt each) of every block whose loot table drops something when broken
    with shears, plus tripwire. Jade uses this list for its harvest-tool feature
    (`LootTableMineableCollector`).
-3. **Block provider ids** — VarInt count, then `Identifier`s.
+3. **Block provider ids** — VarInt count, then distinct `Identifier`s.
 4. **Entity provider ids** — same layout.
 
 The provider id lists are in the server's own registration order. The client
@@ -62,7 +63,7 @@ requests with unknown ids or trailing bytes are dropped.
 | Field | Codec |
 | --- | --- |
 | showDetails | BOOL |
-| hit | `BlockHitResult.STREAM_CODEC` |
+| hit | `FriendlyByteBuf` block-hit layout (`26.1.2`/`26.2`) / `BlockHitResult.STREAM_CODEC` (`26.3`/`26.4`, identical wire bytes) |
 | serversideRep | `ItemStack.OPTIONAL_STREAM_CODEC` — the client's pick-block item |
 | data | `COMPOUND_TAG` — client-side state, contains the `SortItems` marker |
 | providers | VarInt count + VarInt ids |
@@ -82,8 +83,7 @@ requests with unknown ids or trailing bytes are dropped.
 
 Answers travel on `jade:receive_data` as a single `COMPOUND_TAG`:
 
-- block answers carry `x` / `y` / `z` (ints) and `BlockId` (the raw block
-  registry id);
+- block answers carry `x` / `y` / `z` (ints);
 - entity answers carry `EntityId` (int);
 - every data provider that produced data appends its value **under its uid
   string key** as a `ByteArrayTag` holding the raw codec bytes — Jade's
@@ -110,14 +110,13 @@ oversized answers degrade the same way they do with Jade's own server.
   measured from the player's block position. Out-of-reach or unloaded targets
   still get an answer, but with coordinates only — same as Jade's server. The
   deviation defaults to 21 blocks.
-- **Targetable entities (Jade 26.3).** Removed entities, spectators, the
-  player's own vehicle, non-pickable dragon bodies and invisible entities
-  without armor also get the coordinates-only answer.
+- **Targetable entities.** Removed entities, spectators, the player's own
+  vehicle, non-pickable dragon bodies and invisible entities without armor get
+  the coordinates-only answer.
 - **Missing entities** get no answer at all.
 - **Entity resolution** goes through `level.getEntity(id)` — never a scan — with
   dragon part indices resolved via `EnderDragon.getSubEntities()`.
 - **Rate limits.** JadeBridge allows 20 block and 20 entity requests per player
-  per second by default (configurable). Jade 26.3's own server throttles all
-  requests at 20/s combined; the client normally asks a few times per second.
+  per second by default (configurable).
 - **Size caps.** Incoming payloads over 32 KiB (vanilla's custom payload limit)
   and anything that does not decode cleanly are dropped silently.

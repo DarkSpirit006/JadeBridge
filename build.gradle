@@ -1,8 +1,12 @@
+import groovy.json.JsonOutput
+
 plugins {
-    id 'java'
-    id 'io.papermc.paperweight.userdev' version '2.0.0-beta.24'
-    id 'com.gradleup.shadow' version '9.6.1'
+    id 'base'
+    id 'io.papermc.paperweight.userdev' version '2.0.0-beta.24' apply false
+    id 'com.gradleup.shadow' version '9.6.1' apply false
 }
+
+apply from: rootProject.file('gradle/targets.gradle')
 
 def wrapperGradleVersion = '9.9.3'
 
@@ -10,60 +14,192 @@ group = providers.gradleProperty('group').getOrElse('com.darkspirit69')
 version = providers.gradleProperty('version').getOrElse('1.0.0')
 description = 'Server-side support for the Jade client mod on Paper servers'
 
+// Kept in root build.gradle so existing shields.io dynamic badges continue to resolve Java 25+
+def defaultJavaLanguageVersion = JavaLanguageVersion.of(25)
+
 tasks.named('wrapper', org.gradle.api.tasks.wrapper.Wrapper) {
     gradleVersion = wrapperGradleVersion
     distributionType = org.gradle.api.tasks.wrapper.Wrapper.DistributionType.BIN
 }
 
-java {
-    toolchain.languageVersion = JavaLanguageVersion.of(25)
+def targetProjects = minecraftTargets.collect { target ->
+    [target: target, project: project(":targets:${target.id}")]
 }
 
-repositories {
-    mavenCentral()
-}
+subprojects { sub ->
+    def target = rootProject.ext.minecraftTargetsById[sub.name]
+    if (target == null) {
+        return
+    }
 
-dependencies {
-    paperweight.paperDevBundle('26.3.build.142-beta')
+    sub.group = rootProject.group
+    sub.version = rootProject.version
+    sub.description = "${rootProject.description} (Minecraft ${target.minecraftVersion})"
 
-    implementation 'org.bstats:bstats-bukkit:3.2.1'
+    sub.apply plugin: 'java'
+    sub.apply plugin: 'io.papermc.paperweight.userdev'
+    sub.apply plugin: 'com.gradleup.shadow'
 
-    testImplementation platform('org.junit:junit-bom:6.1.3')
-    testImplementation 'org.junit.jupiter:junit-jupiter'
-    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-}
+    sub.java {
+        toolchain.languageVersion = JavaLanguageVersion.of(target.javaRelease as int)
+    }
 
-tasks.named('jar') {
-    enabled = false
-}
+    sub.repositories {
+        mavenCentral()
+    }
 
-tasks.named('shadowJar') {
-    archiveClassifier = ''
-    relocate 'org.bstats', 'com.darkspirit69.jadebridge.lib.bstats'
-}
+    sub.dependencies {
+        paperweight.paperDevBundle(target.paperDevBundle as String)
 
-tasks.withType(JavaCompile).configureEach {
-    options.encoding = 'UTF-8'
-    options.release = 25
-}
+        implementation 'org.bstats:bstats-bukkit:3.2.1'
 
-javadoc {
-    options.encoding = 'UTF-8'
-}
+        testImplementation platform('org.junit:junit-bom:6.1.3')
+        testImplementation 'org.junit.jupiter:junit-jupiter'
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    }
 
-processResources {
-    def props = [version: project.version]
-    inputs.properties props
-    filteringCharset 'UTF-8'
-    filesMatching('paper-plugin.yml') {
-        expand props
+    sub.sourceSets {
+        main {
+            java.srcDirs = [
+                rootProject.file('src/main/java'),
+                sub.file('src/main/java'),
+            ]
+            resources.srcDirs = [
+                rootProject.file('src/main/resources'),
+                sub.file('src/main/resources'),
+            ]
+        }
+        test {
+            java.srcDirs = [
+                rootProject.file('src/test/java'),
+                sub.file('src/test/java'),
+            ]
+            resources.srcDirs = [
+                rootProject.file('src/test/resources'),
+                sub.file('src/test/resources'),
+            ]
+        }
+    }
+
+    sub.tasks.named('jar') {
+        enabled = false
+    }
+
+    sub.tasks.named('shadowJar') {
+        archiveBaseName = rootProject.name
+        archiveVersion = "${rootProject.version}-mc${target.minecraftVersion}"
+        archiveClassifier = ''
+        relocate 'org.bstats', 'com.darkspirit69.jadebridge.lib.bstats'
+    }
+
+    sub.tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+        options.release = target.javaRelease as int
+    }
+
+    sub.tasks.named('javadoc', Javadoc) {
+        options.encoding = 'UTF-8'
+    }
+
+    sub.tasks.named('processResources', ProcessResources) {
+        def props = [
+            version   : rootProject.version.toString(),
+            apiVersion: target.paperApiVersion.toString(),
+        ]
+        inputs.properties(props)
+        filteringCharset = 'UTF-8'
+        filesMatching('paper-plugin.yml') {
+            expand(props)
+        }
+    }
+
+    sub.tasks.named('test', Test) {
+        useJUnitPlatform()
+        testLogging {
+            events 'failed', 'skipped'
+            exceptionFormat = 'full'
+        }
     }
 }
 
-tasks.named('test') {
-    useJUnitPlatform()
-    testLogging {
-        events 'failed', 'skipped'
-        exceptionFormat 'full'
+def collectTargetJars = tasks.register('collectTargetJars', Copy) {
+    group = 'build'
+    description = 'Copies all built target plugin JARs into root build/libs.'
+    into layout.buildDirectory.dir('libs')
+    targetProjects.each { entry ->
+        from(entry.project.tasks.named('shadowJar'))
+    }
+}
+
+def generateModrinthReleaseManifest = tasks.register('generateModrinthReleaseManifest') {
+    group = 'publishing'
+    description = 'Generates per-target Modrinth release metadata manifest JSON.'
+    dependsOn(collectTargetJars)
+
+    def pluginVersion = project.version.toString()
+    def targetsSnapshot = minecraftTargets
+    def outputFile = layout.buildDirectory.file('modrinth/release-manifest.json')
+
+    inputs.property('pluginVersion', pluginVersion)
+    inputs.property('targets', targetsSnapshot.toString())
+    outputs.file(outputFile)
+
+    doLast {
+        def entries = targetsSnapshot.collect { target ->
+            def mc = target.minecraftVersion as String
+            def jarName = "${rootProject.name}-${pluginVersion}-mc${mc}.jar"
+            [
+                targetId        : target.id,
+                name            : "JadeBridge ${pluginVersion} (Minecraft ${mc})",
+                version_number  : "${pluginVersion}+mc${mc}",
+                version_type    : 'release',
+                game_versions   : [mc],
+                loaders         : ['paper', 'purpur', 'folia'],
+                featured        : true,
+                primary_file    : jarName,
+                artifact_path   : "build/libs/${jarName}",
+                paper_api       : target.paperApiVersion,
+                paper_dev_bundle: target.paperDevBundle,
+                paper_channel   : target.paperChannel,
+                jade_protocol   : target.jadeProtocol,
+            ]
+        }
+        def manifest = [
+            project_slug  : 'jadebridge',
+            project_id    : 'XeuhYV2X',
+            plugin_version: pluginVersion,
+            git_tag       : "v${pluginVersion}",
+            releases      : entries,
+        ]
+        def file = outputFile.get().asFile
+        file.parentFile.mkdirs()
+        file.setText(JsonOutput.prettyPrint(JsonOutput.toJson(manifest)) + '\n', 'UTF-8')
+    }
+}
+
+minecraftTargets.each { target ->
+    def capId = target.id.capitalize()
+    tasks.register("build${capId}", Copy) {
+        group = 'build'
+        description = "Builds and tests JadeBridge for Minecraft ${target.minecraftVersion} (${target.id}) and copies its JAR into build/libs."
+        dependsOn(":targets:${target.id}:build")
+        from(project(":targets:${target.id}").tasks.named('shadowJar'))
+        into layout.buildDirectory.dir('libs')
+    }
+}
+
+tasks.named('assemble') {
+    dependsOn(collectTargetJars, generateModrinthReleaseManifest)
+}
+
+tasks.named('check') {
+    targetProjects.each { entry ->
+        dependsOn(entry.project.tasks.named('check'))
+    }
+}
+
+tasks.named('clean') {
+    targetProjects.each { entry ->
+        dependsOn(entry.project.tasks.named('clean'))
     }
 }

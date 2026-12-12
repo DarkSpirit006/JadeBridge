@@ -29,12 +29,16 @@ public final class ProviderRegistry {
 
     public void registerBlock(Class<?> targetClass, BlockDataProvider provider) {
         blockEntries.add(new Entry(targetClass, provider));
-        blockById.add(provider);
+        if (!blockById.contains(provider)) {
+            blockById.add(provider);
+        }
     }
 
     public void registerEntity(Class<?> targetClass, EntityDataProvider provider) {
         entityEntries.add(new Entry(targetClass, provider));
-        entityById.add(provider);
+        if (!entityById.contains(provider)) {
+            entityById.add(provider);
+        }
     }
 
     @Nullable

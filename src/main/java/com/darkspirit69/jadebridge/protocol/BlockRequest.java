@@ -1,5 +1,6 @@
 package com.darkspirit69.jadebridge.protocol;
 
+import com.darkspirit69.jadebridge.compat.PlatformCompat;
 import com.darkspirit69.jadebridge.provider.JadeProvider;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,7 +26,7 @@ public record BlockRequest(
 
     public static BlockRequest decode(RegistryFriendlyByteBuf buf, java.util.function.IntFunction<JadeProvider> providerById) {
         boolean showDetails = ByteBufCodecs.BOOL.decode(buf);
-        BlockHitResult hit = BlockHitResult.STREAM_CODEC.decode(buf);
+        BlockHitResult hit = PlatformCompat.readBlockHitResult(buf);
         ItemStack serversideRep = ItemStack.OPTIONAL_STREAM_CODEC.decode(buf);
         CompoundTag data = ByteBufCodecs.COMPOUND_TAG.decode(buf);
         int count = buf.readVarInt();

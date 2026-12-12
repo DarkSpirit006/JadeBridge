@@ -3,20 +3,33 @@
 ## Layout
 
 ```
+gradle/targets.gradle                  central Minecraft target catalogue
 src/main/java/com/darkspirit69/jadebridge/
-├── JadeBridge.java          lifecycle: channels, listeners, shearable blocks
-├── JadeBridgeBootstrap.java Brigadier command lifecycle (paper plugins have
-│                            no commands section in their descriptor)
-├── JadeProtocol.java        channel names, protocol version, size caps
-├── Settings.java            config.yml
-├── command/                 /jadebridge subcommands
-├── protocol/                one class per wire message + request handlers
-├── provider/                provider SPI, registry, vanilla implementations
-│   ├── block/               13 block providers
-│   └── entity/              12 entity providers
-├── session/                 handshake state, rate limiting, counters
-└── util/                    reflection, reach check, effect times, shearable blocks
+├── JadeBridge.java                    lifecycle: target check, channels, listeners, shearable blocks
+├── JadeBridgeBootstrap.java           Brigadier command lifecycle
+├── JadeProtocol.java                  channel names, protocol version, size caps
+├── Settings.java                      config.yml
+├── command/                           /jadebridge subcommands
+├── protocol/                          one class per wire message + request handlers
+├── provider/                          provider SPI, registry, vanilla implementations
+│   ├── block/                         13 block providers
+│   └── entity/                        11–12 entity providers (villager_restock on 26.3+)
+├── session/                           handshake state, rate limiting, counters
+├── update/                            compatibility-aware Modrinth release checker & notifier
+└── util/                              reflection, reach check, effect times, shearable blocks
+targets/
+├── mc26_1_2/src/main/java/.../compat/PlatformCompat.java
+├── mc26_2/src/main/java/.../compat/PlatformCompat.java
+├── mc26_3/src/main/java/.../compat/PlatformCompat.java
+└── mc26_4/src/main/java/.../compat/PlatformCompat.java
 ```
+
+Each `:targets:mc*` Gradle subproject compiles the shared `src/main/java` tree plus its own
+`PlatformCompat` class against its pinned Paperweight Userdev bundle (`26.1.2`, `26.2`, `26.3`,
+`26.4`), expands `paper-plugin.yml` with its exact `api-version`, relocates bStats, and emits
+`JadeBridge-<version>-mc<minecraft>.jar`. Root `collectTargetJars` and
+`generateModrinthReleaseManifest` assemble all distributable JARs under `build/libs/` alongside
+`build/modrinth/release-manifest.json`.
 
 The NMS surface is deliberately narrow: the request handlers touch
 `ServerPlayer`/`ServerLevel`, providers read block entities and entities, and
@@ -25,9 +38,10 @@ no packet interception — Jade's channels arrive as plugin messages.
 
 ## Message flow
 
-1. Boot: `onEnable` registers the three incoming and two outgoing channels, the
-   listeners and the command; `ServerLoadEvent` (and datapack reloads) trigger
-   the shearable block collection.
+1. Boot: `onEnable` verifies `Bukkit.getServer().getMinecraftVersion()` against
+   `PlatformCompat.targetMinecraftVersion()`, registers the three incoming and
+   two outgoing channels, the listeners and the command; `ServerLoadEvent` (and
+   datapack reloads) trigger the shearable block collection.
 2. A Jade client joins and sends `jade:client_handshake`.
    `HandshakeHandler` validates the version string; on a match it opens a
    session and answers with `ServerHandshake.encode(...)`: config overrides,
@@ -49,20 +63,39 @@ no packet interception — Jade's channels arrive as plugin messages.
    - send through `ReceiveData`, which applies Jade's 16 KiB trimming.
 4. Disconnect (`PlayerQuitEvent`) drops the session.
 
+## Compatibility-aware update checking
+
+`UpdateService` and `ModrinthReleaseClient` query Modrinth's
+`GET /v2/project/jadebridge/version?game_versions=["<exact_mc>"]&include_changelog=false`
+endpoint using `Bukkit.getServer().getMinecraftVersion()`. Every candidate entry
+is locally validated for:
+
+- `version_type == "release"`,
+- exact membership of the server's Minecraft version in `game_versions` (never prefix/minor matching),
+- compatible server loader (`paper`, `purpur`, or `folia`),
+- valid `MAJOR.MINOR.PATCH` or `MAJOR.MINOR.PATCH+mc<exact_mc>` `version_number` (`VersionComparator`
+  ignores `+mc...` build metadata for SemVer precedence and rejects prerelease or mismatched suffixes),
+- safe Modrinth version ID and HTTPS primary JAR URL on Modrinth's CDN.
+
+Results and in-flight requests are cached per exact Minecraft version (6 hours when a compatible
+release exists, 15 minutes for no-release or failed checks) and delivered via Paper's global region
+scheduler and per-player entity scheduler.
+
 ## Provider registry
 
 `ProviderRegistry` mirrors Jade's `PairHierarchyLookup`: registrations are
 matched against the target's class hierarchy (block side: block class and block
-entity class, merged), ordered most-specific class first with ties broken by
-priority and then registration order. Wire ids are handed out in registration
-order; because the client remaps to the server's order during the handshake,
-they only need to be deterministic. `VanillaProviders.create()` registers the
-vanilla set in the same order Jade's plugins do.
+entity class, merged), ordered base class first and stable-sorted by priority.
+Distinct provider instances receive sequential wire IDs in registration order
+(mirroring `IHierarchyLookup.createIdMapper`); because the client remaps to the
+server's order during the handshake, they only need to be deterministic.
+`VanillaProviders.create()` registers the vanilla set in the same order Jade's
+plugins do.
 
 ## Threading (Paper and Folia)
 
-One jar targets both servers. The plugin declares `folia-supported: true` and
-schedules only through region-aware Paper APIs: the global region scheduler for
+Each target jar runs on Paper, Purpur and Folia. The plugin declares `folia-supported: true`
+and schedules only through region-aware Paper APIs: the global region scheduler for
 timers and async-callback delivery, per-player entity schedulers for permission
 checks and messages. On Paper these delegate to the main thread; on Folia they
 run where the data lives. The legacy `BukkitScheduler` is never called, so the
@@ -74,15 +107,7 @@ are ownership-checked first — `BlockRequestHandler` and `EntityRequestHandler`
 answer with coordinates only / stay silent for off-region targets, and
 `AnimalOwnerProvider` falls back to the profile cache for off-region owners —
 so nothing is ever read from a foreign thread and no cross-region task hops are
-needed. Jade re-requests while the player looks at a target, so a
-boundary-blocked target recovers automatically once it shares the player's
-region.
-
-Shared mutable state is built for concurrent region threads: `LongAdder` request
-counters, `ConcurrentHashMap` for sessions and pending handshake replies,
-concurrent sets for failed-provider dedup, a synchronized fixed-window
-`RateLimiter`, and `volatile` settings fields publishing an unmodifiable
-overrides map on reload.
+needed.
 
 ## Security model
 
@@ -105,21 +130,18 @@ Every incoming payload is untrusted:
 
 ## Reflection points
 
-Two classes own all reflection, both because Jade reaches these members through
-its fabric classtweaker, which a Paper plugin cannot use:
+Reflection is confined to `Nms`, `ShearableBlocks`, and target `PlatformCompat`:
 
 - `Nms` — `Tadpole.getTicksLeftUntilAdult()`, `Armadillo.scuteTime`,
   `Villager.lastRestockGameTime`; lookups happen once at `onLoad` and fail soft.
-- `ShearableBlocks` — the private internals of the vanilla loot structures
-  (`LootTable.pools`, `LootPool.entries`/`.condition`,
-  `LootPoolEntryContainer.condition`, composite `children`/`terms`,
-  `NestedLootTable.value`), which changed shape in Minecraft 26.3.
+- `ShearableBlocks` + `PlatformCompat` — private vanilla loot table fields
+  (`LootTable.pools`, `LootPool.entries`, `CompositeEntryBase.children`, and
+  target-specific condition/nested-table fields across 26.1.2–26.4).
 
 ## Testing
 
-`src/test` holds 44 JUnit tests: byte-level round trips for every wire message
-(primitive values, handshake, both request types, response trimming), the
-provider registry's hierarchy/priority rules, the ViewGroup codec, the rate
-limiter, and multi-threaded counter/rate-limiter tests. `TestEnv` bootstraps
-vanilla registries in-process (`SharedConstants`/`Bootstrap`) against the real
-server jar, so codecs run against actual vanilla data.
+`src/test` runs across all four Minecraft targets (55 JUnit tests per target,
+220 test executions in `./gradlew clean build`): byte-level round trips for
+every wire message, handshake ordering, response trimming, provider registry
+and per-target vanilla provider sets, `ViewGroup` encoding, rate limiting, and
+offline HTTP/SemVer tests for the compatibility-aware Modrinth update checker.

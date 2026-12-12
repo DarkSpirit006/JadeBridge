@@ -1,1 +1,8 @@
 rootProject.name = 'JadeBridge'
+
+apply from: file('gradle/targets.gradle')
+
+settings.ext.minecraftTargets.each { target ->
+    include ":targets:${target.id}"
+    project(":targets:${target.id}").projectDir = file("targets/${target.id}")
+}

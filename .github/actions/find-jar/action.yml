@@ -1,10 +1,13 @@
-name: Find plugin JAR
-description: Locates the distributable plugin JAR produced by the Gradle build.
+name: Find plugin JARs
+description: Locates and validates all expected distributable per-Minecraft-target plugin JARs produced by the Gradle build.
 
 outputs:
-  path:
-    description: Path to the plugin JAR inside build/libs.
-    value: ${{ steps.find.outputs.jar }}
+  paths:
+    description: Newline-separated list of validated plugin JAR paths inside build/libs.
+    value: ${{ steps.find.outputs.jars }}
+  manifest:
+    description: Path to the generated Modrinth release metadata manifest JSON.
+    value: ${{ steps.find.outputs.manifest }}
 
 runs:
   using: composite
@@ -12,11 +15,57 @@ runs:
     - id: find
       shell: bash
       run: |
-        jar=$(find build/libs -maxdepth 1 -type f -name '*.jar' \
-          ! -name '*-sources.jar' ! -name '*-javadoc.jar' -print -quit)
-        if [ -z "$jar" ]; then
-          echo "No plugin JAR found in build/libs" >&2
+        set -euo pipefail
+
+        manifest="build/modrinth/release-manifest.json"
+        if [ ! -f "$manifest" ]; then
+          echo "Missing Modrinth release manifest: $manifest" >&2
           exit 1
         fi
-        echo "jar=$jar" >> "$GITHUB_OUTPUT"
-        echo "Found $jar"
+
+        mapfile -t expected_jars < <(python3 - "$manifest" <<'PY'
+        import json, sys
+        with open(sys.argv[1], encoding="utf-8") as fh:
+            data = json.load(fh)
+        releases = data.get("releases", [])
+        if not releases:
+            raise SystemExit("No targets listed in release-manifest.json")
+        for entry in releases:
+            print(entry["artifact_path"])
+        PY
+        )
+
+        mapfile -t actual_jars < <(find build/libs -maxdepth 1 -type f -name '*.jar' \
+          ! -name '*-sources.jar' \
+          ! -name '*-javadoc.jar' \
+          ! -name '*-dev.jar' \
+          | LC_ALL=C sort)
+
+        expected_sorted=$(printf '%s\n' "${expected_jars[@]}" | LC_ALL=C sort)
+        actual_sorted=$(printf '%s\n' "${actual_jars[@]:-}" | sed '/^$/d')
+
+        if [ "$expected_sorted" != "$actual_sorted" ]; then
+          echo "Expected target JARs do not match build/libs contents." >&2
+          echo "Expected:" >&2
+          printf '  %s\n' "${expected_jars[@]}" >&2
+          echo "Found:" >&2
+          printf '  %s\n' "${actual_jars[@]:-(none)}" >&2
+          exit 1
+        fi
+
+        for jar in "${expected_jars[@]}"; do
+          if [ ! -s "$jar" ]; then
+            echo "Expected plugin JAR is missing or empty: $jar" >&2
+            exit 1
+          fi
+        done
+
+        {
+          echo "jars<<EOF"
+          printf '%s\n' "${expected_jars[@]}"
+          echo "EOF"
+          echo "manifest=$manifest"
+        } >> "$GITHUB_OUTPUT"
+
+        echo "Validated ${#expected_jars[@]} target plugin JARs:"
+        printf '  %s\n' "${expected_jars[@]}"

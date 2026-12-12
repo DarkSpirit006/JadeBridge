@@ -1,5 +1,6 @@
 package com.darkspirit69.jadebridge.provider.entity;
 
+import com.darkspirit69.jadebridge.compat.PlatformCompat;
 import com.darkspirit69.jadebridge.provider.EntityContext;
 import com.darkspirit69.jadebridge.provider.EntityDataProvider;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -43,7 +44,7 @@ public final class MobBreedingProvider implements EntityDataProvider {
             } else {
                 return null;
             }
-        } else if (context.entity() instanceof Villager villager) {
+        } else if (PlatformCompat.supportsVillagerBreeding() && context.entity() instanceof Villager villager) {
             time = villager.getAge();
         } else if (context.entity() instanceof Animal animal) {
             if (animal.isInLove()) {

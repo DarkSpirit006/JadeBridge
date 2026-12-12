@@ -1,12 +1,12 @@
 <div align="center">
 
-![JadeBridge logo](assets/JadeBridge.png)
+<img src="assets/JadeBridge.png" alt="JadeBridge logo" width="160">
 
 # JadeBridge
 
 Server-side support for the [Jade](https://github.com/Snownee/Jade) client mod on
 [Paper](https://papermc.io/), Purpur and [Folia](https://papermc.io/software/folia)
-for Minecraft 26.3 — one jar for all three.
+across Minecraft 26.1.2, 26.2, 26.3 and 26.4 — one target JAR per Minecraft release for all three server platforms.
 
 [![Build][build-badge]][build-link]
 [![Code Quality][codefactor-badge]][codefactor-link]
@@ -24,7 +24,7 @@ for Minecraft 26.3 — one jar for all three.
 
 JadeBridge supplies the server-side data that the Jade client cannot read on its own,
 including container contents, brewing progress, beehive contents, animal ownership,
-breeding cooldowns and villager restock timers. Players still need the Jade client mod;
+breeding cooldowns and (on 26.3+) villager restock timers. Players still need the Jade client mod;
 players without Jade are ignored.
 
 JadeBridge uses bStats to collect anonymous, aggregate plugin usage statistics. Set
@@ -32,36 +32,49 @@ JadeBridge uses bStats to collect anonymous, aggregate plugin usage statistics. 
 
 ## Compatibility
 
-| Component | Target |
-| --- | --- |
-| Minecraft | 26.3 |
-| Server | Paper 26.3, development bundle build 142 |
-| Folia | supported, same jar (`folia-supported: true`) |
-| Jade client | 26.3.x, protocol version `9` |
-| Java | 25 |
+Each Minecraft target compiles independently against its own Mojang-mapped Paper development bundle
+and produces a dedicated JAR (`JadeBridge-<version>-mc<minecraft>.jar`). Always install the JAR
+whose `-mc<minecraft>` suffix matches your server's exact Minecraft version.
 
-Purpur 26.3 is intended to be compatible but has not been tested separately. The build is pinned
-to Paper's 26.3 build 142 development bundle. When changing the Minecraft or Jade target, review
-the protocol notes and feature matrix before updating the build configuration.
+| Target ID | Minecraft | Artifact Filename | `paper-plugin.yml` `api-version` | Pinned Paper Dev Bundle | Jade Client & Protocol | Java |
+| --- | --- | --- | --- | --- | --- | --- |
+| `mc26_1_2` | `26.1.2` | `JadeBridge-<version>-mc26.1.2.jar` | `'26.1.2'` | `26.1.2.build.74-stable` | Jade 26.1.x (protocol `9`) | 25 |
+| `mc26_2` | `26.2` | `JadeBridge-<version>-mc26.2.jar` | `'26.2'` | `26.2.build.135-stable` | Jade 26.2.x (protocol `9`) | 25 |
+| `mc26_3` | `26.3` | `JadeBridge-<version>-mc26.3.jar` | `'26.3'` | `26.3.build.273-stable` | Jade 26.3.x (protocol `9`) | 25 |
+| `mc26_4` | `26.4` | `JadeBridge-<version>-mc26.4.jar` | `'26.4'` | `26.4.build.58-alpha` | Jade 26.4.x (protocol `9`) | 25 |
+
+Purpur and Folia for each target Minecraft version use the same target JAR (`folia-supported: true`).
+At startup, JadeBridge verifies `Bukkit.getServer().getMinecraftVersion()` against its compiled target
+and disables itself cleanly if the wrong target JAR was installed.
 
 ### Folia
 
-The same jar runs on Paper, Purpur and Folia — declare `folia-supported: true` in
-`paper-plugin.yml` and no separate build is needed. JadeBridge schedules through the
-region-aware Paper API, which Folia implements natively and Paper maps onto the main
-thread, so Paper behaviour is unchanged. Targets that live in another region get the
-same position-only / silent answer as out-of-reach targets; Jade re-requests while the
-player keeps looking, so full data appears once the target shares the player's region.
+Each target JAR runs on Paper, Purpur and Folia — `paper-plugin.yml` declares `folia-supported: true`
+and no separate Folia build is needed. JadeBridge schedules through the region-aware Paper API, which
+Folia implements natively and Paper maps onto the main thread, so Paper behaviour is unchanged. Targets
+that live in another region get the same position-only / silent answer as out-of-reach targets; Jade
+re-requests while the player keeps looking, so full data appears once the target shares the player's region.
 
 ## Installation
 
-1. Download the JadeBridge JAR from [Modrinth][modrinth-link] or [GitHub Releases][release-link],
-   or build it from source.
-2. Put the JAR in the server's `plugins` directory.
+1. Download the `JadeBridge-<version>-mc<minecraft>.jar` matching your server's exact Minecraft version
+   from [Modrinth][modrinth-link] or [GitHub Releases][release-link], or build it from source.
+2. Put that single JAR in the server's `plugins` directory.
 3. Start or restart the server.
-4. Make sure players have the matching Jade 26.3.x client mod installed.
+4. Make sure players have the matching Jade client mod installed for that Minecraft version.
 
 On first startup, JadeBridge creates `plugins/JadeBridge/config.yml`.
+
+## Update Checker & Modrinth Versioning
+
+- **Plugin version (`paper-plugin.yml`)**: plain `MAJOR.MINOR.PATCH` (for example `1.1.0`).
+- **GitHub Releases**: one tag `v<PLUGIN_VERSION>` attaching all target JARs (`JadeBridge-<PLUGIN_VERSION>-mc<MINECRAFT_VERSION>.jar`).
+- **Modrinth Releases**: one release entry per target JAR with `version_number` `<PLUGIN_VERSION>+mc<MINECRAFT_VERSION>`
+  (for example `1.1.0+mc26.3`), `version_type: "release"`, exact `game_versions` (`["26.3"]`), and loaders `["paper", "purpur", "folia"]`.
+- **Compatibility-aware `/jadebridge update`**: queries Modrinth for the server's exact `Bukkit.getServer().getMinecraftVersion()`,
+  validates `version_type == "release"`, exact `game_versions` membership, and SemVer precedence (ignoring `+mc...` build metadata while
+  still accepting legacy `X.Y.Z` releases with matching `game_versions`). A newer plugin release published only for another Minecraft
+  version is never offered as an update.
 
 ## Commands
 
@@ -70,10 +83,10 @@ to other roles through your permissions plugin.
 
 | Command | Description |
 | --- | --- |
-| `/jadebridge status` | Show the protocol version, active sessions and request counters |
+| `/jadebridge status` | Show the server/target Minecraft version, protocol version, active sessions and request counters |
 | `/jadebridge providers` | List registered block and entity providers |
 | `/jadebridge reload` | Reload the configuration and reset request counters |
-| `/jadebridge update` | Check the latest stable Modrinth release and show the install link |
+| `/jadebridge update` | Check the latest stable Modrinth release compatible with this server's exact Minecraft version |
 | `/jadebridge debug` | Show the current debug setting |
 | `/jadebridge debug on` | Enable debug logging |
 | `/jadebridge debug off` | Disable debug logging |
@@ -115,29 +128,41 @@ config-overrides:
 
 ## Build and test
 
-Use JDK 25. From the repository root, run:
+Use JDK 25. From the repository root, build and test all supported Minecraft targets:
 
 ```bash
-./gradlew build
+./gradlew clean build
 ```
 
-On Windows, run `gradlew.bat build` in PowerShell or Command Prompt. The build uses
-[Paperweight Userdev](https://docs.papermc.io/paper/dev/userdev/) and downloads the mapped Paper
-development bundle on the first run. No running Minecraft server is needed for the unit tests.
+Or build and test a single target (`buildMc26_1_2`, `buildMc26_2`, `buildMc26_3`, `buildMc26_4`):
 
-The test suite covers protocol decoding and encoding, handshake handling, response-size trimming,
-provider lookup, inventory view encoding and request rate limiting. The built plugin JAR is written
-to `build/libs/`.
+```bash
+./gradlew buildMc26_3
+```
 
-To publish a GitHub release, run the **Release** workflow manually. It reads the version from
-Gradle and publishes the JAR with the matching `v`-prefixed tag.
+On Windows, run `gradlew.bat clean build` in PowerShell or Command Prompt. Target definitions live in
+`gradle/targets.gradle`, and each subproject (`:targets:mc26_1_2`, `:targets:mc26_2`, `:targets:mc26_3`,
+`:targets:mc26_4`) compiles independently against its own [Paperweight Userdev](https://docs.papermc.io/paper/dev/userdev/)
+bundle. No running Minecraft server is needed for the unit tests.
+
+All distributable JARs are collected into `build/libs/` alongside the generated Modrinth metadata manifest
+at `build/modrinth/release-manifest.json`.
+
+### Publishing Releases
+
+- **GitHub Releases**: run the **Release** workflow manually (`workflow_dispatch`). It validates the Gradle
+  `X.Y.Z` version, runs `clean build`, verifies that every target JAR from `build/modrinth/release-manifest.json`
+  is present, and attaches all target JARs to tag `v<version>`.
+- **Modrinth Releases**: upload each target JAR in `build/libs/` as a separate Modrinth version entry using
+  the exact `version_number`, `game_versions`, `loaders` and `version_type` fields generated in
+  `build/modrinth/release-manifest.json`.
 
 ## Documentation
 
-- [Architecture](docs/ARCHITECTURE.md) — lifecycle, request flow and security checks
-- [Protocol notes](docs/JADE_PROTOCOL.md) — channels, payloads and handshake ordering
-- [Feature matrix](docs/JADE_FEATURE_MATRIX.md) — server-side providers and the data they return
-- [Jade version notes](docs/JADE_VERSION.md) — source version and compatibility details
+- [Architecture](docs/ARCHITECTURE.md) — multi-target layout, lifecycle, request flow and security checks
+- [Protocol notes](docs/JADE_PROTOCOL.md) — channels, payloads and handshake ordering across 26.1.2–26.4
+- [Feature matrix](docs/JADE_FEATURE_MATRIX.md) — server-side providers and per-version differences
+- [Jade version notes](docs/JADE_VERSION.md) — verified Paper bundles, Jade versions and target matrix
 
 ## Limitations
 
@@ -167,7 +192,7 @@ JadeBridge is released under the MIT License. See [LICENSE](LICENSE).
 [java-link]: https://adoptium.net/temurin/
 [gradle-badge]: https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2FDarkSpirit006%2FJadeBridge%2Frefs%2Fheads%2Fmain%2Fgradle%2Fwrapper%2Fgradle-wrapper.properties&search=gradle-%28%5B0-9.%5D%2B%29-bin&replace=%241&style=for-the-badge&logo=gradle&logoColor=white&label=Gradle&color=0f6b78&cacheSeconds=300
 [gradle-link]: https://gradle.org/
-[paper-api-badge]: https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2FDarkSpirit006%2FJadeBridge%2Frefs%2Fheads%2Fmain%2Fbuild.gradle&search=paperweight%5C.paperDevBundle%5C%28%27%28%5B0-9.%5D%2B%29%5C.build%5C.%5Cd%2B&replace=%241&style=for-the-badge&logo=papermc&logoColor=white&label=Paper%20API&color=33b5e5&cacheSeconds=300
+[paper-api-badge]: https://img.shields.io/badge/Paper%20API-26.1.2--26.4-33b5e5?style=for-the-badge&logo=papermc&logoColor=white
 [paper-link]: https://papermc.io/
 [license-badge]: https://img.shields.io/github/license/DarkSpirit006/JadeBridge?style=for-the-badge&logo=opensourceinitiative&logoColor=white&label=License
 [license-link]: LICENSE
