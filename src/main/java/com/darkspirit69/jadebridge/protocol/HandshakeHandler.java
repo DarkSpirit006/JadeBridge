@@ -53,7 +53,13 @@ public final class HandshakeHandler {
             return;
         }
 
-        if (!JadeProtocol.PROTOCOL_VERSION.equals(version)) {
+        String expectedProtocol = JadeProtocol.protocolVersion();
+        if (expectedProtocol == null) {
+            // 1.21–1.21.3 Jade clients use server_ping_v1 and never send this
+            // handshake. Do not mistake that legacy path for a protocol mismatch.
+            return;
+        }
+        if (!expectedProtocol.equals(version)) {
             // same message and channel Jade's server sends, so the client translates it
             ServerPlayer serverPlayer = ((CraftPlayer) player).getHandle();
             serverPlayer.sendSystemMessage(

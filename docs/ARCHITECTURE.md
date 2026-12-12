@@ -3,7 +3,8 @@
 ## Layout
 
 ```
-gradle/targets.gradle                  central Minecraft target catalogue
+gradle/targets.gradle                  central Minecraft target catalogue and protocol eras
+src/main/tiers/<compatibilityTier>/java/ shared version-era overrides (tier roots)
 src/main/java/com/darkspirit69/jadebridge/
 ├── JadeBridge.java                    lifecycle: target check, channels, listeners, shearable blocks
 ├── JadeBridgeBootstrap.java           Brigadier command lifecycle
@@ -24,12 +25,13 @@ targets/
 └── mc26_4/src/main/java/.../compat/PlatformCompat.java
 ```
 
-Each `:targets:mc*` Gradle subproject compiles the shared `src/main/java` tree plus its own
-`PlatformCompat` class against its pinned Paperweight Userdev bundle (`26.1.2`, `26.2`, `26.3`,
-`26.4`), expands `paper-plugin.yml` with its exact `api-version`, relocates bStats, and emits
-`JadeBridge-<version>-mc<minecraft>.jar`. Root `collectTargetJars` and
-`generateModrinthReleaseManifest` assemble all distributable JARs under `build/libs/` alongside
-`build/modrinth/release-manifest.json`.
+Each `:targets:mc*` Gradle subproject is configured to compile shared `src/main/java`, its
+`compatibilityTier` source root, and target-specific sources against its pinned Paperweight Userdev
+bundle. The 26.x targets have target-specific `PlatformCompat` implementations. The 1.21 target
+projects and their Jade protocol eras are now catalogued, but their NMS/provider tier overrides and
+legacy packet handlers remain incomplete and are not release-ready. The configured packaging path
+expands `paper-plugin.yml`, relocates bStats, and emits `JadeBridge-<version>-mc<minecraft>.jar`;
+`collectTargetJars` and `generateModrinthReleaseManifest` enumerate every catalogue entry.
 
 The NMS surface is deliberately narrow: the request handlers touch
 `ServerPlayer`/`ServerLevel`, providers read block entities and entities, and

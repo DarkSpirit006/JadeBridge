@@ -4,11 +4,11 @@ Bug reports, compatibility fixes and focused improvements are welcome.
 
 ## Set up the project
 
-- Install JDK 25.
+- Install JDK 21 and JDK 25.
 - Clone the repository.
 - Run `./gradlew clean build` (or `gradlew.bat clean build` on Windows) to build and test all
-  supported Minecraft targets (`mc26_1_2`, `mc26_2`, `mc26_3`, `mc26_4`), or run a single target
-  such as `./gradlew buildMc26_3`.
+  supported Minecraft targets (1.21–26.4; see `gradle/targets.gradle`), or run a single target
+  such as `./gradlew buildMc1_21_11`.
 
 The first build downloads Paper's mapped development bundles via Paperweight Userdev. The unit
 test suite runs across every target and does not require a running Minecraft server.
@@ -19,7 +19,7 @@ test suite runs across every target and does not require a running Minecraft ser
    `apiVersioning.json` inside the matching `paper-api` artifact for the exact `currentApiVersion` string.
 2. Inspect the corresponding upstream `Snownee/Jade` branch for `Jade.PROTOCOL_VERSION`, packet codecs,
    and `StreamServerDataProvider` changes.
-3. Add an entry to `gradle/targets.gradle` and create `targets/<targetId>/src/main/java/com/darkspirit69/jadebridge/compat/PlatformCompat.java`.
+3. Add an entry to `gradle/targets.gradle` and create the target project and place API-delta implementations in its compatibility tier or target source tree.
 4. Run `./gradlew clean build` and verify the new JAR and `build/modrinth/release-manifest.json`.
 
 ## Before opening a pull request

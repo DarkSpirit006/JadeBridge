@@ -1,10 +1,11 @@
 # The Jade wire protocol
 
-Everything below was verified against the Jade sources (`snownee.jade.network`
-and `snownee.jade.impl`) across branches `26.1-fabric`, `26.2-fabric`,
-`26.3-fabric` and `26.4-fabric`; the byte-level layouts are covered by
-JadeBridge's unit tests on every target. Jade's protocol version across all
-supported 26.x releases (`26.1.2`, `26.2`, `26.3`, `26.4`) is `"9"`.
+The packet layouts below are compared with tagged Jade sources and Jade release
+metadata across the supported 1.21–26.4 range. Wire format has six eras; protocol
+version `9` applies only to 1.21.9 and later. The 1.21–1.21.3 releases use the
+`server_ping_v1` compatibility packet rather than the later client/server
+handshake. The target catalogue records each Jade reference and protocol era in
+`gradle/targets.gradle`.
 
 ## Channels
 
@@ -20,6 +21,22 @@ supported 26.x releases (`26.1.2`, `26.2`, `26.3`, `26.4`) is `"9"`.
 on one client, so a server never sees it. Outgoing plugin messages are only
 delivered to players whose client registered the channel — that is how Jade
 itself gates delivery, and why non-Jade clients never receive anything.
+
+## Version eras
+
+| Minecraft targets | Jade release reference | Handshake / config layout | SyncData request layout | Provider-value notes |
+| --- | --- | --- | --- | --- |
+| 1.21 | 15.1.5 | `server_ping_v1`: JSON config string, shearable block ids | legacy; block request includes `BlockState` | top-level NBT `serverData` |
+| 1.21.1 | 15.8–15.11 | `server_ping_v1`: JSON config, block ids, block provider ids, entity provider ids | legacy; block request includes `BlockState` | stream provider byte arrays |
+| 1.21.3 | 16.0.4 | `server_ping_v1`: primitive config map, block ids, both provider-id lists | legacy; includes provider VarInt ids | stream provider byte arrays |
+| 1.21.4–1.21.5 | 17.x–18.x | handshake protocol `7` | legacy; includes block state | stream provider byte arrays |
+| 1.21.6–1.21.8 | Jade `19.2.0+` (latest `19.3.x`) | handshake protocol `8` | legacy; includes block state | `potion_effects` carries effects plus `updateTime` and `addTime` (the 19.2.0 wire cutoff) |
+| 1.21.9–26.4 | Jade `20.x`–`26.x` | handshake protocol `9` | modern; omits block state and includes request `CompoundTag` | stream providers; 1.21.11 Redstone stream cutoff is Jade 21.1.x |
+
+Jade 19.0.1–19.1.1 (early 1.21.6–1.21.8 releases) still serialize
+`List<MobEffectInstance>`; the final stable `19.3.x` releases serialize
+`List<Effect>`, where each entry is the effect instance followed by two 64-bit
+timestamps. Use the latter as the target wire contract.
 
 ## Handshake
 

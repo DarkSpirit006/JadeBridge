@@ -87,8 +87,9 @@ public final class JadeBridge extends JavaPlugin implements Listener {
             }
         }, 20L * 10L);
 
+        String protocol = JadeProtocol.protocolVersion();
         getSLF4JLogger().info("JadeBridge enabled for Minecraft " + expectedVersion + ": protocol "
-                + JadeProtocol.PROTOCOL_VERSION + ", "
+                + (protocol == null ? "legacy server_ping_v1" : protocol) + ", "
                 + providers.blockProviderCount() + " block and "
                 + providers.entityProviderCount() + " entity data providers");
     }

@@ -64,7 +64,8 @@ public final class JadeBridgeCommand {
         source.getSender().sendMessage(Component.text("JadeBridge " + plugin.getPluginMeta().getVersion(), NamedTextColor.GOLD));
         send(source, "Minecraft server: " + plugin.getServer().getMinecraftVersion()
                 + " (target " + com.darkspirit69.jadebridge.compat.PlatformCompat.targetMinecraftVersion() + ")");
-        send(source, "Jade protocol: " + JadeProtocol.PROTOCOL_VERSION);
+        String protocol = JadeProtocol.protocolVersion();
+        send(source, "Jade protocol: " + (protocol == null ? "legacy server_ping_v1" : protocol));
         send(source, "Debug: " + (plugin.settings().isDebug() ? "on" : "off"));
         send(source, "Active Jade sessions: " + sessions.activeSessions());
         send(source, "Block data providers: " + plugin.providers().blockProviderCount());

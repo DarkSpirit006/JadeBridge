@@ -33,15 +33,16 @@ public final class PrimitiveValue {
 
         @Override
         public void encode(ByteBuf buf, Object value) {
-            switch (value) {
-                case Boolean b -> buf.writeByte(b ? 1 : 0);
-                case Number n -> {
-                    float f = n.floatValue();
-                    if (f != (int) f) {
-                        buf.writeByte(3);
-                        ByteBufCodecs.FLOAT.encode(buf, f);
-                        break;
-                    }
+            // Keep the shared protocol module valid on Java 21 without preview flags;
+            // type-pattern switch is only final in later Java releases.
+            if (value instanceof Boolean b) {
+                buf.writeByte(b ? 1 : 0);
+            } else if (value instanceof Number n) {
+                float f = n.floatValue();
+                if (f != (int) f) {
+                    buf.writeByte(3);
+                    ByteBufCodecs.FLOAT.encode(buf, f);
+                } else {
                     int i = n.intValue();
                     if (i >= 0 && i <= Byte.MAX_VALUE - 20) {
                         buf.writeByte(i + 20);
@@ -50,11 +51,11 @@ public final class PrimitiveValue {
                         ByteBufCodecs.VAR_INT.encode(buf, i);
                     }
                 }
-                case String s -> {
-                    buf.writeByte(4);
-                    ByteBufCodecs.STRING_UTF8.encode(buf, s);
-                }
-                case null, default -> throw new IllegalArgumentException("Not a primitive value: " + value);
+            } else if (value instanceof String s) {
+                buf.writeByte(4);
+                ByteBufCodecs.STRING_UTF8.encode(buf, s);
+            } else {
+                throw new IllegalArgumentException("Not a primitive value: " + value);
             }
         }
     };

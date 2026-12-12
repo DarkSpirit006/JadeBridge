@@ -6,7 +6,7 @@
 
 Server-side support for the [Jade](https://github.com/Snownee/Jade) client mod on
 [Paper](https://papermc.io/), Purpur and [Folia](https://papermc.io/software/folia)
-across Minecraft 26.1.2, 26.2, 26.3 and 26.4 — one target JAR per Minecraft release for all three server platforms.
+across Minecraft 1.21, 1.21.1, 1.21.3–1.21.11 and 26.1.2–26.4 — one target JAR per supported Minecraft release for all three server platforms.
 
 [![Build][build-badge]][build-link]
 [![Code Quality][codefactor-badge]][codefactor-link]
@@ -23,8 +23,8 @@ across Minecraft 26.1.2, 26.2, 26.3 and 26.4 — one target JAR per Minecraft re
 </div>
 
 JadeBridge supplies the server-side data that the Jade client cannot read on its own,
-including container contents, brewing progress, beehive contents, animal ownership,
-breeding cooldowns and (on 26.3+) villager restock timers. Players still need the Jade client mod;
+including container contents, brewing progress, beehive contents, animal ownership and
+breeding cooldowns. Provider details are version-dependent; see the Jade compatibility notes. Players still need the Jade client mod;
 players without Jade are ignored.
 
 JadeBridge uses bStats to collect anonymous, aggregate plugin usage statistics. Set
@@ -36,14 +36,30 @@ Each Minecraft target compiles independently against its own Mojang-mapped Paper
 and produces a dedicated JAR (`JadeBridge-<version>-mc<minecraft>.jar`). Always install the JAR
 whose `-mc<minecraft>` suffix matches your server's exact Minecraft version.
 
-| Target ID | Minecraft | Artifact Filename | `paper-plugin.yml` `api-version` | Pinned Paper Dev Bundle | Jade Client & Protocol | Java |
-| --- | --- | --- | --- | --- | --- | --- |
-| `mc26_1_2` | `26.1.2` | `JadeBridge-<version>-mc26.1.2.jar` | `'26.1.2'` | `26.1.2.build.74-stable` | Jade 26.1.x (protocol `9`) | 25 |
-| `mc26_2` | `26.2` | `JadeBridge-<version>-mc26.2.jar` | `'26.2'` | `26.2.build.135-stable` | Jade 26.2.x (protocol `9`) | 25 |
-| `mc26_3` | `26.3` | `JadeBridge-<version>-mc26.3.jar` | `'26.3'` | `26.3.build.273-stable` | Jade 26.3.x (protocol `9`) | 25 |
-| `mc26_4` | `26.4` | `JadeBridge-<version>-mc26.4.jar` | `'26.4'` | `26.4.build.58-alpha` | Jade 26.4.x (protocol `9`) | 25 |
+| Target ID | Minecraft | Artifact Filename | Jade client protocol era | Java |
+| --- | --- | --- | --- | --- |
+| `mc1_21` | `1.21` | `JadeBridge-<version>-mc1.21.jar` | legacy ping v1 | 21 |
+| `mc1_21_1` | `1.21.1` | `JadeBridge-<version>-mc1.21.1.jar` | legacy ping v1 | 21 |
+| `mc1_21_3` | `1.21.3` | `JadeBridge-<version>-mc1.21.3.jar` | legacy ping v1 | 21 |
+| `mc1_21_4` | `1.21.4` | `JadeBridge-<version>-mc1.21.4.jar` | Jade protocol 7 | 21 |
+| `mc1_21_5` | `1.21.5` | `JadeBridge-<version>-mc1.21.5.jar` | Jade protocol 7 | 21 |
+| `mc1_21_6` | `1.21.6` | `JadeBridge-<version>-mc1.21.6.jar` | Jade protocol 8 | 21 |
+| `mc1_21_7` | `1.21.7` | `JadeBridge-<version>-mc1.21.7.jar` | Jade protocol 8 | 21 |
+| `mc1_21_8` | `1.21.8` | `JadeBridge-<version>-mc1.21.8.jar` | Jade protocol 8 | 21 |
+| `mc1_21_9` | `1.21.9` | `JadeBridge-<version>-mc1.21.9.jar` | Jade protocol 9 | 21 |
+| `mc1_21_10` | `1.21.10` | `JadeBridge-<version>-mc1.21.10.jar` | Jade protocol 9 | 21 |
+| `mc1_21_11` | `1.21.11` | `JadeBridge-<version>-mc1.21.11.jar` | Jade protocol 9 | 21 |
+| `mc26_1_2` | `26.1.2` | `JadeBridge-<version>-mc26.1.2.jar` | Jade protocol 9 | 25 |
+| `mc26_2` | `26.2` | `JadeBridge-<version>-mc26.2.jar` | Jade protocol 9 | 25 |
+| `mc26_3` | `26.3` | `JadeBridge-<version>-mc26.3.jar` | Jade protocol 9 | 25 |
+| `mc26_4` | `26.4` | `JadeBridge-<version>-mc26.4.jar` | Jade protocol 9 | 25 |
 
-Purpur and Folia for each target Minecraft version use the same target JAR (`folia-supported: true`).
+The 26.x targets are the previously validated build set. The 1.21 entries are the expanded target
+catalogue and protocol plan; they are not release-ready until their version-specific NMS/provider
+source layers and legacy packet paths are complete and verified. Do not treat them as distributable
+JARs yet.
+
+Purpur and Folia for each validated target Minecraft version use the same target JAR (`folia-supported: true`).
 At startup, JadeBridge verifies `Bukkit.getServer().getMinecraftVersion()` against its compiled target
 and disables itself cleanly if the wrong target JAR was installed.
 
@@ -128,21 +144,20 @@ config-overrides:
 
 ## Build and test
 
-Use JDK 25. From the repository root, build and test all supported Minecraft targets:
+Use JDK 21 and JDK 25 (the target toolchains are selected per Minecraft version). From the repository root, build and test all supported Minecraft targets:
 
 ```bash
 ./gradlew clean build
 ```
 
-Or build and test a single target (`buildMc26_1_2`, `buildMc26_2`, `buildMc26_3`, `buildMc26_4`):
+Or build and test a single target, for example `buildMc1_21_11` or `buildMc26_3`:
 
 ```bash
 ./gradlew buildMc26_3
 ```
 
 On Windows, run `gradlew.bat clean build` in PowerShell or Command Prompt. Target definitions live in
-`gradle/targets.gradle`, and each subproject (`:targets:mc26_1_2`, `:targets:mc26_2`, `:targets:mc26_3`,
-`:targets:mc26_4`) compiles independently against its own [Paperweight Userdev](https://docs.papermc.io/paper/dev/userdev/)
+`gradle/targets.gradle`, and each subproject (for example `:targets:mc1_21_11` or `:targets:mc26_3`) compiles independently against its own [Paperweight Userdev](https://docs.papermc.io/paper/dev/userdev/)
 bundle. No running Minecraft server is needed for the unit tests.
 
 All distributable JARs are collected into `build/libs/` alongside the generated Modrinth metadata manifest
@@ -160,7 +175,7 @@ at `build/modrinth/release-manifest.json`.
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md) — multi-target layout, lifecycle, request flow and security checks
-- [Protocol notes](docs/JADE_PROTOCOL.md) — channels, payloads and handshake ordering across 26.1.2–26.4
+- [Protocol notes](docs/JADE_PROTOCOL.md) — channels, payloads and handshake ordering across Minecraft 1.21–26.4
 - [Feature matrix](docs/JADE_FEATURE_MATRIX.md) — server-side providers and per-version differences
 - [Jade version notes](docs/JADE_VERSION.md) — verified Paper bundles, Jade versions and target matrix
 

@@ -1,9 +1,10 @@
 # Feature matrix
 
-Provider semantics below were verified across the Jade `26.1-fabric`,
-`26.2-fabric`, `26.3-fabric` and `26.4-fabric` sources; every server provider in
-Jade's vanilla, core, universal and debug plugins is accounted for. "Wire id" is
-the uid Jade's client registers the provider under.
+The 26.x provider semantics below were verified against Jade's `26.1-fabric`,
+`26.2-fabric`, `26.3-fabric` and `26.4-fabric` sources. The earlier 1.21-era
+provider changes are summarized at the end; this matrix does not claim those
+providers are implemented by the shared source tree yet. "Wire id" is the uid
+Jade's client registers the provider under.
 
 ## Block data providers (13 across all targets)
 
@@ -72,3 +73,27 @@ provide it and neither does JadeBridge.
 - Reading private vanilla members Jade reaches through its fabric
   classtweaker: done via reflection instead (`Nms`, `ShearableBlocks`,
   `PlatformCompat`), failing soft if a member moves.
+
+## 1.21-era protocol/provider cutoffs (reference matrix)
+
+This table records the target client contracts that version-specific provider
+source layers must honor. It is intentionally explicit about wire cutoffs; the
+26.x tables above describe the implementation baseline, not proof that the
+historical NMS variants currently compile.
+
+| Minecraft/Jade range | Provider contract changes |
+| --- | --- |
+| 1.21 / Jade 15.1.5 | Block providers use legacy top-level NBT (`BrewingStand`, `Bees`, `Full`, `Signal`, `HopperLocked`, furnace progress, owner and cooldown keys); no stream-provider byte-array envelope. |
+| 1.21.1–1.21.4 / Jade 15.x–17.x | Stream providers encode under their uid as byte arrays. Vanilla block providers register against `Block` subclasses; Redstone uses comparator/calibrated-sensor block entities; ObjectName uses `BlockEntity`. |
+| 1.21.5 / Jade 18.x | Vanilla block data registration moves to `BlockEntity` subclasses. `NextSniffIn` and Happy Ghast/PetArmor support are version-gated. |
+| 1.21.6–1.21.8 / Jade 19.2.0+ | Status effects switch from `List<MobEffectInstance>` to `List<Effect>` with `updateTime` and `addTime`; Jade 19.0.1–19.1.1 still has the older list. |
+| 1.21.9–1.21.10 / Jade 20.x | Animal owner uses `Component`; bookshelf provider is renamed `shelf` and supports Shelf; `ITEM_NAME` object-name fallback, copper golem wax and entity health arrive. |
+| 1.21.11 / Jade 21.1.x | Redstone switches from top-level `Signal` NBT (including Jade 21.0.1) to `minecraft:redstone` stream VarInt. |
+| 26.1+ / Jade 26.x | Debug loot-table providers are registered. `__JadeCount`, in-love breeding state, and loot table keys follow the exact 26.1–26.3 cutoffs documented in the 26.x tables. |
+
+Registration note: in Jade 1.21–1.21.4 the listed vanilla block providers target
+`Block` classes, while 1.21.5+ uses `BlockEntity` classes. `RedstoneProvider`
+remains registered on `ComparatorBlockEntity` and
+`CalibratedSculkSensorBlockEntity`; `ObjectNameProvider` remains on
+`BlockEntity`; universal `ItemStorageProvider` targets `Block` and `Entity`.
+`DebugPlugin` is absent through 1.21.11 and appears in 26.1+.
