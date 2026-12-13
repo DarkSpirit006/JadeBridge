@@ -35,9 +35,10 @@ After that configuration fix, CI compiled the configured 26.x source and reached
 `HandshakeDeferTest` cases failed because protocol lookup consulted `Bukkit.getServer()`; the
 registry-only unit test environment intentionally has no Bukkit server, so the handler returned
 without sending. Protocol selection now uses the exact target's `PlatformCompat` version, which is
-also the runtime version enforced by plugin startup. The latest PR Build check on commit
-`a6b143b72ffa8c67f176cf62c8d74a0021f59d20` passed, including all four configured target builds,
-tests, artifact scan, release manifest generation, and artifact upload.
+also the runtime version enforced by plugin startup. The Java-21-preflight implementation commit
+`9dddcc87b032f72b0a36463bed776ebd0924c0be` passed PR Build run `49061127981`, including all four
+configured target builds/tests, the Java 21 preflight compile/package check, server-class artifact
+scan, release manifest generation, and artifact upload.
 
 A separate deterministic build-graph defect was also visible: the 11 new 1.21 rows were included
 as projects in `build`, `check`, artifact collection, and release metadata despite having only
