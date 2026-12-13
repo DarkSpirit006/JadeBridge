@@ -34,10 +34,27 @@ jobs:
         env:
           BUILD_VERSION: ${{ github.event_name == 'pull_request' && format('pr.{0}', github.event.pull_request.number) || '' }}
         run: |
+          set +e
           if [ -n "$BUILD_VERSION" ]; then
-            bash ./gradlew build "-Pversion=$BUILD_VERSION"
+            bash ./gradlew build --stacktrace "-Pversion=$BUILD_VERSION" 2>&1 | tee build.log
           else
-            bash ./gradlew build
+            bash ./gradlew build --stacktrace 2>&1 | tee build.log
+          fi
+          build_status=${PIPESTATUS[0]}
+          set -e
+          if [ "$build_status" -ne 0 ]; then
+            python3 - <<'PY'
+          from pathlib import Path
+          import re
+          lines = Path('build.log').read_text(errors='replace').splitlines()
+          keys = ('What went wrong:', 'Execution failed for task', 'Could not resolve',
+                  'Could not find', 'Could not determine', 'error:', 'FAILURE: Build failed')
+          selected = [line.strip() for line in lines if any(key in line for key in keys)]
+          diagnostic = ' | '.join(selected[-8:]) or '\n'.join(lines[-15:])
+          diagnostic = re.sub(r'[%\r\n]', lambda m: {'%': '%25', '\r': '%0D', '\n': '%0A'}[m.group()], diagnostic)
+          print(f'::error title=Gradle build diagnostic::{diagnostic[:5000]}')
+          PY
+            exit "$build_status"
           fi
 
       - uses: ./.github/actions/find-jar
