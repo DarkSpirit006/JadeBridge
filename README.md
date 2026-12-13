@@ -57,9 +57,10 @@ not built, published, or supported by current artifacts.
 
 The current PR CI build and test workflow passes for the four configured 26.x target JARs, but no
 server startup/runtime compatibility is claimed. The CI artifact also contains an **experimental**
-combined JAR with exact Paper 1.21.1 and Paper 26.4 selectors. Its 1.21.1 path is limited to Jade
-15.11.1 legacy ping and the custom block-name provider; it does not provide entity requests or full
-provider parity. Neither adapter has completed a Jade client/runtime test. This experimental artifact
+combined JAR with exact Paper 1.21.1 and Paper 26.4 selectors. Its 1.21.1 path currently implements
+Jade 15.11.1 legacy ping, custom block names, and the public `minecraft:mob_growth` entity provider;
+it does not provide full 15.x provider parity. Neither adapter has completed a Jade client/runtime test.
+This experimental artifact
 is not a release/install recommendation. Spigot/CraftBukkit/Purpur/Folia compatibility for any version
 remains unverified. See [the audit](docs/SINGLE_JAR_AUDIT.md) and
 [the staged compatibility roadmap](docs/COMPATIBILITY_ROADMAP.md) for evidence and remaining gates.

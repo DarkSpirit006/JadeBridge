@@ -29,8 +29,9 @@ Only targets marked `buildable: true` in `gradle/targets.gradle` are included as
 The four 26.x targets compile the shared `src/main/java` tree plus their target-specific
 `PlatformCompat` classes against separate Paperweight Userdev bundles and produce separate JARs.
 The 1.21 catalogue rows are not normal release targets. Separately, the experimental combined artifact
-contains a Java 21 bootstrap, a narrow Paper 1.21.1/Jade 15.11.1 block-name adapter, and a Paper
-26.4 adapter reusing the modern provider core. That artifact does not implement all catalogue targets
+contains a Java 21 bootstrap, a narrow Paper 1.21.1/Jade 15.11.1 adapter (block names plus the
+public `minecraft:mob_growth` entity provider), and a Paper 26.4 adapter reusing the modern provider
+core. That artifact does not implement all catalogue targets
 or server families, and neither adapter has completed real server/client validation. This is deliberately
 not described as a universal release JAR. See [SINGLE_JAR_AUDIT.md](SINGLE_JAR_AUDIT.md) and
 [COMPATIBILITY_ROADMAP.md](COMPATIBILITY_ROADMAP.md) for constraints, evidence, and remaining gates.

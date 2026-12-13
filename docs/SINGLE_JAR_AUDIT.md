@@ -11,9 +11,9 @@ are in the Gradle build/release graph. No 1.21 artifact is emitted.
 
 The four version-target JARs remain the normal build/release outputs. CI also builds `build/experimental/JadeBridge-experimental-universal.jar`: a Java 21
 Bukkit entry point plus lazily selected Paper 1.21.1 and Paper 26.4 adapters. The 1.21.1
-adapter currently implements Jade 15.11.1 legacy ping and a narrow custom block-name provider;
-it has no entity path or full legacy provider parity. The 26.4 adapter reuses the current modern
-provider/request core. This is an experimental build artifact only. The selector deliberately rejects
+adapter currently implements Jade 15.11.1 legacy ping, custom block names, and the public
+`minecraft:mob_growth` entity provider; it does not have full legacy provider parity. The 26.4 adapter
+reuses the current modern provider/request core. This is an experimental build artifact only. The selector deliberately rejects
 all other versions and Spigot/CraftBukkit, Purpur, and Folia. No adapter startup, clean shutdown,
 Jade handshake, request, or visible tooltip has been verified on a real server/client.
 
@@ -205,8 +205,9 @@ A partial combined-JAR prototype now exists with two narrowly selected adapters:
   on Paper / Java 25+. The version-specific adapters are compiled separately so the normal target
   JARs do not gain experimental bootstrap classes. The 26.4 adapter reuses the modern handshake,
   provider registry, block/entity request handlers, settings, permissions, reach checks, and request
-  limits. The 1.21.1 path is a distinct Jade 15.11.1 legacy codec with only `jade:object_name` block
-  data; the ping advertises no entity providers and an empty shearable-block list.
+  limits. The 1.21.1 path uses distinct Jade 15.11.1 legacy codecs for `jade:object_name` block data
+  and the public `minecraft:mob_growth` entity provider. The ping advertises only those two providers
+  and an empty shearable-block list.
 - Gradle merges the Java 21 bootstrap JAR and the 26.4 target JAR (minus the old Paper descriptor
   and old Paper entry point) with the separate 26.4 adapter class into
   `build/experimental/JadeBridge-experimental-universal.jar`. It is uploaded by CI but is not in
@@ -220,10 +221,10 @@ A partial combined-JAR prototype now exists with two narrowly selected adapters:
   rejection of Java 21 for the 26.4 adapter, and a class-loader spy that ensures rejected choices
   do not request the adapter class. The build checks Java 21 main class / Java 25 adapter class
   file majors, duplicate class entries, and server/API package exclusion.
-- The 1.21.1 adapter handles a distinct Jade 15.x `server_ping_v1` packet family and custom block
-  name response, but it does not implement the complete 15.x provider set or entity-data path. No
-  mapping conversion to Spigot/CraftBukkit is claimed, and the adapter has not passed live runtime
-  mapping tests.
+- The 1.21.1 adapter handles a distinct Jade 15.x `server_ping_v1` packet family, custom block name,
+  and one public entity provider (`minecraft:mob_growth`). It does not implement the complete 15.x
+  provider set. No mapping conversion to Spigot/CraftBukkit is claimed, and it has not passed live
+  runtime mapping tests.
 
 This is not a completed vertical slice: no real server has loaded either selected adapter, and no
 clean shutdown, Jade client handshake, request, or visible tooltip has been demonstrated.

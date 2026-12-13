@@ -38,6 +38,13 @@ class Jade15EntityRequestCodecTest {
     }
 
     @Test
+    void decodesBothAdvertisedEntityProvidersInServerPingOrder() {
+        Jade15EntityRequestCodec.Request request = Jade15EntityRequestCodec.decode(
+                fixtureWithProviders(47, -1, 0, 1), RegistryAccess.EMPTY);
+        assertEquals(java.util.List.of(0, 1), request.providerIndices());
+    }
+
+    @Test
     void rejectsTruncatedTrailingUnknownDuplicateAndOversizedProviderPayloads() {
         byte[] valid = fixture(47, -1, 0);
         assertThrows(IllegalArgumentException.class,

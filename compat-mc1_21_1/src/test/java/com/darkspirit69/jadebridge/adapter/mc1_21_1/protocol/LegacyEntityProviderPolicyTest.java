@@ -9,9 +9,11 @@ import org.junit.jupiter.api.Test;
 
 class LegacyEntityProviderPolicyTest {
     @Test
-    void jadeMobGrowthIsPublicLikeThePinnedUpstreamProvider() {
+    void jadeEntityProvidersArePublicLikeThePinnedUpstreamProviders() {
         assertTrue(LegacyEntityProviderPolicy.MOB_GROWTH.isAllowed(permission -> false));
         assertTrue(LegacyEntityProviderPolicy.MOB_GROWTH.isAllowed(permission -> true));
+        assertTrue(LegacyEntityProviderPolicy.STATUS_EFFECTS.isAllowed(permission -> false));
+        assertTrue(LegacyEntityProviderPolicy.STATUS_EFFECTS.isAllowed(permission -> true));
     }
 
     @Test
@@ -26,7 +28,9 @@ class LegacyEntityProviderPolicyTest {
     void onlyAdvertisedProviderIndexHasPermissionMetadata() {
         assertTrue(LegacyEntityProviderPolicy.byWireIndex(
                 Jade15EntityRequestCodec.MOB_GROWTH_PROVIDER_INDEX).isPresent());
-        assertTrue(LegacyEntityProviderPolicy.byWireIndex(1).isEmpty());
+        assertTrue(LegacyEntityProviderPolicy.byWireIndex(
+                Jade15EntityRequestCodec.STATUS_EFFECTS_PROVIDER_INDEX).isPresent());
+        assertTrue(LegacyEntityProviderPolicy.byWireIndex(2).isEmpty());
     }
 
     @Test

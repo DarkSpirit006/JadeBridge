@@ -24,6 +24,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.animal.frog.Tadpole;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.Nameable;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -112,7 +113,8 @@ public final class Paper1211LegacyAdapter implements JadeAdapter, Listener, Plug
         }
         byte[] ping = Jade15ServerPingCodec.encode(new Jade15ServerPingCodec.ServerPing(
                 "", List.of(), List.of(Jade15BlockResponseCodec.OBJECT_NAME_PROVIDER_ID),
-                List.of(Jade15EntityResponseCodec.MOB_GROWTH_PROVIDER_ID)));
+                List.of(Jade15EntityResponseCodec.MOB_GROWTH_PROVIDER_ID,
+                        Jade15EntityResponseCodec.STATUS_EFFECTS_PROVIDER_ID)));
         player.sendPluginMessage(plugin, SERVER_PING, ping);
         plugin.getLogger().info("Sent Jade 15.11.1 server_ping_v1 to " + player.getName());
     }
@@ -185,6 +187,7 @@ public final class Paper1211LegacyAdapter implements JadeAdapter, Listener, Plug
             }
 
             Integer mobGrowthTicks = null;
+            List<MobEffectInstance> visibleEffects = List.of();
             if (request.providerIndices().contains(Jade15EntityRequestCodec.MOB_GROWTH_PROVIDER_INDEX)) {
                 if (target instanceof AgeableMob ageable) {
                     mobGrowthTicks = LegacyEntityProviderPolicy.mobGrowthTicksFromAge(ageable.getAge());
@@ -193,12 +196,17 @@ public final class Paper1211LegacyAdapter implements JadeAdapter, Listener, Plug
                             LegacyEntityProviderPolicy.tadpoleTicksLeft(tadpole));
                 }
             }
+            if (request.providerIndices().contains(Jade15EntityRequestCodec.STATUS_EFFECTS_PROVIDER_INDEX)
+                    && target instanceof LivingEntity living) {
+                visibleEffects = living.getActiveEffects().stream()
+                        .filter(MobEffectInstance::isVisible)
+                        .toList();
+            }
 
-            // Jade 15.11.1's MobGrowthProvider is public and has no permission gate; no
-            // operator/admin permission is required for this provider. Other provider IDs
-            // are rejected by the codec and are not advertised in the server ping.
+            // Jade 15.11.1's mob-growth and potion-effects providers are public and have no
+            // permission gate. Unadvertised provider IDs are rejected by the codec.
             byte[] response = Jade15EntityResponseCodec.encode(
-                    serverPlayer.serverLevel().registryAccess(), target.getId(), mobGrowthTicks);
+                    serverPlayer.serverLevel().registryAccess(), target.getId(), mobGrowthTicks, visibleEffects);
             serverPlayer.getBukkitEntity().sendPluginMessage(plugin, RECEIVE_DATA, response);
         } catch (Exception e) {
             if (plugin != null) {

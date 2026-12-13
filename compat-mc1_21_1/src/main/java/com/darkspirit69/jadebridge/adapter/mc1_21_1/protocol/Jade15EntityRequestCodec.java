@@ -11,6 +11,7 @@ import org.joml.Vector3f;
 /** Decoder for Jade 15.11.1 EntityAccessorImpl.SyncData and RequestEntityPacket.CODEC at commit 41cc9019. */
 public final class Jade15EntityRequestCodec {
     public static final int MOB_GROWTH_PROVIDER_INDEX = 0;
+    public static final int STATUS_EFFECTS_PROVIDER_INDEX = 1;
     public static final int MAX_PROVIDERS = 256;
     public static final int MAX_PACKET_BYTES = 32 * 1024;
 
@@ -47,7 +48,8 @@ public final class Jade15EntityRequestCodec {
             List<Integer> providerIndices = new ArrayList<>(count);
             for (int index = 0; index < count; index++) {
                 int providerIndex = input.readVarInt();
-                if (providerIndex != MOB_GROWTH_PROVIDER_INDEX) {
+                if (providerIndex != MOB_GROWTH_PROVIDER_INDEX
+                        && providerIndex != STATUS_EFFECTS_PROVIDER_INDEX) {
                     throw new IllegalArgumentException("Unknown Jade entity provider index: " + providerIndex);
                 }
                 if (providerIndices.contains(providerIndex)) {

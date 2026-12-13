@@ -11,12 +11,22 @@ public final class LegacyEntityProviderPolicy {
             Jade15EntityRequestCodec.MOB_GROWTH_PROVIDER_INDEX,
             Jade15EntityResponseCodec.MOB_GROWTH_PROVIDER_ID,
             null);
+    public static final Provider STATUS_EFFECTS = new Provider(
+            Jade15EntityRequestCodec.STATUS_EFFECTS_PROVIDER_INDEX,
+            Jade15EntityResponseCodec.STATUS_EFFECTS_PROVIDER_ID,
+            null);
 
     private LegacyEntityProviderPolicy() {
     }
 
     public static Optional<Provider> byWireIndex(int index) {
-        return index == MOB_GROWTH.wireIndex() ? Optional.of(MOB_GROWTH) : Optional.empty();
+        if (index == MOB_GROWTH.wireIndex()) {
+            return Optional.of(MOB_GROWTH);
+        }
+        if (index == STATUS_EFFECTS.wireIndex()) {
+            return Optional.of(STATUS_EFFECTS);
+        }
+        return Optional.empty();
     }
 
     /** Jade 15.11.1 MobGrowthProvider serializes -AgeableMob.getAge() for babies only. */

@@ -36,7 +36,8 @@ class Jade15ServerPingCodecTest {
     @Test
     void advertisesTheImplementedEntityProviderAfterTheBlockProviderList() {
         var packet = new Jade15ServerPingCodec.ServerPing(
-                "", List.of(), List.of("jade:object_name"), List.of("minecraft:mob_growth"));
+                "", List.of(), List.of("jade:object_name"),
+                List.of("minecraft:mob_growth", "minecraft:potion_effects"));
         assertEquals(packet, Jade15ServerPingCodec.decode(Jade15ServerPingCodec.encode(packet)));
     }
 
