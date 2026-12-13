@@ -11,9 +11,9 @@ Usage:
   EXPECTED_MINECRAFT=26.4 EXPECTED_JAVA=25 EXPECT_ADAPTER=active \
   ./scripts/smoke-experimental-paper.sh
 
-EXPECT_ADAPTER is either 'active' (only supported on 26.4 Paper / Java 25+)
-or 'unsupported' (the plugin must log a fail-closed diagnostic and never load
-an adapter). Set SMOKE_OUTPUT_DIR to preserve server files/logs at a chosen path.
+EXPECT_ADAPTER is either 'active' (exactly 26.4 Paper / Java 25+ or 1.21.1
+Paper / Java 21) or 'unsupported' (the plugin must log a fail-closed diagnostic
+and never load an adapter). Set SMOKE_OUTPUT_DIR to preserve server files/logs.
 EOF
 }
 
@@ -133,9 +133,18 @@ if [[ $EXPECT_ADAPTER == active ]]; then
   grep -Fq "Experimental JadeBridge adapter active for Minecraft $EXPECTED_MINECRAFT on PAPER" "$server_log" || {
     echo 'Expected adapter activation marker absent' >&2; tail -n 100 "$server_log" >&2; exit 1;
   }
-  grep -Fq 'Paper 26.4 Jade adapter registered:' "$server_log" || {
-    echo 'Paper 26.4 adapter registration marker absent (possible mapping/classloading failure)' >&2; tail -n 100 "$server_log" >&2; exit 1;
-  }
+  if [[ $EXPECTED_MINECRAFT == 26.4 ]]; then
+    grep -Fq 'Paper 26.4 Jade adapter registered:' "$server_log" || {
+      echo 'Paper 26.4 adapter registration marker absent (possible mapping/classloading failure)' >&2; tail -n 100 "$server_log" >&2; exit 1;
+    }
+  elif [[ $EXPECTED_MINECRAFT == 1.21.1 ]]; then
+    grep -Fq 'Experimental Paper 1.21.1/Jade 15.11.1 adapter active; runtime compatibility is not yet verified.' "$server_log" || {
+      echo 'Paper 1.21.1 adapter registration marker absent (possible mapping/classloading failure)' >&2; tail -n 100 "$server_log" >&2; exit 1;
+    }
+  else
+    echo "No active smoke expectation implemented for Minecraft $EXPECTED_MINECRAFT" >&2
+    exit 2
+  fi
 else
   grep -Fq 'No verified JadeBridge adapter for Minecraft ' "$server_log" || {
     echo 'Expected unsupported-combination diagnostic absent' >&2; tail -n 100 "$server_log" >&2; exit 1;
