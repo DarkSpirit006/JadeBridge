@@ -18,7 +18,7 @@ public final class AdapterSelector {
             String serverVersion,
             int javaFeature) {
         ServerPlatform platform = ServerPlatform.detect(serverName, serverVersion);
-        if ("1.21.1".equals(minecraftVersion) && platform == ServerPlatform.PAPER && javaFeature == 21) {
+        if ("1.21.1".equals(minecraftVersion) && platform == ServerPlatform.PAPER && javaFeature >= 21) {
             return Optional.of(new AdapterSelection(
                     "1.21.1", ServerPlatform.PAPER, 21, MINECRAFT_1211_ADAPTER));
         }
@@ -36,8 +36,8 @@ public final class AdapterSelector {
             String serverName,
             int javaFeature) {
         ServerPlatform platform = ServerPlatform.detect(serverName, "");
-        if ("1.21.1".equals(minecraftVersion) && platform == ServerPlatform.PAPER && javaFeature != 21) {
-            return "The experimental Minecraft 1.21.1 Paper adapter is restricted to Java 21 (found Java "
+        if ("1.21.1".equals(minecraftVersion) && platform == ServerPlatform.PAPER && javaFeature < 21) {
+            return "The experimental Minecraft 1.21.1 Paper adapter requires Java 21 or newer (found Java "
                     + javaFeature + ").";
         }
         if ("26.4".equals(minecraftVersion) && platform == ServerPlatform.PAPER && javaFeature < 25) {
@@ -45,7 +45,7 @@ public final class AdapterSelector {
                     + javaFeature + ").";
         }
         return "No experimental JadeBridge adapter for Minecraft " + minecraftVersion + " on "
-                + platform + ". Only 1.21.1 Paper/Java 21 and 26.4 Paper/Java 25+ are selectable; "
+                + platform + ". Only 1.21.1 Paper/Java 21+ and 26.4 Paper/Java 25+ are selectable; "
                 + "neither path is runtime-verified.";
     }
 }

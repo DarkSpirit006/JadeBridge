@@ -26,13 +26,15 @@ class AdapterSelectorTest {
     }
 
     @Test
-    void selectsTheExperimentalLegacyAdapterOnlyOnExactPaper1211Java21() {
-        var selected = AdapterSelector.select("1.21.1", "Paper", "Paper 1.21.1", 21);
-        assertTrue(selected.isPresent());
-        assertEquals("1.21.1", selected.get().minecraftVersion());
-        assertEquals(ServerPlatform.PAPER, selected.get().platform());
-        assertEquals(21, selected.get().minimumJava());
-        assertEquals(AdapterSelector.MINECRAFT_1211_ADAPTER, selected.get().implementationClass());
+    void selectsTheExperimentalLegacyAdapterOnPaperWithJava21OrNewer() {
+        for (int javaFeature : List.of(21, 25)) {
+            var selected = AdapterSelector.select("1.21.1", "Paper", "Paper 1.21.1", javaFeature);
+            assertTrue(selected.isPresent(), "Java " + javaFeature);
+            assertEquals("1.21.1", selected.get().minecraftVersion());
+            assertEquals(ServerPlatform.PAPER, selected.get().platform());
+            assertEquals(21, selected.get().minimumJava());
+            assertEquals(AdapterSelector.MINECRAFT_1211_ADAPTER, selected.get().implementationClass());
+        }
     }
 
     @Test
@@ -59,7 +61,10 @@ class AdapterSelectorTest {
         assertFalse(AdapterSelector.select("1.21.1", "Spigot", "Spigot 1.21.1", 21).isPresent());
         assertFalse(AdapterSelector.select("1.21.1", "Purpur", "Purpur 1.21.1", 21).isPresent());
         assertFalse(AdapterSelector.select("1.21.1", "Folia", "Folia 1.21.1", 21).isPresent());
-        assertFalse(AdapterSelector.select("1.21.1", "Paper", "Paper 1.21.1", 25).isPresent());
+        assertFalse(AdapterSelector.select("1.21.1", "Paper", "Paper 1.21.1", 20).isPresent());
+        assertTrue(AdapterSelector.select("1.21.1", "Paper", "Paper 1.21.1", 25).isPresent());
+        assertTrue(AdapterSelector.unsupportedReason("1.21.1", "Paper", 20)
+                .contains("requires Java 21 or newer"));
     }
 
     @Test

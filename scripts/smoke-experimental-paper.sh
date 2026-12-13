@@ -11,8 +11,8 @@ Usage:
   EXPECTED_MINECRAFT=26.4 EXPECTED_JAVA=25 EXPECT_ADAPTER=active \
   ./scripts/smoke-experimental-paper.sh
 
-EXPECT_ADAPTER is either 'active' (exactly 26.4 Paper / Java 25+ or 1.21.1
-Paper / Java 21) or 'unsupported' (the plugin must log a fail-closed diagnostic
+EXPECT_ADAPTER is either 'active' (26.4 Paper / Java 25+ or 1.21.1
+Paper / Java 21+) or 'unsupported' (the plugin must log a fail-closed diagnostic
 and never load an adapter). Set SMOKE_OUTPUT_DIR to preserve server files/logs.
 EOF
 }

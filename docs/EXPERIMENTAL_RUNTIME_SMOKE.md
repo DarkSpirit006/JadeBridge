@@ -6,7 +6,7 @@ This is an execution recipe with the partial operator-supplied observations reco
 
 Requirements: a clean, separate test directory per Minecraft version, Python 3, `sha256sum`, a local Paper server JAR, the combined artifact at `build/experimental/JadeBridge-experimental-universal.jar`, and a JDK of the exact requested feature version. Do not reuse a 26.4 server directory/configuration for 1.21.1; Paper reported newer-config-version warnings in the supplied cross-version log. The script starts Paper offline on loopback port 25565, accepts the Minecraft EULA only after an explicit `EULA_ACCEPTED=yes`, turns on JadeBridge debug logging, and disables bStats for the test.
 
-The current exact experimental active selections are Paper Minecraft 26.4 / Java 25+ and Paper Minecraft 1.21.1 / Java 21. The combined JAR now caps every class file at Java 21 major version 65 because Paper 1.21.1's bundled ASM 9.7.1 plugin remapper rejects major version 69 before plugin selection. The 26.4 adapter is still selected and instantiated only on Java 25+; its down-level class-file version is not proof that 26.4 server symbols remap or link correctly. Neither selection is fully runtime-verified.
+The current exact experimental active selections are Paper Minecraft 26.4 / Java 25+ and Paper Minecraft 1.21.1 / Java 21+. The combined JAR caps every class file at Java 21 major version 65 because Paper 1.21.1's bundled ASM 9.7.1 plugin remapper rejects major version 69 before plugin selection. The 26.4 adapter is selected and instantiated only on Java 25+; its down-level class-file version is not proof that 26.4 server symbols remap or link correctly. Neither adapter path is fully runtime-verified.
 
 For the Paper Minecraft 1.21.1 / Java 21 path:
 
@@ -19,6 +19,8 @@ EXPECTED_MINECRAFT=1.21.1 EXPECTED_JAVA=21 EXPECT_ADAPTER=active \
 SMOKE_OUTPUT_DIR="$PWD/build/smoke/paper-1.21.1-run-1" \
 ./scripts/smoke-experimental-paper.sh
 ```
+
+For the Paper Minecraft 1.21.1 / Java 25 alternative, use the same Paper server JAR and experimental plugin file in another fresh output directory, with `JAVA_BIN` set to the Java 25 executable and `EXPECTED_JAVA=25`. The selector accepts the Java 21 adapter on Java 25+.
 
 For the Paper Minecraft 26.4 / Java 25 path, use the identical experimental plugin file and a fresh output directory:
 
@@ -55,10 +57,10 @@ The following outcomes were reported from Windows server logs. The plugin JAR SH
 
 | Server and runtime | Remap / plugin selection | Shutdown | Jade protocol |
 | --- | --- | --- | --- |
-| Paper 1.21.1 build `1.21.1-133-ver/1.21.1@3cb8529`, Java 25.0.5.1; plugin descriptor version `pr.6` | Paper remapped the plugin in 388 ms and initialized `JadeBridgeExperimental`. The plugin then failed closed because 1.21.1 requires Java 21. The server reached `Done`; the 1.21.1 adapter was not loaded. | Not shown in the supplied log. | Not tested. |
+| Paper 1.21.1 build `1.21.1-133-ver/1.21.1@3cb8529`, Java 25.0.5.1; plugin descriptor version `pr.6` (built before Java 25 was allowed for 1.21.1) | Paper remapped the plugin in 388 ms and initialized `JadeBridgeExperimental`. That build rejected Java 25 under its then-current exact-Java-21 selector. The server reached `Done`; the adapter was not loaded. | Not shown in the supplied log. | Not tested. |
 | Purpur 26.4 build `26.4-2663-HEAD@5b02f8e`, Java 25.0.5.1 | Plugin entrypoint loaded, then correctly rejected `PURPUR`; this is unsupported-platform rejection, not a Paper 26.4 adapter test. | Not shown in the supplied log. | Not tested. |
 
-The latest Paper 1.21.1 log confirms remapper compatibility for the `pr.6`-labelled JAR used in that run, but does not establish adapter linking or mapping because it ran on Java 25 and the selector rejected before adapter loading. An earlier Paper 1.21.1 log reported configuration-version errors from a directory named `26.4`; keep separate fresh directories for each Minecraft version. The remaining required server runs are Paper 1.21.1 / Java 21, Paper 26.4 / Java 25, and an unsupported Paper version such as 1.21.3 / Java 21.
+The supplied `pr.6` log confirms remapper compatibility for the JAR used in that run, but it predates the selector correction allowing Java 25 and therefore does not test adapter linkage or mapping. Re-run the updated JAR on Paper 1.21.1 under either Java 21 or Java 25. An earlier Paper 1.21.1 log reported configuration-version errors from a directory named `26.4`; keep separate fresh directories for each Minecraft version. Paper 26.4 / Java 25 and an unsupported Paper version such as 1.21.3 / Java 21 also remain to be tested.
 
 ## Jade client handshake and data requests (manual; not automated here)
 
