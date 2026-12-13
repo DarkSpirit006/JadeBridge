@@ -72,7 +72,7 @@ The three server JARs were fetched from the operator-supplied `DarkSpirit006/pap
 | `paper-26.4-67.jar` | 26.4 | 67 | `ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215` | 25 | Not run; no local Java executable or experimental plugin JAR. |
 | `paper-1.21.3-83.jar` | 1.21.3 | 83 | `87e973e1d338e869e7fdbc4b8fadc1579d7bb0246a0e0cf6e5700ace6c8bc17e` | 21 | Not run; no local Java executable or experimental plugin JAR. |
 
-No plugin SHA-256 can be reported: there is no built experimental JAR in this workspace. CI run `49135587772` produced an Actions artifact, but its archive digest is not the inner plugin-JAR digest; the artifact has not been extracted here. Consequently none of the requested startup, adapter-selection, mapping/linkage, or shutdown outcomes was observed on these server binaries. The smoke script was not launched because its required Java binary and plugin file are absent.
+No plugin SHA-256 can be reported: there is no built experimental JAR in this workspace. CI run `49136330118` passed the build/test/package workflow on commit `143d37e` and produced Actions artifact `plugin-jars` (archive SHA-256 `03bb329ed1b8fb0adad6181764eeadef17343d97507c6ee6703c472b438e1ca1`); that archive digest is not the inner experimental plugin-JAR digest, and the artifact has not been extracted here. Consequently none of the requested startup, adapter-selection, mapping/linkage, or shutdown outcomes was observed on these server binaries. The smoke script was not launched because its required Java binary and plugin file are absent.
 
 Paperclip metadata inside each supplied JAR also specifies an extra Mojang server download before boot:
 
