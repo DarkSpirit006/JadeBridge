@@ -28,6 +28,15 @@ class Jade16ServerPingCodecTest {
     }
 
     @Test
+    void encodesThePrototypeEntityProviderAdvertisementInStableWireOrder() {
+        var ping = new Jade16ServerPingCodec.ServerPing(Map.of(), List.of(), List.of(),
+                List.of("minecraft:mob_growth", "minecraft:potion_effects"));
+        assertArrayEquals(HexFormat.of().parseHex(
+                "00000002146d696e6563726166743a6d6f625f67726f777468186d696e6563726166743a706f74696f6e5f65666665637473"),
+                Jade16ServerPingCodec.encode(ping));
+    }
+
+    @Test
     void roundTripsCompactVarintFloatStringAndProviderLists() {
         var integer = new Jade16ServerPingCodec.ServerPing(Map.of("jade:number", 300),
                 List.of(0, 300), List.of("jade:block"), List.of("minecraft:mob_growth"));

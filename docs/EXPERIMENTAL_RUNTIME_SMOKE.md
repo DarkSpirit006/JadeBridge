@@ -62,6 +62,26 @@ The following outcomes were reported from Windows server logs. The plugin JAR SH
 
 The supplied `pr.6` log confirms remapper compatibility for the JAR used in that run, but it predates the selector correction allowing Java 25 and therefore does not test adapter linkage or mapping. Re-run the updated JAR on Paper 1.21.1 under either Java 21 or Java 25. An earlier Paper 1.21.1 log reported configuration-version errors from a directory named `26.4`; keep separate fresh directories for each Minecraft version. Paper 26.4 / Java 25 and an unsupported Paper version such as 1.21.3 / Java 21 also remain to be tested.
 
+## Current requested run: blocked before server startup
+
+The three server JARs were fetched from the operator-supplied `DarkSpirit006/paper-server-jars` repository through GitHub's allowed git host and kept outside JadeBridge under `/tmp`; none is tracked or copied into the project. SHA-256 values are:
+
+| Repository file | Embedded Minecraft version (`version.json`) | Paper build identifier from filename | Server JAR SHA-256 | Requested Java | Startup / selection / mapping / shutdown |
+| --- | --- | --- | --- | --- | --- |
+| `paper-1.21.1-133.jar` | 1.21.1 | 133 | `39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9` | 21 | Not run; no local Java executable or experimental plugin JAR. |
+| `paper-26.4-67.jar` | 26.4 | 67 | `ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215` | 25 | Not run; no local Java executable or experimental plugin JAR. |
+| `paper-1.21.3-83.jar` | 1.21.3 | 83 | `87e973e1d338e869e7fdbc4b8fadc1579d7bb0246a0e0cf6e5700ace6c8bc17e` | 21 | Not run; no local Java executable or experimental plugin JAR. |
+
+No plugin SHA-256 can be reported: there is no built experimental JAR in this workspace. CI run `49135587772` produced an Actions artifact, but its archive digest is not the inner plugin-JAR digest; the artifact has not been extracted here. Consequently none of the requested startup, adapter-selection, mapping/linkage, or shutdown outcomes was observed on these server binaries. The smoke script was not launched because its required Java binary and plugin file are absent.
+
+Paperclip metadata inside each supplied JAR also specifies an extra Mojang server download before boot:
+
+- 1.21.1: `mojang_1.21.1.jar` from `https://piston-data.mojang.com/v1/objects/59353fb40c36d304f2035d51e7d6e6baa98dc05c/server.jar` (expected SHA-256 `e3bc55693e93cda0188f2e60aea28113fc647c5e85a15fa3d1b347349231b4bb`).
+- 1.21.3: `mojang_1.21.3.jar` from `https://piston-data.mojang.com/v1/objects/45810d238246d90e811d896f87b14695b7fb6839/server.jar` (expected SHA-256 `e153b89b02c0839cdf5e8c1d57c80dd42a3fffb80c60817632080c041bf8afb5`).
+- 26.4: `mojang_26.4.jar` from `https://piston-data.mojang.com/v1/objects/61082a6d523bb729ae1e775a0c3c74bdee576c27/server.jar` (expected SHA-256 `1b7108022d738aa558ae4834cc361f9fc0082f63b9d4962f21b191866e62465d`).
+
+`piston-data.mojang.com` is outside this session's allowed outbound hosts. These are Paperclip-declared dependencies, not downloads attempted in this run. No network restriction was bypassed. Real-server checks remain blocked pending authorized local provision of those exact files, JDK 21 and JDK 25, and access to the built experimental plugin JAR (or a permitted build environment).
+
 ## Jade client handshake and data requests (manual; not automated here)
 
 The 26.4 and 1.21.1 protocol paths require separate matching Paper/client setups; do not use a result from one version as evidence for the other. For the 26.4 adapter, use Minecraft 26.4 with a Jade client release that identifies itself as protocol 9 for 26.4. For the 1.21.1 adapter, use Minecraft 1.21.1 with the matching Jade 15.11.1 client protocol. Join the corresponding test Paper server with an account that can run `/jadebridge` (the experimental bootstrap command has the `jadebridge.admin` permission and defaults to operators). Keep the server console log open.

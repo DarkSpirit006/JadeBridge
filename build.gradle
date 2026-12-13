@@ -29,6 +29,7 @@ def targetProjects = buildableTargets.collect { target ->
 
 evaluationDependsOn(':compat-bootstrap')
 evaluationDependsOn(':compat-mc1_21_1')
+evaluationDependsOn(':compat-mc1_21_3')
 
 subprojects { sub ->
     def target = rootProject.ext.minecraftTargetsById[sub.name]
@@ -454,7 +455,8 @@ tasks.named('assemble') {
 }
 
 tasks.named('check') {
-    dependsOn(':compat-bootstrap:test', ':compat-mc1_21_1:check', verifyExperimentalUniversalJar)
+    dependsOn(':compat-bootstrap:test', ':compat-mc1_21_1:check', ':compat-mc1_21_3:check',
+            verifyExperimentalUniversalJar)
 }
 
 tasks.named('check') {
@@ -464,7 +466,7 @@ tasks.named('check') {
 }
 
 tasks.named('clean') {
-    dependsOn(':compat-bootstrap:clean', ':compat-mc1_21_1:clean')
+    dependsOn(':compat-bootstrap:clean', ':compat-mc1_21_1:clean', ':compat-mc1_21_3:clean')
     targetProjects.each { entry ->
         dependsOn(entry.project.tasks.named('clean'))
     }

@@ -6,6 +6,9 @@ project(':compat-bootstrap').projectDir = file('compat-bootstrap')
 include ':compat-mc1_21_1'
 project(':compat-mc1_21_1').projectDir = file('compat-mc1_21_1')
 
+include ':compat-mc1_21_3'
+project(':compat-mc1_21_3').projectDir = file('compat-mc1_21_3')
+
 apply from: file('gradle/targets.gradle')
 
 settings.ext.buildableMinecraftTargets.each { target ->

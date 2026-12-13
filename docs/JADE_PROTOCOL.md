@@ -35,8 +35,12 @@ itself gates delivery, and why non-Jade clients never receive anything.
 
 The Jade 16 ping layout has a Java-only codec in `compat-bootstrap`, pinned in
 its source to Jade commit `80a21e4a27b13706779d602c45f559ba6bd12861` and
-covered by byte-fixture/unit tests. This is protocol groundwork only: no 1.21.3
-adapter currently invokes it, and no 1.21.3 runtime compatibility is claimed.
+covered by byte-fixture/unit tests. A separate dormant `compat-mc1_21_3`
+prototype now uses it for a Jade 16 entity request/provider path, with NMS-bound
+code targeting the Paper 1.21.3 bundle and codec/provider-policy tests.
+The prototype is excluded from the experimental JAR and runtime selector until
+real Paper 1.21.3 evidence justifies enabling it; no 1.21.3 compatibility is
+claimed.
 
 Jade 19.0.1–19.1.1 (early 1.21.6–1.21.8 releases) still serialize
 `List<MobEffectInstance>`; the final stable `19.3.x` releases serialize
