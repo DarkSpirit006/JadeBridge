@@ -146,10 +146,10 @@ if [[ $EXPECT_ADAPTER == active ]]; then
     exit 2
   fi
 else
-  grep -Fq 'No verified JadeBridge adapter for Minecraft ' "$server_log" || {
+  if ! grep -Eq 'No experimental JadeBridge adapter for Minecraft |The experimental Minecraft .* Paper adapter' "$server_log"; then
     echo 'Expected unsupported-combination diagnostic absent' >&2; tail -n 100 "$server_log" >&2; exit 1;
-  }
-  if grep -Fq 'Paper 26.4 Jade adapter registered:' "$server_log" || grep -Fq 'Could not load the selected JadeBridge adapter' "$server_log"; then
+  fi
+  if grep -Fq 'Paper 26.4 Jade adapter registered:' "$server_log" || grep -Fq 'Paper 1.21.1 legacy adapter stopped.' "$server_log" || grep -Fq 'Experimental Paper 1.21.1/Jade 15.11.1 adapter active;' "$server_log" || grep -Fq 'Could not load the selected JadeBridge adapter' "$server_log"; then
     echo 'Unsupported server unexpectedly reached adapter registration/loading' >&2; tail -n 100 "$server_log" >&2; exit 1
   fi
 fi
@@ -164,9 +164,15 @@ trap - EXIT
 [[ $server_status == 0 ]] || { echo "Paper exited with status $server_status" >&2; tail -n 100 "$server_log" >&2; exit 1; }
 grep -Fq 'Stopping server' "$server_log" || { echo 'Normal Paper shutdown marker absent' >&2; tail -n 100 "$server_log" >&2; exit 1; }
 if [[ $EXPECT_ADAPTER == active ]]; then
-  grep -Fq 'Paper 26.4 Jade adapter stopped; channels and listeners unregistered.' "$server_log" || {
-    echo 'Adapter cleanup marker absent on shutdown' >&2; tail -n 100 "$server_log" >&2; exit 1;
-  }
+  if [[ $EXPECTED_MINECRAFT == 26.4 ]]; then
+    grep -Fq 'Paper 26.4 Jade adapter stopped; channels and listeners unregistered.' "$server_log" || {
+      echo 'Paper 26.4 adapter cleanup marker absent on shutdown' >&2; tail -n 100 "$server_log" >&2; exit 1;
+    }
+  elif [[ $EXPECTED_MINECRAFT == 1.21.1 ]]; then
+    grep -Fq 'Paper 1.21.1 legacy adapter stopped.' "$server_log" || {
+      echo 'Paper 1.21.1 adapter cleanup marker absent on shutdown' >&2; tail -n 100 "$server_log" >&2; exit 1;
+    }
+  fi
   grep -Fq 'Experimental JadeBridge adapter shutdown completed.' "$server_log" || {
     echo 'Bootstrap shutdown completion marker absent' >&2; tail -n 100 "$server_log" >&2; exit 1;
   }
