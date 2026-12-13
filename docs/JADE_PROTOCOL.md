@@ -33,6 +33,11 @@ itself gates delivery, and why non-Jade clients never receive anything.
 | 1.21.6–1.21.8 | Jade `19.2.0+` (latest `19.3.x`) | handshake protocol `8` | legacy; includes block state | `potion_effects` carries effects plus `updateTime` and `addTime` (the 19.2.0 wire cutoff) |
 | 1.21.9–26.4 | Jade `20.x`–`26.x` | handshake protocol `9` | modern; omits block state and includes request `CompoundTag` | stream providers; 1.21.11 Redstone stream cutoff is Jade 21.1.x |
 
+The Jade 16 ping layout has a Java-only codec in `compat-bootstrap`, pinned in
+its source to Jade commit `80a21e4a27b13706779d602c45f559ba6bd12861` and
+covered by byte-fixture/unit tests. This is protocol groundwork only: no 1.21.3
+adapter currently invokes it, and no 1.21.3 runtime compatibility is claimed.
+
 Jade 19.0.1–19.1.1 (early 1.21.6–1.21.8 releases) still serialize
 `List<MobEffectInstance>`; the final stable `19.3.x` releases serialize
 `List<Effect>`, where each entry is the effect instance followed by two 64-bit
