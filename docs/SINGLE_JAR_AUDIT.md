@@ -9,11 +9,12 @@ catalogue had no adapter implementations, while every project compiled the same
 catalogue remains for research, but only the four existing 26.x implementations
 are in the Gradle build/release graph. No 1.21 artifact is emitted.
 
-The only checked-in 26.x output model is still four version-target JARs. The
-latest PR-head CI build/test run passes and checks the generated target artifacts
-for server-class bundles, but none are universal. The single-JAR goal remains
-unproven; this document describes a candidate design and its unverified pieces
-rather than claiming it works.
+The four version-target JARs remain the normal build/release outputs. CI now also
+builds `build/experimental/JadeBridge-experimental-universal.jar`: a Java 21
+Bukkit entry point plus one lazily selected Java 25 Paper 26.4 adapter. It is an
+experimental build artifact only. The selector deliberately rejects 1.21.1,
+Spigot/CraftBukkit, Purpur, and Folia until adapters and runtime mappings are
+implemented and verified. No live server/client test has demonstrated it working.
 
 ## PR / build audit
 
@@ -193,63 +194,51 @@ Mojang-mapped Paper runtime path, but does not by itself produce a Spigot-mapped
 plugin. Paper documents Spigot/reobfuscated and Mojang-production output as
 different mapping choices.
 
-A possible one-file design would require all of the following, none yet
-prototyped end-to-end:
+A partial combined-JAR prototype now exists, but only one adapter is wired:
 
-1. A Java-21 Bukkit-only entry point and common protocol/provider model using no
-   static NMS, CraftBukkit, Paper lifecycle, or Folia types.
-2. Version adapters compiled separately against each exact server bundle, with
-   unique adapter package/class names and a reflective/lazy selector so the JVM
-   does not resolve unselected NMS symbols.
-3. Separate adapter builds for Mojang-mapped Paper-family servers and
-   Spigot-obfuscated runtimes, merged into one archive only after checking the
-   remapped class references and avoiding class/package collisions.
-4. A descriptor/command path based on Bukkit `plugin.yml` and Bukkit command
-   APIs; Paper/Folia lifecycle and scheduler integrations loaded only after
-   capability detection.
-5. A single artifact build that inspects all entries and proves no server API,
-   CraftBukkit, or Minecraft implementation classes are bundled.
-6. Real startup tests on both a 1.21 server and a 26.x server before extending
-   the adapter set. No such server test was possible in this environment.
+- `compat-bootstrap` compiles with Java 21 against `org.spigotmc:spigot-api:1.21.1-R0.1-SNAPSHOT`.
+  Its `plugin.yml` names a Bukkit `JavaPlugin` entry point. The entry class references the
+  adapter contract and selector, not Paper or NMS; it calls `Class.forName` only after exact
+  version/platform/Java selection.
+- The allow-list selects only exact Minecraft `26.4`, server platform `Paper`, and Java 25+.
+  A version-specific target adapter is compiled separately from the existing `mc26_4` plugin
+  sources so that the normal target JAR does not gain the experimental adapter. The adapter
+  reuses the existing handshake, provider registry, block/entity request handlers, settings,
+  permissions, reach checks, and request limits.
+- Gradle merges the Java 21 bootstrap JAR and the 26.4 target JAR (minus the old Paper descriptor
+  and old Paper entry point) with the separate 26.4 adapter class into
+  `build/experimental/JadeBridge-experimental-universal.jar`. It is uploaded by CI but is not in
+  the normal four-target release manifest.
+- Paper 26.4 is compiled using this repo's Paperweight `MOJANG_PRODUCTION` path. The merged file
+  uses `plugin.yml`, not `paper-plugin.yml`; how the exact Paper 26.4 plugin loader treats the
+  embedded Mojang-mapped NMS class without Paper's descriptor/remapping metadata is not verified.
+  This does not establish Spigot/CraftBukkit mapping compatibility.
+- The entry point checks the Bukkit `getBukkitVersion()` and `getVersion()` strings rather than
+  Paper's `getMinecraftVersion()` extension. Unit tests cover version parsing, exact selection,
+  rejection of Java 21 for the 26.4 adapter, and a class-loader spy that ensures rejected choices
+  do not request the adapter class. The build checks Java 21 main class / Java 25 adapter class
+  file majors, duplicate class entries, and server/API package exclusion.
+- No 1.21.1 adapter is included. Jade 15.x `server_ping_v1` has a different packet family and
+  provider registration/layout from the 26.x handshake protocol. A 1.21.1 Bukkit/Spigot adapter
+  still needs its own codecs/providers and separate Paper Mojang-mapped versus Spigot runtime
+  mapping outputs; no mapping conversion is claimed here.
 
-A Java-21 classfile can run on Java 25, so the common layer does not inherently
-need Java-25 bytecode. That alone does not solve the NMS mapping/API split.
-Multi-release JARs or embedded adapter archives must not be assumed safe without
-class-loading and plugin lifecycle tests; neither approach is implemented here.
-
-### Preflight seam prototype (partial implementation)
-
-The first code step adds `RuntimePlatform`, a JDK-only classifier, and changes the current Paper
-entry point to inspect public server name/version metadata before calling its exact target's
-`PlatformCompat` or `Nms.init()`. Spigot/CraftBukkit and unknown platforms are rejected explicitly;
-Paper, Purpur, and Folia proceed to the existing exact-Minecraft-version guard. Four unit cases cover
-platform classification and conservative support gating.
-
-Gradle separately compiles this one class with a Java 21 toolchain (`--release 21`), packages that
-classfile into each existing target JAR, and checks its classfile major version is 65. Unit tests
-check exact-version rejection and that its classfile constant pool contains no Bukkit/Paper/NMS links;
-artifact verification rejects duplicate class entries and server/API packages. The shared JadeBridge
-entrypoint, Paper bootstrap, and NMS/provider implementation are still compiled for Java 25 in the
-26.x targets. The module descriptor remains Paper-specific. This is a preflight/isolation seam only:
-it is not a Java-21-loadable plugin, does not isolate all version-specific code, does not make 1.21
-functional, and does not establish a universal JAR. No live server was used to verify the
-classification strings or the changed startup lifecycle.
+This is not a completed vertical slice: the same artifact has not been booted on either target,
+its 1.21.1 selection intentionally fails closed, and no Jade client request has been observed.
 
 ## Verification performed in this environment
 
-- PR metadata, review comments, and CI checks inspected. The first failed builds and their root causes
-  are recorded above; the latest PR-head Build check passes.
-- Static source audit found the unimplemented 1.21 targets were being sent into
-  the shared-source build graph; they are now excluded until adapters exist.
-- Java 21 and Java 25 runtimes were obtained from `jdk4py` for local inspection,
-  but those wheels provide runtime binaries without `javac`. The repository wrapper's
-  executable bit has been fixed; its Gradle 9.9.3 download still fails because
-  `services.gradle.org` terminates TLS from this environment.
-- The latest PR CI workflow completed successfully for the four configured 26.x targets. Its `check`
-  lifecycle includes JUnit and the `verifyNoServerClassesInPluginJar` scan; artifact discovery and
-  upload also succeeded. This is build/test evidence, not server runtime evidence.
-- No local Gradle run, manual JAR inspection, or live Paper/Purpur/Folia/Spigot/CraftBukkit server,
-  Jade client, disconnect, multi-region, or shutdown test was performed. CI uploaded four distinct
-  target JARs, not a universal JAR.
-- The 1.21 targets, Bukkit-only entry point, Spigot mapping output, and single-JAR design remain
-  unimplemented/unverified.
+- PR #6 is open on the permitted Arena branch. Latest inspected build before this documentation update:
+  Build run `49062702201` on implementation commit `81b1520` passed; CodeFactor passed and
+  CodeRabbit was skipped.
+- Earlier CI failures were configuration/dependency issues (Gradle task classpath, Maven Central
+  rate limit, and using Paper-only `getMinecraftVersion()`); each was corrected before the passing run.
+- CI build includes the four existing target builds/tests, the Java 21 bootstrap tests, the experimental
+  adapter compile, combined-JAR construction, classfile/duplicate/server-class checks, and artifact
+  upload. This is build and unit-test evidence only.
+- The workspace shell has no `java` executable. No local Gradle, manual artifact download/inspection,
+  or real Paper/Spigot server/Jade client startup, handshake, block/entity request, shutdown, or Folia
+  ownership test was performed. The CI artifact scanner inspected entries, but no runtime test exists.
+- The 1.21.1 adapter and protocol are absent; Paper/Spigot mapping equivalence and Paper's runtime
+  remapping of the experimental JAR remain unresolved. Existing four target JARs remain the only
+  normal release outputs.
