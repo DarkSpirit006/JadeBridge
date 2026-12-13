@@ -7,11 +7,10 @@ package com.darkspirit69.jadebridge;
  */
 public final class JadeProtocol {
 
-    /** Current protocol for the running Minecraft version; {@code null} for the legacy ping era. */
+    /** Current protocol for this target; {@code null} in the legacy ping era. */
     public static String protocolVersion() {
-        org.bukkit.Server server = org.bukkit.Bukkit.getServer();
-        return server == null ? null : com.darkspirit69.jadebridge.protocol.JadeWireVersion
-                .handshakeProtocol(server.getMinecraftVersion());
+        return com.darkspirit69.jadebridge.protocol.JadeWireVersion.handshakeProtocol(
+                com.darkspirit69.jadebridge.compat.PlatformCompat.targetMinecraftVersion());
     }
 
     public static final String CHANNEL_CLIENT_HANDSHAKE = "jade:client_handshake";

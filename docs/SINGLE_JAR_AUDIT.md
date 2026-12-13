@@ -29,6 +29,12 @@ The Kotlin companion property had been accessed using Groovy property syntax. Th
 calls the generated static getter explicitly. The hosted log archive itself still redirects to an
 unreachable signed-log host, but the root cause is visible in the check annotation.
 
+After that configuration fix, CI compiled the configured 26.x source and reached JUnit. Two
+`HandshakeDeferTest` cases failed because protocol lookup consulted `Bukkit.getServer()`; the
+registry-only unit test environment intentionally has no Bukkit server, so the handler returned
+without sending. Protocol selection now uses the exact target's `PlatformCompat` version, which is
+also the runtime version enforced by plugin startup.
+
 A separate deterministic build-graph defect was also visible: the 11 new 1.21 projects were
 included in `build`, `check`, artifact collection, and the release manifest but had only placeholder
 directories. They inherited the shared 26.4 source set, which imports later NMS classes and Paper
