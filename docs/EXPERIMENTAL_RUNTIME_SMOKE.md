@@ -55,10 +55,10 @@ The following outcomes were reported from Windows server logs. The plugin JAR SH
 
 | Server and runtime | Remap / plugin selection | Shutdown | Jade protocol |
 | --- | --- | --- | --- |
-| Paper 1.21.1 build `1.21.1-133-ver/1.21.1@3cb8529`, Java 25.0.5.1 | Paper remapped the plugin in 516 ms and initialized `JadeBridgeExperimental`. The plugin then failed closed because 1.21.1 requires Java 21. The server reached `Done`; the 1.21.1 adapter was not loaded. | Not shown in the supplied log. | Not tested. |
+| Paper 1.21.1 build `1.21.1-133-ver/1.21.1@3cb8529`, Java 25.0.5.1; plugin descriptor version `pr.6` | Paper remapped the plugin in 388 ms and initialized `JadeBridgeExperimental`. The plugin then failed closed because 1.21.1 requires Java 21. The server reached `Done`; the 1.21.1 adapter was not loaded. | Not shown in the supplied log. | Not tested. |
 | Purpur 26.4 build `26.4-2663-HEAD@5b02f8e`, Java 25.0.5.1 | Plugin entrypoint loaded, then correctly rejected `PURPUR`; this is unsupported-platform rejection, not a Paper 26.4 adapter test. | Not shown in the supplied log. | Not tested. |
 
-The Paper 1.21.1 log confirms remapper compatibility for the JAR used in that run, but does not establish adapter linking or mapping because it ran on Java 25 and the selector rejected before adapter loading. It also reported configuration-version errors while launched from a directory named `26.4`; use a fresh, separate 1.21.1 server directory for the Java 21 run. The remaining required server runs are Paper 1.21.1 / Java 21, Paper 26.4 / Java 25, and an unsupported Paper version such as 1.21.3 / Java 21.
+The latest Paper 1.21.1 log confirms remapper compatibility for the `pr.6`-labelled JAR used in that run, but does not establish adapter linking or mapping because it ran on Java 25 and the selector rejected before adapter loading. An earlier Paper 1.21.1 log reported configuration-version errors from a directory named `26.4`; keep separate fresh directories for each Minecraft version. The remaining required server runs are Paper 1.21.1 / Java 21, Paper 26.4 / Java 25, and an unsupported Paper version such as 1.21.3 / Java 21.
 
 ## Jade client handshake and data requests (manual; not automated here)
 
