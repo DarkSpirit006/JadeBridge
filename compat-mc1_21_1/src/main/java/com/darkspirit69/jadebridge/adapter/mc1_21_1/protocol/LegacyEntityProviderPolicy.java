@@ -1,10 +1,12 @@
 package com.darkspirit69.jadebridge.adapter.mc1_21_1.protocol;
 
+import java.lang.reflect.Method;
 import java.util.Optional;
 import java.util.function.Predicate;
 
 /** Allow-list and permission metadata for the small provider set advertised by this adapter. */
 public final class LegacyEntityProviderPolicy {
+    private static final Method TADPOLE_GROWTH_METHOD = findTadpoleGrowthMethod();
     public static final Provider MOB_GROWTH = new Provider(
             Jade15EntityRequestCodec.MOB_GROWTH_PROVIDER_INDEX,
             Jade15EntityResponseCodec.MOB_GROWTH_PROVIDER_ID,
@@ -25,6 +27,29 @@ public final class LegacyEntityProviderPolicy {
     /** Jade's Tadpole registration serializes positive ticks remaining until adulthood. */
     public static Integer mobGrowthTicksFromTadpole(int ticksLeft) {
         return ticksLeft > 0 ? ticksLeft : null;
+    }
+
+    /** The 1.21.1 method is private on Paper; Jade accesses it through a class tweaker. */
+    public static int tadpoleTicksLeft(Object tadpole) {
+        if (tadpole == null || TADPOLE_GROWTH_METHOD == null) {
+            return -1;
+        }
+        try {
+            return ((Number) TADPOLE_GROWTH_METHOD.invoke(tadpole)).intValue();
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return -1;
+        }
+    }
+
+    private static Method findTadpoleGrowthMethod() {
+        try {
+            Method method = Class.forName("net.minecraft.world.entity.animal.frog.Tadpole")
+                    .getDeclaredMethod("getTicksLeftUntilAdult");
+            method.setAccessible(true);
+            return method;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
     }
 
     /** A null requiredPermission means the same public access Jade 15.11.1 assigns this provider. */

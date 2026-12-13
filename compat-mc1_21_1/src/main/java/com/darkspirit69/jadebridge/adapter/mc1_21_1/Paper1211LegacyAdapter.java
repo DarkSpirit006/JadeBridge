@@ -190,7 +190,7 @@ public final class Paper1211LegacyAdapter implements JadeAdapter, Listener, Plug
                     mobGrowthTicks = LegacyEntityProviderPolicy.mobGrowthTicksFromAge(ageable.getAge());
                 } else if (target instanceof Tadpole tadpole) {
                     mobGrowthTicks = LegacyEntityProviderPolicy.mobGrowthTicksFromTadpole(
-                            tadpole.getTicksLeftUntilAdult());
+                            LegacyEntityProviderPolicy.tadpoleTicksLeft(tadpole));
                 }
             }
 
@@ -223,7 +223,7 @@ public final class Paper1211LegacyAdapter implements JadeAdapter, Listener, Plug
         if (!(entity instanceof LivingEntity living)) {
             return true;
         }
-        for (EquipmentSlot slot : EquipmentSlot.VALUES) {
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
             if (slot.isArmor() && living.hasItemInSlot(slot)) {
                 return false;
             }
