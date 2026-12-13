@@ -42,11 +42,11 @@ Userdev bundle; this is not a single-JAR architecture or a runtime compatibility
   - On `26.1.2` and `26.2`, `BlockHitResult` is serialized via `FriendlyByteBuf::writeBlockHitResult`
     / `readBlockHitResult`; on `26.3` and `26.4`, Mojang extracted that exact wire format into
     `BlockHitResult.STREAM_CODEC`.
-- PR #6’s GitHub Build check failed during the Gradle `Build` step. The check annotation gives only
-  exit code 1; the signed Actions log host could not be reached from this environment, so the exact
-  compiler diagnostic is not available.
-- The PR-head catalogue attempted to compile all 15 versions from the shared latest source tree. The
-  11 1.21 rows now remain metadata-only and are excluded from the Gradle project graph.
+- PR #6’s first Build check failed during root-project evaluation because Groovy could not resolve
+  the Kotlin companion property `MOJANG_PRODUCTION`; the build script now calls the generated getter.
+  The Actions archive host is unavailable here, so detailed logs remain inaccessible.
+- The PR-head catalogue also attempted to compile all 15 versions from the shared latest source tree.
+  The 11 1.21 rows now remain metadata-only and are excluded from the Gradle project graph.
 - No local Gradle build or JUnit run was possible: the environment has Java runtimes but no `javac`,
   and the wrapper cannot download Gradle from `services.gradle.org` here. Do not treat the existing
   documentation’s earlier build claims as fresh verification of this PR head.

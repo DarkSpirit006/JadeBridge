@@ -15,22 +15,27 @@ its unverified pieces rather than claiming it works.
 
 ## PR / build audit
 
-PR #6 was open against `main`, with head `0fa93ff98aceba77911e68c9e786f7e71693da51`.
-Its Build workflow reached the Gradle `Build` step and failed (exit 1). The
-GitHub check annotation only reports the generic process exit. Downloading the
-job log failed in this environment when GitHub redirected to
-`results-receiver.actions.githubusercontent.com` (TLS EOF / host unavailable),
-so the exact Gradle diagnostic could not be recovered here.
+PR #6 was open against `main`. Its first Build check failed during root-project evaluation. To
+recover the cause despite the Actions log archive being unreachable, CI was instrumented to surface
+the Gradle `What went wrong` block as a check annotation. It reported:
 
-A deterministic build-graph defect is visible in the source: the 11 new 1.21
-projects were included in `build`, `check`, artifact collection, and the release
-manifest but had only placeholder directories. They inherited the shared 26.4
-source set, which imports later NMS classes and Paper APIs that do not exist in
-older server bundles (for example, newer `Identifier`, `ShelfBlockEntity`,
-`CopperGolem`, and the 26.x loot API). The current change marks these catalogue
-rows `buildable: false` and excludes them from Gradle project inclusion, build,
-CI artifacts, and release metadata. This removes a known-invalid compile path;
-it does **not** prove that this was the sole cause of the hosted failure.
+```text
+A problem occurred evaluating root project 'JadeBridge'.
+No such property: MOJANG_PRODUCTION for class:
+io.papermc.paperweight.userdev.ReobfArtifactConfiguration
+```
+
+The Kotlin companion property had been accessed using Groovy property syntax. The configuration now
+calls the generated static getter explicitly. The hosted log archive itself still redirects to an
+unreachable signed-log host, but the root cause is visible in the check annotation.
+
+A separate deterministic build-graph defect was also visible: the 11 new 1.21 projects were
+included in `build`, `check`, artifact collection, and the release manifest but had only placeholder
+directories. They inherited the shared 26.4 source set, which imports later NMS classes and Paper
+APIs that do not exist in older server bundles (for example, newer `Identifier`,
+`ShelfBlockEntity`, `CopperGolem`, and the 26.x loot API). The current change marks these catalogue
+rows `buildable: false` and excludes them from Gradle project inclusion, build, CI artifacts, and
+release metadata. This prevents an invalid compile path once the configuration issue is corrected.
 
 ## Current source audit
 
