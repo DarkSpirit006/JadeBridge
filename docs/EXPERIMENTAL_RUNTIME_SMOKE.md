@@ -1,6 +1,6 @@
 # Experimental combined-JAR runtime smoke procedure
 
-This is an execution recipe, **not a record that a runtime test has passed**. The repository environment currently has no Java executable or Paper server binary, and its permitted outbound hosts do not include Paper's server-download service. The smoke script does not fetch binaries: supply server JARs obtained through an authorized source yourself. CI compilation/class-file checks are not runtime evidence.
+This is an execution recipe, **not a record that a runtime test has passed**. No Paper server binaries are included in the repository or CI artifact. Runtime availability depends on the execution environment, and the smoke script does not fetch binaries: supply server JARs obtained through an authorized source yourself. CI compilation/class-file checks are not runtime evidence.
 
 ## Real Paper startup, selection, remapping, and shutdown
 
@@ -8,10 +8,23 @@ Requirements: a clean test directory, Python 3, `sha256sum`, a local Paper serve
 
 The current exact experimental active selections are Paper Minecraft 26.4 / Java 25+ and Paper Minecraft 1.21.1 / Java 21. The bootstrap uses Java 21 class files; the selected 26.4 adapter has Java 25 class files and must remain lazy on Java 21. Neither selection is runtime-verified.
 
-For the Paper Minecraft 26.4 / Java 25 path:
+For the Paper Minecraft 1.21.1 / Java 21 path:
 
 ```sh
 EULA_ACCEPTED=yes \
+JAVA_BIN=/absolute/path/to/jdk-21/bin/java \
+PAPER_SERVER_JAR=/absolute/path/to/paper-1.21.1.jar \
+EXPERIMENTAL_PLUGIN_JAR="$PWD/build/experimental/JadeBridge-experimental-universal.jar" \
+EXPECTED_MINECRAFT=1.21.1 EXPECTED_JAVA=21 EXPECT_ADAPTER=active \
+SMOKE_OUTPUT_DIR="$PWD/build/smoke/paper-1.21.1-run-1" \
+./scripts/smoke-experimental-paper.sh
+```
+
+For the Paper Minecraft 26.4 / Java 25 path, use the identical experimental plugin file and a fresh output directory:
+
+```sh
+EULA_ACCEPTED=yes \
+JAVA_BIN=/absolute/path/to/jdk-25/bin/java \
 PAPER_SERVER_JAR=/absolute/path/to/paper-26.4.jar \
 EXPERIMENTAL_PLUGIN_JAR="$PWD/build/experimental/JadeBridge-experimental-universal.jar" \
 EXPECTED_MINECRAFT=26.4 EXPECTED_JAVA=25 EXPECT_ADAPTER=active \

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -84,6 +85,22 @@ class AdapterSelectorTest {
             @Override
             protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
                 fail("Unexpected eager class load: " + name);
+                throw new ClassNotFoundException(name);
+            }
+        };
+        assertTrue(AdapterLoader.load(selection, shouldNotBeUsed).isEmpty());
+    }
+
+    @Test
+    void loaderRechecksMinimumJavaBeforeTouchingAnAcceptedJava25Selection() throws Exception {
+        assumeTrue(Runtime.version().feature() == 21,
+                "This guard assertion is specifically for the Java 21 bootstrap runtime");
+        var selection = AdapterSelector.select("26.4", "Paper", "Paper 26.4", 25);
+        assertTrue(selection.isPresent());
+        ClassLoader shouldNotBeUsed = new ClassLoader(null) {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                fail("Java " + Runtime.version().feature() + " must not load " + name);
                 throw new ClassNotFoundException(name);
             }
         };

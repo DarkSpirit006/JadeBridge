@@ -2,7 +2,7 @@ package com.darkspirit69.jadebridge.universal;
 
 import java.util.Optional;
 
-/** Loads an adapter only for a previously accepted selection. */
+/** Loads a selected adapter only when the running JVM satisfies its declared minimum. */
 public final class AdapterLoader {
     private AdapterLoader() {
     }
@@ -12,7 +12,11 @@ public final class AdapterLoader {
         if (selection.isEmpty()) {
             return Optional.empty();
         }
-        String implementation = selection.get().implementationClass();
+        AdapterSelection selected = selection.get();
+        if (Runtime.version().feature() < selected.minimumJava()) {
+            return Optional.empty();
+        }
+        String implementation = selected.implementationClass();
         Class<?> adapterClass = Class.forName(implementation, true, classLoader);
         Object instance = adapterClass.getDeclaredConstructor().newInstance();
         if (!(instance instanceof JadeAdapter adapter)) {

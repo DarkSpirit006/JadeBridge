@@ -149,7 +149,7 @@ else
   if ! grep -Eq 'No experimental JadeBridge adapter for Minecraft |The experimental Minecraft .* Paper adapter' "$server_log"; then
     echo 'Expected unsupported-combination diagnostic absent' >&2; tail -n 100 "$server_log" >&2; exit 1;
   fi
-  if grep -Fq 'Paper 26.4 Jade adapter registered:' "$server_log" || grep -Fq 'Paper 1.21.1 legacy adapter stopped.' "$server_log" || grep -Fq 'Experimental Paper 1.21.1/Jade 15.11.1 adapter active;' "$server_log" || grep -Fq 'Could not load the selected JadeBridge adapter' "$server_log"; then
+  if grep -Fq 'Experimental JadeBridge adapter active for Minecraft ' "$server_log" || grep -Fq 'Paper 26.4 Jade adapter registered:' "$server_log" || grep -Fq 'Paper 1.21.1 legacy adapter stopped.' "$server_log" || grep -Fq 'Experimental Paper 1.21.1/Jade 15.11.1 adapter active;' "$server_log" || grep -Fq 'Could not load the selected JadeBridge adapter' "$server_log"; then
     echo 'Unsupported server unexpectedly reached adapter registration/loading' >&2; tail -n 100 "$server_log" >&2; exit 1
   fi
 fi
