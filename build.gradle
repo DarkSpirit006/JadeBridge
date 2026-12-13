@@ -223,8 +223,10 @@ subprojects { sub ->
             group = 'build'
             description = 'Compiles the Paper 26.4 adapter only for the experimental combined JAR.'
             source = rootProject.file('targets/mc26_4/src/main/java/com/darkspirit69/jadebridge/adapter/mc26_4/Paper264Adapter.java')
-            classpath = sub.sourceSets.main.compileClasspath + sub.sourceSets.main.output
-                    + sub.files(bootstrapJarForAdapter.map { it.archiveFile.get().asFile })
+            classpath = sub.files(
+                    sub.sourceSets.main.compileClasspath,
+                    sub.sourceSets.main.output,
+                    bootstrapJarForAdapter.map { it.archiveFile.get().asFile })
             destinationDirectory = sub.layout.buildDirectory.dir('classes/experimental-paper264-adapter')
             dependsOn(sub.tasks.named('classes'), bootstrapJarForAdapter)
             options.encoding = 'UTF-8'
