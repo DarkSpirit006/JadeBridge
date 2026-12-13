@@ -28,6 +28,7 @@ def targetProjects = buildableTargets.collect { target ->
 }
 
 evaluationDependsOn(':compat-bootstrap')
+evaluationDependsOn(':compat-mc1_21_1')
 
 subprojects { sub ->
     def target = rootProject.ext.minecraftTargetsById[sub.name]
