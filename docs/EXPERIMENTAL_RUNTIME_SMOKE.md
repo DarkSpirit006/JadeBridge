@@ -1,6 +1,6 @@
 # Experimental combined-JAR runtime smoke procedure
 
-This is an execution recipe, **not a record that a runtime test has passed**. No Paper server binaries are included in the repository or CI artifact. Runtime availability depends on the execution environment, and the smoke script does not fetch binaries: supply server JARs obtained through an authorized source yourself. CI compilation/class-file checks are not runtime evidence.
+This is an execution recipe with the partial operator-supplied observations recorded below; it is **not evidence that either supported adapter has completed a real-server smoke test**. No Paper server binaries are included in the repository or CI artifact. Runtime availability depends on the execution environment, and the smoke script does not fetch binaries: supply server JARs obtained through an authorized source yourself. CI compilation/class-file checks are not runtime evidence.
 
 ## Real Paper startup, selection, remapping, and shutdown
 
@@ -48,6 +48,17 @@ SMOKE_OUTPUT_DIR="$PWD/build/smoke/paper-1.21.3-run-1" \
 That run should reach server readiness, log the fail-closed unsupported-combination diagnostic, log neither adapter activation/registration nor an adapter load failure, and shut the server down normally. This is a runtime selection smoke check only; the Java 21 class-loader assertion for the Java 25 adapter is a test, not a runtime result from this procedure.
 
 The script fails if the supplied server JAR is not the expected Minecraft version, if Java's feature version differs from the specified version, if the plugin fails to enable/disable as expected, or if the server does not stop normally. It deliberately leaves logs and world data in the chosen output directory. Use a new directory for each run and manually remove old test data only after reviewing it. The `server.properties` uses port 25565; ensure it is free.
+
+## Observed partial runtime evidence
+
+The following outcomes were reported from Windows server logs. The plugin JAR SHA-256 was not included, so these observations cannot be tied cryptographically to a particular CI artifact.
+
+| Server and runtime | Remap / plugin selection | Shutdown | Jade protocol |
+| --- | --- | --- | --- |
+| Paper 1.21.1 build `1.21.1-133-ver/1.21.1@3cb8529`, Java 25.0.5.1 | Paper remapped the plugin in 516 ms and initialized `JadeBridgeExperimental`. The plugin then failed closed because 1.21.1 requires Java 21. The server reached `Done`; the 1.21.1 adapter was not loaded. | Not shown in the supplied log. | Not tested. |
+| Purpur 26.4 build `26.4-2663-HEAD@5b02f8e`, Java 25.0.5.1 | Plugin entrypoint loaded, then correctly rejected `PURPUR`; this is unsupported-platform rejection, not a Paper 26.4 adapter test. | Not shown in the supplied log. | Not tested. |
+
+The Paper 1.21.1 log confirms remapper compatibility for the JAR used in that run, but does not establish adapter linking or mapping because it ran on Java 25 and the selector rejected before adapter loading. It also reported configuration-version errors while launched from a directory named `26.4`; use a fresh, separate 1.21.1 server directory for the Java 21 run. The remaining required server runs are Paper 1.21.1 / Java 21, Paper 26.4 / Java 25, and an unsupported Paper version such as 1.21.3 / Java 21.
 
 ## Jade client handshake and data requests (manual; not automated here)
 
