@@ -20,9 +20,12 @@ java {
 }
 
 dependencies {
-    compileOnly 'org.spigotmc:spigot-api:1.21.1-R0.1-SNAPSHOT'
-    testRuntimeOnly 'org.spigotmc:spigot-api:1.21.1-R0.1-SNAPSHOT'
-    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    compileOnly('org.spigotmc:spigot-api:1.21.1-R0.1-SNAPSHOT') {
+        transitive = false
+    }
+    testImplementation platform('org.junit:junit-bom:6.1.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 tasks.withType(JavaCompile).configureEach {
