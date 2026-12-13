@@ -2,7 +2,7 @@ package com.darkspirit69.jadebridge.universal;
 
 import java.util.Optional;
 
-/** Exact allow-list. Add a row only after its adapter and runtime mapping have been verified. */
+/** Experimental exact allow-list. Entries select only their named adapter; runtime behavior remains unverified. */
 public final class AdapterSelector {
     public static final String MINECRAFT_1211_ADAPTER =
             "com.darkspirit69.jadebridge.adapter.mc1_21_1.Paper1211LegacyAdapter";
