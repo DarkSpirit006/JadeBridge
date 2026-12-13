@@ -4,14 +4,15 @@ Bug reports, compatibility fixes and focused improvements are welcome.
 
 ## Set up the project
 
-- Install JDK 21 and JDK 25.
+- Install JDK 25 for the currently configured 26.x target builds.
 - Clone the repository.
 - Run `./gradlew clean build` (or `gradlew.bat clean build` on Windows) to build and test all
-  supported Minecraft targets (1.21–26.4; see `gradle/targets.gradle`), or run a single target
-  such as `./gradlew buildMc1_21_11`.
+  currently buildable Minecraft targets (26.1.2–26.4; see `gradle/targets.gradle`), or run one
+  target such as `./gradlew buildMc26_3`. The 1.21 rows are metadata only, not working targets.
 
-The first build downloads Paper's mapped development bundles via Paperweight Userdev. The unit
-test suite runs across every target and does not require a running Minecraft server.
+The first build downloads Paper's mapped development bundles via Paperweight Userdev. Unit tests do
+not require a running server, but passing compilation/tests alone does not establish runtime or
+Folia compatibility.
 
 ## Adding a new Minecraft target
 

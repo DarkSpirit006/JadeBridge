@@ -25,13 +25,13 @@ targets/
 └── mc26_4/src/main/java/.../compat/PlatformCompat.java
 ```
 
-Each `:targets:mc*` Gradle subproject is configured to compile shared `src/main/java`, its
-`compatibilityTier` source root, and target-specific sources against its pinned Paperweight Userdev
-bundle. The 26.x targets have target-specific `PlatformCompat` implementations. The 1.21 target
-projects and their Jade protocol eras are now catalogued, but their NMS/provider tier overrides and
-legacy packet handlers remain incomplete and are not release-ready. The configured packaging path
-expands `paper-plugin.yml`, relocates bStats, and emits `JadeBridge-<version>-mc<minecraft>.jar`;
-`collectTargetJars` and `generateModrinthReleaseManifest` enumerate every catalogue entry.
+Only targets marked `buildable: true` in `gradle/targets.gradle` are included as Gradle projects.
+The four 26.x targets compile the shared `src/main/java` tree plus their target-specific
+`PlatformCompat` classes against separate Paperweight Userdev bundles and produce separate JARs.
+The 1.21 catalogue rows are protocol research metadata only: no Gradle projects, adapters, or
+artifacts are created for them. This is deliberately not described as a universal JAR. See
+[SINGLE_JAR_AUDIT.md](SINGLE_JAR_AUDIT.md) for the Paper/Folia dependencies, mapping constraints,
+compatibility gaps, and proposed adapter architecture.
 
 The NMS surface is deliberately narrow: the request handlers touch
 `ServerPlayer`/`ServerLevel`, providers read block entities and entities, and
@@ -96,20 +96,14 @@ plugins do.
 
 ## Threading (Paper and Folia)
 
-Each target jar runs on Paper, Purpur and Folia. The plugin declares `folia-supported: true`
-and schedules only through region-aware Paper APIs: the global region scheduler for
-timers and async-callback delivery, per-player entity schedulers for permission
-checks and messages. On Paper these delegate to the main thread; on Folia they
-run where the data lives. The legacy `BukkitScheduler` is never called, so the
-jar loads unchanged on Folia.
+The descriptor declares `folia-supported: true` and the current implementation calls region-aware
+Paper/Folia APIs. This is an implementation intention, not a verified compatibility claim: no Folia,
+Purpur, Spigot, or CraftBukkit runtime tests are reported for this checkout. The code also contains
+Paper-only descriptor/bootstrap, command, logger, reload-event, and scheduling dependencies.
 
-`jade:*` plugin messages arrive on the sending player's region thread on Folia
-(server thread on Paper), so handlers may always read the player. Target reads
-are ownership-checked first — `BlockRequestHandler` and `EntityRequestHandler`
-answer with coordinates only / stay silent for off-region targets, and
-`AnimalOwnerProvider` falls back to the profile cache for off-region owners —
-so nothing is ever read from a foreign thread and no cross-region task hops are
-needed.
+The current plugin-message handler assumes callbacks occur on a thread allowed to read the player;
+block/entity target reads have explicit region ownership checks. This needs real Folia and multi-region
+tests before it can be treated as a guarantee; no statement here substitutes for those tests.
 
 ## Security model
 
@@ -142,8 +136,8 @@ Reflection is confined to `Nms`, `ShearableBlocks`, and target `PlatformCompat`:
 
 ## Testing
 
-`src/test` runs across all four Minecraft targets (55 JUnit tests per target,
-220 test executions in `./gradlew clean build`): byte-level round trips for
-every wire message, handshake ordering, response trimming, provider registry
-and per-target vanilla provider sets, `ViewGroup` encoding, rate limiting, and
-offline HTTP/SemVer tests for the compatibility-aware Modrinth update checker.
+The repository contains unit tests for the current protocol, handshake ordering, trimming, provider
+registry, rate limiting, and update-checking code. The latest PR Build workflow failed before this
+suite could be reported as passing, and no build was run locally because Gradle distribution download
+is blocked in this environment. Test counts and runtime coverage must be confirmed by a successful CI
+run; no server family or version is marked runtime-tested by this document.

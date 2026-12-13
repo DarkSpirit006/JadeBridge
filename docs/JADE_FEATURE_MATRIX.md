@@ -1,12 +1,12 @@
 # Feature matrix
 
-The 26.x provider semantics below were verified against Jade's `26.1-fabric`,
+The 26.x provider semantics below describe the current code and were compared with Jade's `26.1-fabric`,
 `26.2-fabric`, `26.3-fabric` and `26.4-fabric` sources. The earlier 1.21-era
 provider changes are summarized at the end; this matrix does not claim those
 providers are implemented by the shared source tree yet. "Wire id" is the uid
 Jade's client registers the provider under.
 
-## Block data providers (13 across all targets)
+## Block data providers (13 in the 26.x target set)
 
 Registered in the same order Jade's plugins register theirs (core, vanilla,
 universal, debug). Distinct providers receive sequential wire ids.
@@ -27,22 +27,22 @@ universal, debug). Distinct providers receive sequential wire ids.
 | `minecraft:item_storage` | any block | `ViewGroup` inventory list | chests, barrels, double chests as one view, ... |
 | `jade:loot_table` | any block entity | loot table id + seed | gamemaster permission only (debug) |
 
-## Entity data providers (11 on `26.1.2`–`26.2`, 12 on `26.3`–`26.4`)
+## Entity data providers (current 26.x target set: 11 on `26.1.2`–`26.2`, 12 on `26.3`–`26.4`)
 
 | Wire id | Target | Sends | Target versions & notes |
 | --- | --- | --- | --- |
-| `minecraft:animal_owner` | any entity | owner name `Component` | all targets; online owners directly, offline via profile cache |
-| `minecraft:potion_effects` | living entities | visible effects + add/update times | all targets; times tracked via Bukkit's `EntityPotionEffectEvent` |
-| `minecraft:mob_growth` | baby animals, tadpoles | ticks until grown (VarInt) | all targets; tadpole age read reflectively |
+| `minecraft:animal_owner` | any entity | owner name `Component` | all four configured 26.x targets; online owners directly, offline via profile cache |
+| `minecraft:potion_effects` | living entities | visible effects + add/update times | all four configured 26.x targets; times tracked via Bukkit's `EntityPotionEffectEvent` |
+| `minecraft:mob_growth` | baby animals, tadpoles | ticks until grown (VarInt) | all four configured 26.x targets; tadpole age read reflectively |
 | `minecraft:mob_breeding` | animals, allays (+ villagers on `26.2`+) | breeding cooldown (VarInt), `-1` = in love | `26.1.2`: animals & allays; `26.2`–`26.4`: also villagers |
 | `minecraft:villager_restock` | villagers | restocks today + ticks until next restock | `26.3`–`26.4` only (added in Jade 26.3); villagers that used a trade |
-| `minecraft:next_entity_drop` | chicken, armadillo, sniffer | raw `NextEggIn` / `NextScuteIn` / `NextSniffIn` ints | all targets; capped at two in-game days |
+| `minecraft:next_entity_drop` | chicken, armadillo, sniffer | raw `NextEggIn` / `NextScuteIn` / `NextSniffIn` ints | all four configured 26.x targets; capped at two in-game days |
 | `minecraft:zombie_villager` | zombie villagers | conversion time (VarInt) | all targets |
-| `minecraft:pet_armor` | mobs | body armor `ItemStack` | all targets; wolves, horses, happy ghasts, ... |
-| `minecraft:waxed` | copper golems | `Unit` marker when waxed | all targets; priority 10 |
-| `minecraft:entity_health` | living entities | absorption amount (float) | all targets; current/max health and armor are synced by vanilla |
-| `minecraft:item_storage` | any entity | `ViewGroup` inventory list | all targets; horses, llamas, chest minecarts, armor stands, viewer ender chest; priority 1000 |
-| `jade:loot_table` | any entity | loot table id | all targets; gamemaster permission only (debug) |
+| `minecraft:pet_armor` | mobs | body armor `ItemStack` | all four configured 26.x targets; wolves, horses, happy ghasts, ... |
+| `minecraft:waxed` | copper golems | `Unit` marker when waxed | all four configured 26.x targets; priority 10 |
+| `minecraft:entity_health` | living entities | absorption amount (float) | all four configured 26.x targets; current/max health and armor are synced by vanilla |
+| `minecraft:item_storage` | any entity | `ViewGroup` inventory list | all four configured 26.x targets; horses, llamas, chest minecarts, armor stands, viewer ender chest; priority 1000 |
+| `jade:loot_table` | any entity | loot table id | all four configured 26.x targets; gamemaster permission only (debug) |
 
 Priorities not mentioned in the table are Jade's default 0; `entity_health`
 runs first (-8000) and `item_storage` last (1000), matching Jade.

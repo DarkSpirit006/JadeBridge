@@ -22,7 +22,8 @@ tasks.named('wrapper', org.gradle.api.tasks.wrapper.Wrapper) {
     distributionType = org.gradle.api.tasks.wrapper.Wrapper.DistributionType.BIN
 }
 
-def targetProjects = minecraftTargets.collect { target ->
+def buildableTargets = rootProject.ext.buildableMinecraftTargets
+def targetProjects = buildableTargets.collect { target ->
     [target: target, project: project(":targets:${target.id}")]
 }
 
@@ -98,6 +99,37 @@ subprojects { sub ->
         relocate 'org.bstats', 'com.darkspirit69.jadebridge.lib.bstats'
     }
 
+    def verifyPluginJar = sub.tasks.register('verifyNoServerClassesInPluginJar') {
+        group = 'verification'
+        description = 'Fails if the shaded plugin archive contains server API or implementation classes.'
+        dependsOn(sub.tasks.named('shadowJar'))
+        doLast {
+            def jarFile = sub.tasks.named('shadowJar').get().archiveFile.get().asFile
+            def forbidden = ['org/bukkit/', 'org/bukkit/craftbukkit/', 'io/papermc/paper/',
+                             'org/spigotmc/', 'net/minecraft/']
+            def archive = new java.util.zip.ZipFile(jarFile)
+            try {
+                def matches = []
+                def entries = archive.entries()
+                while (entries.hasMoreElements()) {
+                    def entry = entries.nextElement()
+                    if (!entry.directory && forbidden.any { prefix -> entry.name.startsWith(prefix) }) {
+                        matches << entry.name
+                    }
+                }
+                if (!matches.isEmpty()) {
+                    throw new GradleException("Server classes were bundled in ${jarFile.name}: ${matches.take(20)}")
+                }
+            } finally {
+                archive.close()
+            }
+        }
+    }
+
+    sub.tasks.named('check') {
+        dependsOn(verifyPluginJar)
+    }
+
     sub.tasks.withType(JavaCompile).configureEach {
         options.encoding = 'UTF-8'
         options.release = target.javaRelease as int
@@ -143,7 +175,7 @@ def generateModrinthReleaseManifest = tasks.register('generateModrinthReleaseMan
     dependsOn(collectTargetJars)
 
     def pluginVersion = project.version.toString()
-    def targetsSnapshot = minecraftTargets
+    def targetsSnapshot = buildableTargets
     def outputFile = layout.buildDirectory.file('modrinth/release-manifest.json')
 
     inputs.property('pluginVersion', pluginVersion)
@@ -183,7 +215,7 @@ def generateModrinthReleaseManifest = tasks.register('generateModrinthReleaseMan
     }
 }
 
-minecraftTargets.each { target ->
+buildableTargets.each { target ->
     def capId = target.id.capitalize()
     tasks.register("build${capId}", Copy) {
         group = 'build'
