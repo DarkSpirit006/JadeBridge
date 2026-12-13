@@ -36,9 +36,9 @@ After that configuration fix, CI compiled the configured 26.x source and reached
 registry-only unit test environment intentionally has no Bukkit server, so the handler returned
 without sending. Protocol selection now uses the exact target's `PlatformCompat` version, which is
 also the runtime version enforced by plugin startup. The Java-21-preflight implementation commit
-`9dddcc87b032f72b0a36463bed776ebd0924c0be` passed PR Build run `49061127981`, including all four
-configured target builds/tests, the Java 21 preflight compile/package check, server-class artifact
-scan, release manifest generation, and artifact upload.
+`34f574d3d24ccdac073bca0f5ef6d46ff6328396` passed PR Build run `49061564600`, including all four
+configured target builds/tests, Java 21 preflight compile/package validation, duplicate-class and
+server/API artifact scans, release manifest generation, and artifact upload.
 
 A separate deterministic build-graph defect was also visible: the 11 new 1.21 rows were included
 as projects in `build`, `check`, artifact collection, and release metadata despite having only
@@ -226,11 +226,13 @@ Paper, Purpur, and Folia proceed to the existing exact-Minecraft-version guard. 
 platform classification and conservative support gating.
 
 Gradle separately compiles this one class with a Java 21 toolchain (`--release 21`), packages that
-classfile into each existing target JAR, and checks its classfile major version is 65. The shared
-JadeBridge entrypoint, Paper bootstrap, and NMS/provider implementation are still compiled for Java
-25 in the 26.x targets. The module descriptor remains Paper-specific. This is a preflight/isolation
-seam only: it is not a Java-21-loadable plugin, does not isolate all version-specific code, does not
-make 1.21 functional, and does not establish a universal JAR. No live server was used to verify the
+classfile into each existing target JAR, and checks its classfile major version is 65. Unit tests
+check exact-version rejection and that its classfile constant pool contains no Bukkit/Paper/NMS links;
+artifact verification rejects duplicate class entries and server/API packages. The shared JadeBridge
+entrypoint, Paper bootstrap, and NMS/provider implementation are still compiled for Java 25 in the
+26.x targets. The module descriptor remains Paper-specific. This is a preflight/isolation seam only:
+it is not a Java-21-loadable plugin, does not isolate all version-specific code, does not make 1.21
+functional, and does not establish a universal JAR. No live server was used to verify the
 classification strings or the changed startup lifecycle.
 
 ## Verification performed in this environment
