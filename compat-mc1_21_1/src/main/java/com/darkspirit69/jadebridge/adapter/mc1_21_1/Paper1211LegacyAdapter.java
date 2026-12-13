@@ -14,7 +14,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.ByteArrayTag;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -33,7 +32,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRegisterChannelEvent;
-import org.bukkit.plugin.PluginMessageListener;
+import org.bukkit.plugin.messaging.PluginMessageListener;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.plugin.messaging.Messenger;
 
@@ -141,7 +140,7 @@ public final class Paper1211LegacyAdapter implements JadeAdapter, Listener, Plug
                 Unpooled.wrappedBuffer(bytes), serverPlayer.serverLevel().registryAccess());
         try {
             boolean showDetails = input.readBoolean();
-            BlockHitResult hit = FriendlyByteBuf.readBlockHitResult(input);
+            BlockHitResult hit = input.readBlockHitResult();
             int clientStateId = input.readVarInt();
             if (clientStateId < 0 || Block.BLOCK_STATE_REGISTRY.byId(clientStateId) == null) {
                 throw new IllegalArgumentException("Invalid 1.21.1 block-state registry id: " + clientStateId);
