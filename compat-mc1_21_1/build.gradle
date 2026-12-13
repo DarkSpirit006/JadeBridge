@@ -16,6 +16,10 @@ paperweight.reobfArtifactConfiguration =
         io.papermc.paperweight.userdev.ReobfArtifactConfiguration.getMOJANG_PRODUCTION()
 
 repositories {
+    maven {
+        name = 'PaperPublic'
+        url = uri('https://repo.papermc.io/repository/maven-public/')
+    }
     mavenCentral()
 }
 
