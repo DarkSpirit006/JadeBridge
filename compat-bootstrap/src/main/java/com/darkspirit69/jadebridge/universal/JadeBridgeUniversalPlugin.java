@@ -15,7 +15,8 @@ public final class JadeBridgeUniversalPlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
-        String minecraftVersion = getServer().getMinecraftVersion();
+        String minecraftVersion = MinecraftVersionDetector.detect(
+                getServer().getBukkitVersion(), getServer().getVersion());
         String serverName = getServer().getName();
         String serverVersion = getServer().getVersion();
         int javaFeature = Runtime.version().feature();

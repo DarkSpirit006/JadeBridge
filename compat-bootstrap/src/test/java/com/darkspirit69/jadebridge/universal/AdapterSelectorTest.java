@@ -58,6 +58,15 @@ class AdapterSelectorTest {
     }
 
     @Test
+    void extractsExactMinecraftVersionUsingOnlyBukkitServerStrings() {
+        assertEquals("1.21.1", MinecraftVersionDetector.detect(
+                "1.21.1-R0.1-SNAPSHOT", "git-Spigot (MC: 1.21.1)"));
+        assertEquals("26.4", MinecraftVersionDetector.detect(
+                "26.4-R0.1-SNAPSHOT", "Paper build 58 (MC: 26.4)"));
+        assertEquals("unknown", MinecraftVersionDetector.detect("not-a-version", "unknown"));
+    }
+
+    @Test
     void pluginEntryClassIsJava21AndHasNoPaperOrNmsConstantPoolLinks() throws IOException {
         byte[] bytes = readPluginClass();
         assertEquals(65, ((bytes[6] & 0xff) << 8) | (bytes[7] & 0xff));
