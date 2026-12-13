@@ -27,6 +27,8 @@ def targetProjects = buildableTargets.collect { target ->
     [target: target, project: project(":targets:${target.id}")]
 }
 
+evaluationDependsOn(':compat-bootstrap')
+
 subprojects { sub ->
     def target = rootProject.ext.minecraftTargetsById[sub.name]
     if (target == null) {
@@ -74,6 +76,11 @@ subprojects { sub ->
             // RuntimePlatform is compiled separately with --release 21 and added to the
             // artifact from that output, avoiding a duplicate Java 25 class entry.
             java.exclude '**/compat/RuntimePlatform.java'
+            if (target.id == 'mc26_4') {
+                // This adapter is compiled only into the experimental combined artifact;
+                // keep the established mc26_4 target JAR unchanged.
+                java.exclude '**/adapter/mc26_4/Paper264Adapter.java'
+            }
             resources.srcDirs = [
                 rootProject.file('src/main/resources'),
                 sub.file('src/main/resources'),
@@ -210,6 +217,21 @@ subprojects { sub ->
         dependsOn(runtimePlatformClass)
     }
 
+    if (target.id == 'mc26_4') {
+        def bootstrapJarForAdapter = project(':compat-bootstrap').tasks.named('jar')
+        sub.tasks.register('compileExperimentalPaper264Adapter', JavaCompile) {
+            group = 'build'
+            description = 'Compiles the Paper 26.4 adapter only for the experimental combined JAR.'
+            source = rootProject.file('targets/mc26_4/src/main/java/com/darkspirit69/jadebridge/adapter/mc26_4/Paper264Adapter.java')
+            classpath = sub.sourceSets.main.compileClasspath + sub.sourceSets.main.output
+                    + sub.files(bootstrapJarForAdapter.map { it.archiveFile.get().asFile })
+            destinationDirectory = sub.layout.buildDirectory.dir('classes/experimental-paper264-adapter')
+            dependsOn(sub.tasks.named('classes'), bootstrapJarForAdapter)
+            options.encoding = 'UTF-8'
+            options.release = 25
+        }
+    }
+
     sub.tasks.named('javadoc', Javadoc) {
         options.encoding = 'UTF-8'
     }
@@ -301,8 +323,80 @@ buildableTargets.each { target ->
     }
 }
 
+def bootstrapJar = project(':compat-bootstrap').tasks.named('jar')
+def mc264TargetJar = project(':targets:mc26_4').tasks.named('shadowJar')
+def mc264AdapterClass = project(':targets:mc26_4').tasks.named('compileExperimentalPaper264Adapter')
+def experimentalUniversalJar = tasks.register('experimentalUniversalJar', Jar) {
+    group = 'build'
+    description = 'Builds an experimental Java 21 Bukkit bootstrap plus the lazily loaded Paper 26.4 adapter.'
+    archiveFileName = 'JadeBridge-experimental-universal.jar'
+    destinationDirectory = layout.buildDirectory.dir('experimental')
+    dependsOn(bootstrapJar, mc264TargetJar, mc264AdapterClass)
+    from({ zipTree(bootstrapJar.get().archiveFile.get().asFile) }) {
+        exclude 'META-INF/MANIFEST.MF'
+    }
+    from({ zipTree(mc264TargetJar.get().archiveFile.get().asFile) }) {
+        exclude 'META-INF/MANIFEST.MF'
+        exclude 'paper-plugin.yml'
+        exclude 'com/darkspirit69/jadebridge/JadeBridge.class'
+        exclude 'com/darkspirit69/jadebridge/JadeBridgeBootstrap.class'
+        exclude 'com/darkspirit69/jadebridge/command/**'
+        exclude 'com/darkspirit69/jadebridge/update/**'
+    }
+    from({ mc264AdapterClass.get().destinationDirectory.get().asFile })
+}
+
+def verifyExperimentalUniversalJar = tasks.register('verifyExperimentalUniversalJar') {
+    group = 'verification'
+    description = 'Verifies class versions, unique entries, and no bundled server/API classes in the experimental JAR.'
+    dependsOn(experimentalUniversalJar)
+    doLast {
+        def file = experimentalUniversalJar.get().archiveFile.get().asFile
+        def forbidden = ['org/bukkit/', 'org/spigotmc/', 'io/papermc/paper/', 'net/minecraft/', 'com/mojang/']
+        def names = [:].withDefault { 0 }
+        def archive = new java.util.zip.ZipFile(file)
+        try {
+            def entries = archive.entries()
+            while (entries.hasMoreElements()) {
+                def entry = entries.nextElement()
+                if (entry.directory) continue
+                if (forbidden.any { entry.name.startsWith(it) }) {
+                    throw new GradleException("Server/API class bundled in experimental JAR: ${entry.name}")
+                }
+                if (entry.name.endsWith('.class')) names[entry.name]++
+            }
+            def duplicateNames = names.findAll { name, count -> count > 1 }.keySet()
+            if (!duplicateNames.isEmpty()) {
+                throw new GradleException("Duplicate classes in experimental JAR: ${duplicateNames.take(20)}")
+            }
+            if (archive.getEntry('plugin.yml') == null || archive.getEntry('paper-plugin.yml') != null) {
+                throw new GradleException('Experimental JAR must contain plugin.yml only, not a Paper plugin descriptor.')
+            }
+            [
+                'com/darkspirit69/jadebridge/universal/JadeBridgeUniversalPlugin.class': 65,
+                'com/darkspirit69/jadebridge/adapter/mc26_4/Paper264Adapter.class': 69,
+            ].each { entryName, expectedMajor ->
+                def entry = archive.getEntry(entryName)
+                if (entry == null) throw new GradleException("Missing ${entryName} in experimental JAR")
+                def actualMajor = new java.io.DataInputStream(archive.getInputStream(entry)).withCloseable {
+                    it.readInt(); it.readUnsignedShort(); it.readUnsignedShort()
+                }
+                if (actualMajor != expectedMajor) {
+                    throw new GradleException("${entryName}: expected classfile ${expectedMajor}, got ${actualMajor}")
+                }
+            }
+        } finally {
+            archive.close()
+        }
+    }
+}
+
 tasks.named('assemble') {
-    dependsOn(collectTargetJars, generateModrinthReleaseManifest)
+    dependsOn(collectTargetJars, generateModrinthReleaseManifest, experimentalUniversalJar)
+}
+
+tasks.named('check') {
+    dependsOn(':compat-bootstrap:test', verifyExperimentalUniversalJar)
 }
 
 tasks.named('check') {
@@ -312,6 +406,7 @@ tasks.named('check') {
 }
 
 tasks.named('clean') {
+    dependsOn(':compat-bootstrap:clean')
     targetProjects.each { entry ->
         dependsOn(entry.project.tasks.named('clean'))
     }

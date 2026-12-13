@@ -1,5 +1,8 @@
 rootProject.name = 'JadeBridge'
 
+include ':compat-bootstrap'
+project(':compat-bootstrap').projectDir = file('compat-bootstrap')
+
 apply from: file('gradle/targets.gradle')
 
 settings.ext.buildableMinecraftTargets.each { target ->

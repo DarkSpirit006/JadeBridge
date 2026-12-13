@@ -81,4 +81,5 @@ jobs:
           path: |
             ${{ steps.jars.outputs.paths }}
             ${{ steps.jars.outputs.manifest }}
+            build/experimental/JadeBridge-experimental-universal.jar
           if-no-files-found: error

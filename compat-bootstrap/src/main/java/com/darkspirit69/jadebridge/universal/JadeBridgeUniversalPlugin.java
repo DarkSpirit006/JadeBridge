@@ -1,0 +1,91 @@
+package com.darkspirit69.jadebridge.universal;
+
+import java.util.Optional;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/**
+ * Experimental Bukkit JavaPlugin entry point. Keep this class and its eager dependencies
+ * Bukkit-only: adapter classes must be loaded only after exact platform/version/Java selection.
+ */
+public final class JadeBridgeUniversalPlugin extends JavaPlugin {
+    private JadeAdapter adapter;
+    private AdapterSelection selection;
+
+    @Override
+    public void onEnable() {
+        String minecraftVersion = getServer().getMinecraftVersion();
+        String serverName = getServer().getName();
+        String serverVersion = getServer().getVersion();
+        int javaFeature = Runtime.version().feature();
+
+        Optional<AdapterSelection> selected = AdapterSelector.select(
+                minecraftVersion, serverName, serverVersion, javaFeature);
+        if (selected.isEmpty()) {
+            getLogger().severe(AdapterSelector.unsupportedReason(minecraftVersion, serverName, javaFeature));
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+
+        selection = selected.get();
+        try {
+            // Do not add adapter imports, Class literals, service providers, or eager scans here.
+            adapter = AdapterLoader.load(selected, getClass().getClassLoader())
+                    .orElseThrow(() -> new IllegalStateException("No adapter selected"));
+            adapter.enable(this);
+            getLogger().info("Experimental JadeBridge adapter active for Minecraft "
+                    + selection.minecraftVersion() + " on " + selection.platform());
+        } catch (Exception | LinkageError e) {
+            JadeAdapter partiallyStarted = adapter;
+            adapter = null;
+            if (partiallyStarted != null) {
+                try {
+                    partiallyStarted.disable();
+                } catch (RuntimeException cleanupFailure) {
+                    e.addSuppressed(cleanupFailure);
+                }
+            }
+            getLogger().severe("Could not load the selected JadeBridge adapter for Minecraft "
+                    + minecraftVersion + ": " + rootMessage(e));
+            getServer().getPluginManager().disablePlugin(this);
+        }
+    }
+
+    @Override
+    public void onDisable() {
+        JadeAdapter active = adapter;
+        adapter = null;
+        if (active != null) {
+            try {
+                active.disable();
+            } catch (RuntimeException e) {
+                getLogger().severe("Experimental JadeBridge adapter shutdown failed: " + rootMessage(e));
+            }
+        }
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (!sender.hasPermission("jadebridge.admin")) {
+            sender.sendMessage("You do not have permission to use this command.");
+            return true;
+        }
+        if (selection == null || adapter == null) {
+            sender.sendMessage("JadeBridge experimental adapter is not active.");
+        } else {
+            sender.sendMessage("JadeBridge experimental adapter: Minecraft " + selection.minecraftVersion()
+                    + " / " + selection.platform());
+        }
+        return true;
+    }
+
+    private static String rootMessage(Throwable throwable) {
+        Throwable root = throwable;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        String message = root.getMessage();
+        return message == null || message.isBlank() ? root.getClass().getSimpleName() : message;
+    }
+}

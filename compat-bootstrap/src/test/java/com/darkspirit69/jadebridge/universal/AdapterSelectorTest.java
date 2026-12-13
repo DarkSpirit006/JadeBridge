@@ -1,0 +1,80 @@
+package com.darkspirit69.jadebridge.universal;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import org.junit.jupiter.api.Test;
+
+class AdapterSelectorTest {
+    @Test
+    void selectsOnlyExactPaper264OnJava25() {
+        var selected = AdapterSelector.select("26.4", "Paper", "Paper 26.4-58", 25);
+        assertTrue(selected.isPresent());
+        assertEquals("26.4", selected.get().minecraftVersion());
+        assertEquals(ServerPlatform.PAPER, selected.get().platform());
+        assertEquals(25, selected.get().minimumJava());
+        assertEquals(AdapterSelector.MINECRAFT_264_ADAPTER, selected.get().implementationClass());
+    }
+
+    @Test
+    void rejectsPatchAndOtherVersionSubstitutions() {
+        assertFalse(AdapterSelector.select("26.4.1", "Paper", "Paper 26.4.1", 25).isPresent());
+        assertFalse(AdapterSelector.select("1.21.1", "Paper", "Paper 1.21.1", 21).isPresent());
+        assertFalse(AdapterSelector.select("26.3", "Paper", "Paper 26.3", 25).isPresent());
+    }
+
+    @Test
+    void rejectsUnverifiedPlatformsAndJavaLevelsBeforeAdapterLoad() {
+        assertFalse(AdapterSelector.select("26.4", "Spigot", "Spigot 26.4", 25).isPresent());
+        assertFalse(AdapterSelector.select("26.4", "Paper", "Paper 26.4", 21).isPresent());
+        assertTrue(AdapterSelector.unsupportedReason("26.4", "Paper", 21).contains("requires Java 25"));
+    }
+
+    @Test
+    void rejectedJava21SelectionNeverAsksClassLoaderForJava25Adapter() throws Exception {
+        var selection = AdapterSelector.select("26.4", "Paper", "Paper 26.4", 21);
+        ClassLoader shouldNotBeUsed = new ClassLoader(null) {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                fail("Unexpected eager class load: " + name);
+                throw new ClassNotFoundException(name);
+            }
+        };
+        assertTrue(AdapterLoader.load(selection, shouldNotBeUsed).isEmpty());
+    }
+
+    @Test
+    void detectsForkNamesWithoutLinkingTheirApis() {
+        assertEquals(ServerPlatform.PURPUR, ServerPlatform.detect("Purpur", "Purpur (MC: 26.4)"));
+        assertEquals(ServerPlatform.FOLIA, ServerPlatform.detect("Folia", "Folia 26.4"));
+        assertEquals(ServerPlatform.SPIGOT, ServerPlatform.detect("CraftBukkit", "git-Spigot (MC: 1.21.1)"));
+        assertEquals(ServerPlatform.CRAFTBUKKIT, ServerPlatform.detect("CraftBukkit", "CraftBukkit 1.21.1"));
+        assertEquals(ServerPlatform.UNKNOWN, ServerPlatform.detect(null, null));
+    }
+
+    @Test
+    void pluginEntryClassIsJava21AndHasNoPaperOrNmsConstantPoolLinks() throws IOException {
+        byte[] bytes = readPluginClass();
+        assertEquals(65, ((bytes[6] & 0xff) << 8) | (bytes[7] & 0xff));
+        String constantPool = new String(bytes, StandardCharsets.ISO_8859_1);
+        assertFalse(constantPool.contains("io/papermc/paper/"));
+        assertFalse(constantPool.contains("net/minecraft/"));
+        assertFalse(constantPool.contains("org/bukkit/craftbukkit/"));
+        assertFalse(constantPool.contains("com/darkspirit69/jadebridge/adapter/mc26_4/Paper264Adapter"));
+    }
+
+    private static byte[] readPluginClass() throws IOException {
+        String resource = "com/darkspirit69/jadebridge/universal/JadeBridgeUniversalPlugin.class";
+        try (InputStream input = AdapterSelectorTest.class.getClassLoader().getResourceAsStream(resource)) {
+            if (input == null) {
+                throw new IOException(resource + " resource is missing");
+            }
+            return input.readAllBytes();
+        }
+    }
+}

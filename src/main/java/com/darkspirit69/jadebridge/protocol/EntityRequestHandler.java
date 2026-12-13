@@ -11,6 +11,7 @@ import com.darkspirit69.jadebridge.util.ReachCheck;
 import io.netty.buffer.Unpooled;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
@@ -75,7 +76,7 @@ public final class EntityRequestHandler {
         } catch (Exception e) {
             sessions.countRejected();
             if (settings.isDebug()) {
-                plugin.getSLF4JLogger().warn("Dropped malformed entity request from " + player.getName() + ": " + e);
+                plugin.getLogger().log(Level.WARNING, "Dropped malformed entity request from " + player.getName(), e);
             }
         } finally {
             buf.release();
@@ -177,9 +178,9 @@ public final class EntityRequestHandler {
 
     private void logProviderError(EntityDataProvider provider, Exception e) {
         if (failedProviders.add(provider)) {
-            plugin.getSLF4JLogger().warn("Entity data provider " + provider.id() + " failed; further errors suppressed", e);
+            plugin.getLogger().log(Level.WARNING, "Entity data provider " + provider.id() + " failed; further errors suppressed", e);
         } else if (settings.isDebug()) {
-            plugin.getSLF4JLogger().warn("Entity data provider " + provider.id() + " failed again: " + e);
+            plugin.getLogger().log(Level.WARNING, "Entity data provider " + provider.id() + " failed again", e);
         }
     }
 }
