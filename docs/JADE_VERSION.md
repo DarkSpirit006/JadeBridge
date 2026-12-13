@@ -44,11 +44,12 @@ Userdev bundle; this is not a single-JAR architecture or a runtime compatibility
     `BlockHitResult.STREAM_CODEC`.
 - PR #6’s first Build check failed during root-project evaluation because Groovy could not resolve
   the Kotlin companion property `MOJANG_PRODUCTION`; the build script now calls the generated getter.
-- The next CI run reached `mc26_1_2:test` and exposed two handshake tests that assumed a Bukkit server
-  existed. Protocol selection now uses the target version directly. Further CI is required to verify
-  that fix and the other targets.
-- The PR-head catalogue also attempted to compile all 15 versions from the shared latest source tree.
-  The 11 1.21 rows now remain metadata-only and are excluded from the Gradle project graph.
+- An intermediate CI run reached `mc26_1_2:test` and exposed two handshake tests that assumed a
+  Bukkit server existed. Protocol selection now uses the target version directly, and the latest CI
+  run passes all four configured target suites.
+- The initial PR build graph included 11 1.21 metadata rows as projects with placeholder target
+  directories. They would have compiled the shared latest source tree against older APIs; they now
+  remain metadata-only and are excluded from the Gradle project graph.
 - Latest PR CI passes all four 26.x targets’ build/test and server-class artifact scan. No live runtime
   compatibility has been tested.
 - No local Gradle build or JUnit run was possible: the environment has Java runtimes but no `javac`,

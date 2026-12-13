@@ -10,8 +10,10 @@ catalogue remains for research, but only the four existing 26.x implementations
 are in the Gradle build/release graph. No 1.21 artifact is emitted.
 
 The only checked-in 26.x output model is still four version-target JARs. The
-single-JAR goal remains unproven; this document describes a candidate design and
-its unverified pieces rather than claiming it works.
+latest PR-head CI build/test run passes and checks the generated target artifacts
+for server-class bundles, but none are universal. The single-JAR goal remains
+unproven; this document describes a candidate design and its unverified pieces
+rather than claiming it works.
 
 ## PR / build audit
 
@@ -34,16 +36,16 @@ After that configuration fix, CI compiled the configured 26.x source and reached
 registry-only unit test environment intentionally has no Bukkit server, so the handler returned
 without sending. Protocol selection now uses the exact target's `PlatformCompat` version, which is
 also the runtime version enforced by plugin startup. The latest PR Build check on commit
-`3bb39bdea4366a9c0c14f5c4c32edad9b965d9e5` passed, including all four configured target builds,
+`a6b143b72ffa8c67f176cf62c8d74a0021f59d20` passed, including all four configured target builds,
 tests, artifact scan, release manifest generation, and artifact upload.
 
-A separate deterministic build-graph defect was also visible: the 11 new 1.21 projects were
-included in `build`, `check`, artifact collection, and the release manifest but had only placeholder
-directories. They inherited the shared 26.4 source set, which imports later NMS classes and Paper
-APIs that do not exist in older server bundles (for example, newer `Identifier`,
-`ShelfBlockEntity`, `CopperGolem`, and the 26.x loot API). The current change marks these catalogue
-rows `buildable: false` and excludes them from Gradle project inclusion, build, CI artifacts, and
-release metadata. This prevents an invalid compile path once the configuration issue is corrected.
+A separate deterministic build-graph defect was also visible: the 11 new 1.21 rows were included
+as projects in `build`, `check`, artifact collection, and release metadata despite having only
+placeholder directories. If reached, they would compile the shared 26.4 source set against older
+NMS and Paper APIs (for example, later `Identifier`, `ShelfBlockEntity`, `CopperGolem`, and loot API
+symbols are absent in 1.21). This was identified statically; the first CI run failed before task
+execution, so no claim is made that CI actually compiled those rows. They are now marked
+`buildable: false` and excluded from Gradle project inclusion, build, artifacts, and release metadata.
 
 ## Current source audit
 
@@ -73,10 +75,10 @@ source includes post-1.21 symbols and therefore cannot be treated as a common
 source set for 1.21.
 
 `paperweight.paperDevBundle(...)` is a compile-time server dependency; the
-project does not intentionally shade the server implementation. The current
-build did not produce an inspectable JAR in this environment, so absence of
-server classes from the final artifact remains to be confirmed by the added
-artifact scan and CI output.
+project does not intentionally shade the server implementation. The CI build runs
+`verifyNoServerClassesInPluginJar` against each shaded target artifact and passed
+on the latest PR head. This automated package-prefix scan is evidence that the
+listed server packages were not bundled; no manual local JAR inspection was done.
 
 ### Current security and behavior to preserve
 
@@ -91,6 +93,36 @@ complete Folia stress-test result.
 
 ## Compatibility facts and status
 
+### Exact-target status matrix
+
+The build catalogue intentionally separates “compile/test evidence” from server compatibility.
+A successful Paperweight compile does not make Paper runtime-tested, and does not transfer to a
+fork with different mappings or lifecycle behavior.
+
+| Exact Minecraft target | Java requirement | Paper dev bundle | Jade line / protocol era | Runtime mapping evidence | Build and unit tests | Paper runtime | Purpur | Folia | Spigot / CraftBukkit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1.21 | 21 | `1.21-R0.1-SNAPSHOT` metadata only | Jade 15.1.5 / legacy ping v1 | no adapter; mapping unverified | not built | untested | untested | untested | untested; no adapter |
+| 1.21.1 | 21 | `1.21.1-R0.1-SNAPSHOT` metadata only | Jade 15.x / legacy ping v1 | no adapter; mapping unverified | not built | untested | untested | untested | untested; no adapter |
+| 1.21.3 | 21 | `1.21.3-R0.1-SNAPSHOT` metadata only | Jade 16.x / legacy ping v1 | no adapter; mapping unverified | not built | untested | untested | untested | untested; no adapter |
+| 1.21.4 | 21 | `1.21.4-R0.1-SNAPSHOT` metadata only | Jade 17.x / handshake 7 | no adapter; mapping unverified | not built | untested | untested | untested | untested; no adapter |
+| 1.21.5 | 21 | `1.21.5-R0.1-SNAPSHOT` metadata only | Jade 18.x / handshake 7 | no adapter; mapping unverified | not built | untested | untested | untested | untested; no adapter |
+| 1.21.6 | 21 | `1.21.6-R0.1-SNAPSHOT` metadata only | Jade 19.3.x / handshake 8 | no adapter; mapping unverified | not built | untested | untested | untested | untested; no adapter |
+| 1.21.7 | 21 | `1.21.7-R0.1-SNAPSHOT` metadata only | Jade 19.3.x / handshake 8 | no adapter; mapping unverified | not built | untested | untested | untested | untested; no adapter |
+| 1.21.8 | 21 | `1.21.8-R0.1-SNAPSHOT` metadata only | Jade 19.3.x / handshake 8 | no adapter; mapping unverified | not built | untested | untested | untested | untested; no adapter |
+| 1.21.9 | 21 | `1.21.9-R0.1-SNAPSHOT` metadata only | Jade 20.x / handshake 9 | no adapter; mapping unverified | not built | untested | untested | untested | untested; no adapter |
+| 1.21.10 | 21 | `1.21.10-R0.1-SNAPSHOT` metadata only | Jade 20.x / handshake 9 | no adapter; mapping unverified | not built | untested | untested | untested | untested; no adapter |
+| 1.21.11 | 21 | `1.21.11-R0.1-SNAPSHOT` metadata only | Jade 21.1.x / handshake 9 | no adapter; mapping unverified | not built | untested | untested | untested | untested; no adapter |
+| 26.1.2 | 25 | `26.1.2.build.74-stable` | Jade 26.1.x / handshake 9 | Paperweight Mojang-production compile mapping; runtime untested | CI build + tests + jar scan passed | untested | untested | untested | unavailable/unverified; no remapped artifact |
+| 26.2 | 25 | `26.2.build.135-stable` | Jade 26.2.x / handshake 9 | Paperweight Mojang-production compile mapping; runtime untested | CI build + tests + jar scan passed | untested | untested | untested | unavailable/unverified; no remapped artifact |
+| 26.3 | 25 | `26.3.build.273-stable` | Jade 26.3.x / handshake 9 | Paperweight Mojang-production compile mapping; runtime untested | CI build + tests + jar scan passed | untested | untested | untested | unavailable/unverified; no remapped artifact |
+| 26.4 | 25 | `26.4.build.58-alpha` | Jade 26.4.x / handshake 9 | Paperweight Mojang-production compile mapping; runtime untested | CI build + tests + jar scan passed | untested | untested | untested | unavailable/unverified; no remapped artifact |
+| 1.21.2, 26.1, 26.1.1 | — | no stable matching target in the audited catalogue; 26.1.1 was alpha-only | — | unavailable/excluded | unavailable/excluded | unsupported by this project | unsupported | unsupported | unsupported |
+
+“Unavailable/unverified” for Spigot-family combinations means this project has no mapped artifact
+or reproducible test evidence; it is not a claim that every upstream server version is unavailable.
+The current sole descriptor is Paper-specific. `plugin.yml`, Bukkit command registration, and
+Spigot-compatible remapped adapter artifacts are not implemented.
+
 ### Jade wire eras (protocol research; not an implementation claim)
 
 | Minecraft | Jade reference | Client/server exchange | Request/data contract | Research status |
@@ -102,7 +134,7 @@ complete Folia stress-test result.
 | 1.21.6–1.21.8 | 19.3.x | handshake `8` | legacy block-state field; effects include two timestamps in 19.2.0+ | source checked; not implemented |
 | 1.21.9–1.21.10 | 20.x | handshake `9` | modern request drops block-state field and carries request data | source checked; not implemented |
 | 1.21.11 | 21.1.x | handshake `9` | Redstone moves to streamed VarInt in 21.1.2+ | source checked; not implemented |
-| 26.1.2–26.4 | 26.x | handshake `9` | modern request/provider era; NMS signatures differ by minor | code exists in four target projects; current PR build failed |
+| 26.1.2–26.4 | 26.x | handshake `9` | modern request/provider era; NMS signatures differ by minor | code exists in four target projects; latest PR CI build/tests passed |
 
 Important exact cutoffs from the upstream source audit: Jade 19.0.1–19.1.1 still
 sent `List<MobEffectInstance>`; Jade 19.2.0+ adds `updateTime` and `addTime` per
@@ -144,7 +176,7 @@ successfully downloaded or booted in this turn.
 | Version family | Java floor used by catalogue | Paper | Purpur | Folia | Spigot / CraftBukkit | Current status |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1.21–1.21.11 (listed patch targets only) | 21 | Paper bundle metadata was researched | not tested | not tested | no build or runtime mapping proof | unsupported by current artifacts |
-| 26.1.2, 26.2, 26.3, 26.4 | 25 | four Paper dev-bundle targets in build graph | not tested | not tested | not shown available/compatible by this audit | separate target-JAR build code; PR CI failed; runtime not verified here |
+| 26.1.2, 26.2, 26.3, 26.4 | 25 | four Paper dev-bundle targets compile/test in CI | not tested | not tested | not verified | build/test + package scan passed; separate target JARs; runtime untested |
 | 1.21.2, 26.1, 26.1.1 | — | no stable matching target in the audited catalogue | — | — | — | unavailable/excluded at the audit cutoff |
 
 “Not tested” is not a compatibility claim. Spigot/CraftBukkit availability and
@@ -186,8 +218,8 @@ class-loading and plugin lifecycle tests; neither approach is implemented here.
 
 ## Verification performed in this environment
 
-- PR metadata and GitHub checks inspected. Build check failed in the Gradle Build
-  step; exact hosted log is unavailable due the signed log host being unreachable.
+- PR metadata, review comments, and CI checks inspected. The first failed builds and their root causes
+  are recorded above; the latest PR-head Build check passes.
 - Static source audit found the unimplemented 1.21 targets were being sent into
   the shared-source build graph; they are now excluded until adapters exist.
 - Java 21 and Java 25 runtimes were obtained from `jdk4py` for local inspection,
