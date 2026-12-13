@@ -47,10 +47,13 @@ jobs:
           from pathlib import Path
           import re
           lines = Path('build.log').read_text(errors='replace').splitlines()
-          keys = ('What went wrong:', 'Execution failed for task', 'Could not resolve',
-                  'Could not find', 'Could not determine', 'error:', 'FAILURE: Build failed')
+          keys = ('Execution failed for task', 'Could not resolve', 'Could not find',
+                  'Could not determine', 'error:', 'FAILURE: Build failed')
           selected = [line.strip() for line in lines if any(key in line for key in keys)]
-          diagnostic = ' | '.join(selected[-8:]) or '\n'.join(lines[-15:])
+          for index, line in enumerate(lines):
+              if 'What went wrong:' in line:
+                  selected.extend(item.rstrip() for item in lines[index:index + 24])
+          diagnostic = '\n'.join(selected[-30:]) or '\n'.join(lines[-30:])
           diagnostic = re.sub(r'[%\r\n]', lambda m: {'%': '%25', '\r': '%0D', '\n': '%0A'}[m.group()], diagnostic)
           print(f'::error title=Gradle build diagnostic::{diagnostic[:5000]}')
           PY
