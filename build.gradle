@@ -398,7 +398,7 @@ tasks.named('assemble') {
 }
 
 tasks.named('check') {
-    dependsOn(':compat-bootstrap:test', verifyExperimentalUniversalJar)
+    dependsOn(':compat-bootstrap:test', ':compat-mc1_21_1:check', verifyExperimentalUniversalJar)
 }
 
 tasks.named('check') {
@@ -408,7 +408,7 @@ tasks.named('check') {
 }
 
 tasks.named('clean') {
-    dependsOn(':compat-bootstrap:clean')
+    dependsOn(':compat-bootstrap:clean', ':compat-mc1_21_1:clean')
     targetProjects.each { entry ->
         dependsOn(entry.project.tasks.named('clean'))
     }
