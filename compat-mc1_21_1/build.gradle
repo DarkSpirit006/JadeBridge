@@ -38,6 +38,10 @@ tasks.withType(JavaCompile).configureEach {
 
 tasks.named('test', Test) {
     useJUnitPlatform()
+    testLogging {
+        events 'failed', 'skipped'
+        exceptionFormat 'full'
+    }
 }
 
 def verifyLegacyAdapterBytecode = tasks.register('verifyLegacyAdapterBytecode') {

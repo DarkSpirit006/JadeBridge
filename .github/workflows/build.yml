@@ -55,7 +55,9 @@ jobs:
               if 'What went wrong:' in line:
                   selected.extend(item.rstrip() for item in lines[index:index + 24])
           import xml.etree.ElementTree as ET
-          for report in Path('targets').glob('*/build/test-results/test/TEST-*.xml'):
+          test_reports = list(Path('targets').glob('*/build/test-results/test/TEST-*.xml'))
+          test_reports.extend(Path('compat-mc1_21_1').glob('build/test-results/test/TEST-*.xml'))
+          for report in test_reports:
               try:
                   suite = ET.parse(report).getroot()
               except ET.ParseError:
