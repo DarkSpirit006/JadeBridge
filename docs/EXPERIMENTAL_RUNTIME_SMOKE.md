@@ -4,9 +4,9 @@ This is an execution recipe, **not a record that a runtime test has passed**. No
 
 ## Real Paper startup, selection, remapping, and shutdown
 
-Requirements: a clean test directory, Python 3, `sha256sum`, a local Paper server JAR, the combined artifact at `build/experimental/JadeBridge-experimental-universal.jar`, and a JDK of the exact requested feature version. The script starts Paper offline on loopback port 25565, accepts the Minecraft EULA only after an explicit `EULA_ACCEPTED=yes`, turns on JadeBridge debug logging, and disables bStats for the test.
+Requirements: a clean, separate test directory per Minecraft version, Python 3, `sha256sum`, a local Paper server JAR, the combined artifact at `build/experimental/JadeBridge-experimental-universal.jar`, and a JDK of the exact requested feature version. Do not reuse a 26.4 server directory/configuration for 1.21.1; Paper reported newer-config-version warnings in the supplied cross-version log. The script starts Paper offline on loopback port 25565, accepts the Minecraft EULA only after an explicit `EULA_ACCEPTED=yes`, turns on JadeBridge debug logging, and disables bStats for the test.
 
-The current exact experimental active selections are Paper Minecraft 26.4 / Java 25+ and Paper Minecraft 1.21.1 / Java 21. The bootstrap uses Java 21 class files; the selected 26.4 adapter has Java 25 class files and must remain lazy on Java 21. Neither selection is runtime-verified.
+The current exact experimental active selections are Paper Minecraft 26.4 / Java 25+ and Paper Minecraft 1.21.1 / Java 21. The combined JAR now caps every class file at Java 21 major version 65 because Paper 1.21.1's bundled ASM 9.7.1 plugin remapper rejects major version 69 before plugin selection. The 26.4 adapter is still selected and instantiated only on Java 25+; its down-level class-file version is not proof that 26.4 server symbols remap or link correctly. Neither selection is fully runtime-verified.
 
 For the Paper Minecraft 1.21.1 / Java 21 path:
 
