@@ -64,7 +64,7 @@ class AdapterSelectorTest {
     @Test
     void rejectsPatchAndOtherVersionSubstitutions() {
         assertFalse(AdapterSelector.select("26.4.1", "Paper", "Paper 26.4.1", 25).isPresent());
-        assertFalse(AdapterSelector.select("1.21.1", "Paper", "Paper 1.21.1", 21).isPresent());
+        assertFalse(AdapterSelector.select("1.21.3", "Paper", "Paper 1.21.3", 21).isPresent());
         assertFalse(AdapterSelector.select("26.3", "Paper", "Paper 26.3", 25).isPresent());
     }
 
