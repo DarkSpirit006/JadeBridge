@@ -47,4 +47,9 @@ public enum RuntimePlatform {
     public boolean isSupportedByCurrentPlugin() {
         return this == PAPER || this == PURPUR || this == FOLIA;
     }
+
+    /** Exact target comparison; deliberately does not treat minor or patch families as interchangeable. */
+    public static boolean matchesMinecraftVersion(String targetVersion, String runningVersion) {
+        return targetVersion != null && targetVersion.equals(runningVersion);
+    }
 }

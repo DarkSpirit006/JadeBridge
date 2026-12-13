@@ -113,15 +113,26 @@ subprojects { sub ->
             def archive = new java.util.zip.ZipFile(jarFile)
             try {
                 def matches = []
+                def classEntryCounts = [:].withDefault { 0 }
                 def entries = archive.entries()
                 while (entries.hasMoreElements()) {
                     def entry = entries.nextElement()
-                    if (!entry.directory && forbidden.any { prefix -> entry.name.startsWith(prefix) }) {
+                    if (entry.directory) {
+                        continue
+                    }
+                    if (forbidden.any { prefix -> entry.name.startsWith(prefix) }) {
                         matches << entry.name
+                    }
+                    if (entry.name.endsWith('.class')) {
+                        classEntryCounts[entry.name]++
                     }
                 }
                 if (!matches.isEmpty()) {
                     throw new GradleException("Server classes were bundled in ${jarFile.name}: ${matches.take(20)}")
+                }
+                def duplicateClasses = classEntryCounts.findAll { name, count -> count > 1 }.keySet()
+                if (!duplicateClasses.isEmpty()) {
+                    throw new GradleException("Duplicate class entries in ${jarFile.name}: ${duplicateClasses.take(20)}")
                 }
 
                 def preflightEntryName = 'com/darkspirit69/jadebridge/compat/RuntimePlatform.class'

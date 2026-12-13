@@ -44,7 +44,7 @@ public final class JadeBridge extends JavaPlugin implements Listener {
         }
 
         String expectedVersion = com.darkspirit69.jadebridge.compat.PlatformCompat.targetMinecraftVersion();
-        if (!expectedVersion.equals(runningVersion)) {
+        if (!RuntimePlatform.matchesMinecraftVersion(expectedVersion, runningVersion)) {
             getLogger().severe("This JadeBridge build targets Minecraft " + expectedVersion
                     + ", but the server is running Minecraft " + runningVersion
                     + ". Install JadeBridge-" + getPluginMeta().getVersion() + "-mc" + runningVersion + ".jar instead.");
