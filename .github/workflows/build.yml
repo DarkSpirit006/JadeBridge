@@ -48,11 +48,23 @@ jobs:
           import re
           lines = Path('build.log').read_text(errors='replace').splitlines()
           keys = ('Execution failed for task', 'Could not resolve', 'Could not find',
-                  'Could not determine', 'error:', 'FAILURE: Build failed')
+                  'Could not determine', 'error:', 'FAILURE: Build failed', 'FAILED',
+                  'AssertionFailedError', 'NoSuchMethodError')
           selected = [line.strip() for line in lines if any(key in line for key in keys)]
           for index, line in enumerate(lines):
               if 'What went wrong:' in line:
                   selected.extend(item.rstrip() for item in lines[index:index + 24])
+          import xml.etree.ElementTree as ET
+          for report in Path('targets').glob('*/build/test-results/test/TEST-*.xml'):
+              try:
+                  suite = ET.parse(report).getroot()
+              except ET.ParseError:
+                  continue
+              for case in suite.iter('testcase'):
+                  for failure in list(case):
+                      if failure.tag in ('failure', 'error'):
+                          detail = (failure.get('message', '') + ' ' + (failure.text or '')).strip()
+                          selected.append(f"{report.parents[3].name} {case.get('classname')}.{case.get('name')}: {detail[:1800]}")
           diagnostic = '\n'.join(selected[-30:]) or '\n'.join(lines[-30:])
           diagnostic = re.sub(r'[%\r\n]', lambda m: {'%': '%25', '\r': '%0D', '\n': '%0A'}[m.group()], diagnostic)
           print(f'::error title=Gradle build diagnostic::{diagnostic[:5000]}')
