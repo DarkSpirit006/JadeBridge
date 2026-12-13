@@ -39,8 +39,9 @@ class Jade15ServerPingCodecTest {
         assertThrows(IllegalArgumentException.class, () -> Jade15ServerPingCodec.decode(withTrailingByte));
         assertThrows(IllegalArgumentException.class,
                 () -> Jade15ServerPingCodec.decode(new byte[] {1, (byte) 0xFF, 0, 0, 0}));
-        assertThrows(IllegalArgumentException.class, () -> new Jade15ServerPingCodec.ServerPing(
-                "", List.of(), List.of("jade:bad id"), List.of()));
+        var invalidProviderId = new Jade15ServerPingCodec.ServerPing(
+                "", List.of(), List.of("jade:bad id"), List.of());
+        assertThrows(IllegalArgumentException.class, () -> Jade15ServerPingCodec.encode(invalidProviderId));
     }
 
     @Test
