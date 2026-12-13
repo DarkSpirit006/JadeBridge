@@ -20,10 +20,10 @@ Userdev bundle; this is not a single-JAR architecture or a runtime compatibility
 | `mc1_21_9` | `1.21.9` | `1.21.9-R0.1-SNAPSHOT` | Jade 20.1.x / protocol 9 | 21  | Catalogue only; no adapter/build |
 | `mc1_21_10` | `1.21.10` | `1.21.10-R0.1-SNAPSHOT` | Jade 20.1.x / protocol 9 | 21  | Catalogue only; no adapter/build |
 | `mc1_21_11` | `1.21.11` | `1.21.11-R0.1-SNAPSHOT` | Jade 21.1.x / protocol 9 | 21  | Catalogue only; no adapter/build |
-| `mc26_1_2` | `26.1.2` | `26.1.2.build.74-stable` | Jade 26.1.x / protocol 9 | 25  | Configured separate target JAR; CI currently failing |
-| `mc26_2` | `26.2` | `26.2.build.135-stable` | Jade 26.2.x / protocol 9 | 25  | Configured separate target JAR; CI currently failing |
-| `mc26_3` | `26.3` | `26.3.build.273-stable` | Jade 26.3.x / protocol 9 | 25  | Configured separate target JAR; CI currently failing |
-| `mc26_4` | `26.4` | `26.4.build.58-alpha` | Jade 26.4.x / protocol 9 | 25  | Configured separate target JAR; CI currently failing |
+| `mc26_1_2` | `26.1.2` | `26.1.2.build.74-stable` | Jade 26.1.x / protocol 9 | 25  | Configured separate target JAR; latest PR CI build/test pass, runtime untested |
+| `mc26_2` | `26.2` | `26.2.build.135-stable` | Jade 26.2.x / protocol 9 | 25  | Configured separate target JAR; latest PR CI build/test pass, runtime untested |
+| `mc26_3` | `26.3` | `26.3.build.273-stable` | Jade 26.3.x / protocol 9 | 25  | Configured separate target JAR; latest PR CI build/test pass, runtime untested |
+| `mc26_4` | `26.4` | `26.4.build.58-alpha` | Jade 26.4.x / protocol 9 | 25  | Configured separate target JAR; latest PR CI build/test pass, runtime untested |
 
 > Note on `26.1.x` patch versions: Paper's `apiVersioning.json` defines distinct `currentApiVersion`
 > strings for patch releases (`"26.1.1"` vs `"26.1.2"`), and Paper has no `26.1` (`.0`) release.
@@ -49,9 +49,11 @@ Userdev bundle; this is not a single-JAR architecture or a runtime compatibility
   that fix and the other targets.
 - The PR-head catalogue also attempted to compile all 15 versions from the shared latest source tree.
   The 11 1.21 rows now remain metadata-only and are excluded from the Gradle project graph.
+- Latest PR CI passes all four 26.x targets’ build/test and server-class artifact scan. No live runtime
+  compatibility has been tested.
 - No local Gradle build or JUnit run was possible: the environment has Java runtimes but no `javac`,
-  and the wrapper cannot download Gradle from `services.gradle.org` here. Do not treat the existing
-  documentation’s earlier build claims as fresh verification of this PR head.
+  and the wrapper cannot download Gradle from `services.gradle.org` here. CI is the current build/test
+  evidence; no server runtime tests are implied.
 
 ## Version-specific server differences in existing 26.x `PlatformCompat`
 

@@ -55,10 +55,10 @@ not built, published, or supported by current artifacts.
 | `mc26_3` | `26.3` | `JadeBridge-<version>-mc26.3.jar` | Jade protocol 9 | 25 |
 | `mc26_4` | `26.4` | `JadeBridge-<version>-mc26.4.jar` | Jade protocol 9 | 25 |
 
-The current GitHub PR build is failing and has not been verified locally. Paper runtime compatibility
-for 26.x, and Spigot/CraftBukkit/Purpur/Folia compatibility for every version, are not established by
-this matrix. See [the audit](docs/SINGLE_JAR_AUDIT.md) for evidence, limitations, and the proposed
-single-JAR architecture. Do not install a version outside the existing target build set.
+The current PR CI build and test workflow passes for the four configured 26.x target JARs, but no
+server startup/runtime compatibility is claimed. Spigot/CraftBukkit/Purpur/Folia compatibility for
+any version remains unverified. See [the audit](docs/SINGLE_JAR_AUDIT.md) for evidence, limitations,
+and the proposed single-JAR architecture. Do not install a version outside the existing target build set.
 
 The existing descriptor advertises Folia support, but no Folia runtime compatibility is claimed in this audit.
 At startup, JadeBridge verifies `Bukkit.getServer().getMinecraftVersion()` against its compiled target

@@ -33,7 +33,9 @@ After that configuration fix, CI compiled the configured 26.x source and reached
 `HandshakeDeferTest` cases failed because protocol lookup consulted `Bukkit.getServer()`; the
 registry-only unit test environment intentionally has no Bukkit server, so the handler returned
 without sending. Protocol selection now uses the exact target's `PlatformCompat` version, which is
-also the runtime version enforced by plugin startup.
+also the runtime version enforced by plugin startup. The latest PR Build check on commit
+`3bb39bdea4366a9c0c14f5c4c32edad9b965d9e5` passed, including all four configured target builds,
+tests, artifact scan, release manifest generation, and artifact upload.
 
 A separate deterministic build-graph defect was also visible: the 11 new 1.21 projects were
 included in `build`, `check`, artifact collection, and the release manifest but had only placeholder
@@ -192,8 +194,11 @@ class-loading and plugin lifecycle tests; neither approach is implemented here.
   but those wheels provide runtime binaries without `javac`. The repository wrapper's
   executable bit has been fixed; its Gradle 9.9.3 download still fails because
   `services.gradle.org` terminates TLS from this environment.
-- No Gradle build, JUnit run, JAR inspection, or live
-  server/client/Folia test result is claimed.
-- The only safe artifact claim at this point is “no artifact was produced here.”
-  The 26.x target builds need a successful CI rerun and runtime tests; the
-  universal JAR and every 1.21 target remain unverified.
+- The latest PR CI workflow completed successfully for the four configured 26.x targets. Its `check`
+  lifecycle includes JUnit and the `verifyNoServerClassesInPluginJar` scan; artifact discovery and
+  upload also succeeded. This is build/test evidence, not server runtime evidence.
+- No local Gradle run, manual JAR inspection, or live Paper/Purpur/Folia/Spigot/CraftBukkit server,
+  Jade client, disconnect, multi-region, or shutdown test was performed. CI uploaded four distinct
+  target JARs, not a universal JAR.
+- The 1.21 targets, Bukkit-only entry point, Spigot mapping output, and single-JAR design remain
+  unimplemented/unverified.
