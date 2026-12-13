@@ -56,9 +56,15 @@ not built, published, or supported by current artifacts.
 | `mc26_4` | `26.4` | `JadeBridge-<version>-mc26.4.jar` | Jade protocol 9 | 25 |
 
 The current PR CI build and test workflow passes for the four configured 26.x target JARs, but no
-server startup/runtime compatibility is claimed. Spigot/CraftBukkit/Purpur/Folia compatibility for
-any version remains unverified. See [the audit](docs/SINGLE_JAR_AUDIT.md) for evidence, limitations,
-and the proposed single-JAR architecture. Do not install a version outside the existing target build set.
+server startup/runtime compatibility is claimed. The CI artifact also contains an **experimental**
+combined JAR with exact Paper 1.21.1 and Paper 26.4 selectors. Its 1.21.1 path is limited to Jade
+15.11.1 legacy ping and the custom block-name provider; it does not provide entity requests or full
+provider parity. Neither adapter has completed a Jade client/runtime test. This experimental artifact
+is not a release/install recommendation. Spigot/CraftBukkit/Purpur/Folia compatibility for any version
+remains unverified. See [the audit](docs/SINGLE_JAR_AUDIT.md) and
+[the staged compatibility roadmap](docs/COMPATIBILITY_ROADMAP.md) for evidence and remaining gates.
+Do not install a version outside the four normal build targets unless explicitly conducting the
+experimental Paper smoke procedure.
 
 The existing descriptor advertises Folia support, but no Folia runtime compatibility is claimed in this audit.
 At startup, JadeBridge verifies `Bukkit.getServer().getMinecraftVersion()` against its compiled target

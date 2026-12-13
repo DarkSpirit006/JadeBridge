@@ -25,13 +25,15 @@ targets/
 └── mc26_4/src/main/java/.../compat/PlatformCompat.java
 ```
 
-Only targets marked `buildable: true` in `gradle/targets.gradle` are included as Gradle projects.
+Only targets marked `buildable: true` in `gradle/targets.gradle` are included as normal target Gradle projects.
 The four 26.x targets compile the shared `src/main/java` tree plus their target-specific
 `PlatformCompat` classes against separate Paperweight Userdev bundles and produce separate JARs.
-The 1.21 catalogue rows are protocol research metadata only: no Gradle projects, adapters, or
-artifacts are created for them. This is deliberately not described as a universal JAR. See
-[SINGLE_JAR_AUDIT.md](SINGLE_JAR_AUDIT.md) for the Paper/Folia dependencies, mapping constraints,
-compatibility gaps, and proposed adapter architecture.
+The 1.21 catalogue rows are not normal release targets. Separately, the experimental combined artifact
+contains a Java 21 bootstrap, a narrow Paper 1.21.1/Jade 15.11.1 block-name adapter, and a Paper
+26.4 adapter reusing the modern provider core. That artifact does not implement all catalogue targets
+or server families, and neither adapter has completed real server/client validation. This is deliberately
+not described as a universal release JAR. See [SINGLE_JAR_AUDIT.md](SINGLE_JAR_AUDIT.md) and
+[COMPATIBILITY_ROADMAP.md](COMPATIBILITY_ROADMAP.md) for constraints, evidence, and remaining gates.
 
 The NMS surface is deliberately narrow: the request handlers touch
 `ServerPlayer`/`ServerLevel`, providers read block entities and entities, and

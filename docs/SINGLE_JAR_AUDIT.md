@@ -9,12 +9,13 @@ catalogue had no adapter implementations, while every project compiled the same
 catalogue remains for research, but only the four existing 26.x implementations
 are in the Gradle build/release graph. No 1.21 artifact is emitted.
 
-The four version-target JARs remain the normal build/release outputs. CI now also
-builds `build/experimental/JadeBridge-experimental-universal.jar`: a Java 21
-Bukkit entry point plus one lazily selected Java 25 Paper 26.4 adapter. It is an
-experimental build artifact only. The selector deliberately rejects 1.21.1,
-Spigot/CraftBukkit, Purpur, and Folia until adapters and runtime mappings are
-implemented and verified. No live server/client test has demonstrated it working.
+The four version-target JARs remain the normal build/release outputs. CI also builds `build/experimental/JadeBridge-experimental-universal.jar`: a Java 21
+Bukkit entry point plus lazily selected Paper 1.21.1 and Paper 26.4 adapters. The 1.21.1
+adapter currently implements Jade 15.11.1 legacy ping and a narrow custom block-name provider;
+it has no entity path or full legacy provider parity. The 26.4 adapter reuses the current modern
+provider/request core. This is an experimental build artifact only. The selector deliberately rejects
+all other versions and Spigot/CraftBukkit, Purpur, and Folia. No adapter startup, clean shutdown,
+Jade handshake, request, or visible tooltip has been verified on a real server/client.
 
 ## PR / build audit
 
@@ -194,17 +195,18 @@ Mojang-mapped Paper runtime path, but does not by itself produce a Spigot-mapped
 plugin. Paper documents Spigot/reobfuscated and Mojang-production output as
 different mapping choices.
 
-A partial combined-JAR prototype now exists, but only one adapter is wired:
+A partial combined-JAR prototype now exists with two narrowly selected adapters:
 
 - `compat-bootstrap` compiles with Java 21 against `org.spigotmc:spigot-api:1.21.1-R0.1-SNAPSHOT`.
   Its `plugin.yml` names a Bukkit `JavaPlugin` entry point. The entry class references the
   adapter contract and selector, not Paper or NMS; it calls `Class.forName` only after exact
   version/platform/Java selection.
-- The allow-list selects only exact Minecraft `26.4`, server platform `Paper`, and Java 25+.
-  A version-specific target adapter is compiled separately from the existing `mc26_4` plugin
-  sources so that the normal target JAR does not gain the experimental adapter. The adapter
-  reuses the existing handshake, provider registry, block/entity request handlers, settings,
-  permissions, reach checks, and request limits.
+- The allow-list selects exact Minecraft `1.21.1` on Paper / Java 21+ and exact Minecraft `26.4`
+  on Paper / Java 25+. The version-specific adapters are compiled separately so the normal target
+  JARs do not gain experimental bootstrap classes. The 26.4 adapter reuses the modern handshake,
+  provider registry, block/entity request handlers, settings, permissions, reach checks, and request
+  limits. The 1.21.1 path is a distinct Jade 15.11.1 legacy codec with only `jade:object_name` block
+  data; the ping advertises no entity providers and an empty shearable-block list.
 - Gradle merges the Java 21 bootstrap JAR and the 26.4 target JAR (minus the old Paper descriptor
   and old Paper entry point) with the separate 26.4 adapter class into
   `build/experimental/JadeBridge-experimental-universal.jar`. It is uploaded by CI but is not in
@@ -218,27 +220,29 @@ A partial combined-JAR prototype now exists, but only one adapter is wired:
   rejection of Java 21 for the 26.4 adapter, and a class-loader spy that ensures rejected choices
   do not request the adapter class. The build checks Java 21 main class / Java 25 adapter class
   file majors, duplicate class entries, and server/API package exclusion.
-- No 1.21.1 adapter is included. Jade 15.x `server_ping_v1` has a different packet family and
-  provider registration/layout from the 26.x handshake protocol. A 1.21.1 Bukkit/Spigot adapter
-  still needs its own codecs/providers and separate Paper Mojang-mapped versus Spigot runtime
-  mapping outputs; no mapping conversion is claimed here.
+- The 1.21.1 adapter handles a distinct Jade 15.x `server_ping_v1` packet family and custom block
+  name response, but it does not implement the complete 15.x provider set or entity-data path. No
+  mapping conversion to Spigot/CraftBukkit is claimed, and the adapter has not passed live runtime
+  mapping tests.
 
-This is not a completed vertical slice: the same artifact has not been booted on either target,
-its 1.21.1 selection intentionally fails closed, and no Jade client request has been observed.
+This is not a completed vertical slice: no real server has loaded either selected adapter, and no
+clean shutdown, Jade client handshake, request, or visible tooltip has been demonstrated.
 
 ## Verification performed in this environment
 
-- PR #6 is open on the permitted Arena branch. Latest inspected build before this documentation update:
-  Build run `49062702201` on implementation commit `81b1520` passed; CodeFactor passed and
-  CodeRabbit was skipped.
+- PR #6 is open on the permitted Arena branch. Latest inspected head at this audit was
+  `80a47333c409548a2177161d7266c3a03178a7a5`; Build run `49132652898` and CodeFactor passed,
+  while CodeRabbit was skipped. This is CI build/test/archive evidence only.
 - Earlier CI failures were configuration/dependency issues (Gradle task classpath, Maven Central
   rate limit, and using Paper-only `getMinecraftVersion()`); each was corrected before the passing run.
 - CI build includes the four existing target builds/tests, the Java 21 bootstrap tests, the experimental
   adapter compile, combined-JAR construction, classfile/duplicate/server-class checks, and artifact
   upload. This is build and unit-test evidence only.
-- The workspace shell has no `java` executable. No local Gradle, manual artifact download/inspection,
-  or real Paper/Spigot server/Jade client startup, handshake, block/entity request, shutdown, or Folia
-  ownership test was performed. The CI artifact scanner inspected entries, but no runtime test exists.
-- The 1.21.1 adapter and protocol are absent; Paper/Spigot mapping equivalence and Paper's runtime
-  remapping of the experimental JAR remain unresolved. Existing four target JARs remain the only
-  normal release outputs.
+- The workspace shell has no `java` executable. No local Gradle or real Paper/Spigot server/Jade
+  client startup, handshake, block/entity request, shutdown, or Folia ownership test was performed.
+  An attempt to download the PR artifact with `gh run download` redirected to the hosted Actions
+  result blob storage and failed with EOF; no independent artifact hash was captured. CI artifact
+  checks are not runtime tests.
+- Paper runtime mapping/remapping of the experimental combined JAR remains unresolved. Spigot and
+  CraftBukkit mappings, Purpur loader behavior, and Folia threading are also unresolved. The four
+  existing per-target JARs remain the only normal release outputs.

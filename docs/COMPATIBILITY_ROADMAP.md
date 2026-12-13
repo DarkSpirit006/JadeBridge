@@ -16,10 +16,11 @@ Therefore broad support must be delivered as a **verified matrix**, not by relax
 ## Research baseline from this checkout
 
 - `gradle/targets.gradle` has 15 rows: 11 catalogue-only entries from 1.21 through 1.21.11 and four buildable targets (26.1.2, 26.2, 26.3, 26.4). 1.21.2, 26.1, and 26.1.1 are explicitly excluded in the current audit (no stable target identified there; 26.1.1 was alpha-only at the audit cutoff). “All catalogue versions” must not silently include those excluded versions or be interpreted as all Minecraft releases.
-- Normal CI builds four distinct 26.x JARs. Their build/unit-test status does not establish server startup or Jade behavior. The experimental combined artifact has a Java 21 Bukkit bootstrap and a lazily selected 26.4 adapter; no live runtime behavior has been demonstrated.
-- The selector is deliberately Paper-only. Paper 1.21.1 accepts Java 21 and newer; Paper 26.4 requires Java 25 or newer. The experimental classfile cap is Java 21 (major 65) for older Paper remappers.
+- Normal CI builds four distinct 26.x JARs. Their build/unit-test status does not establish server startup or Jade behavior. The experimental combined artifact has a Java 21 Bukkit bootstrap and lazily selects either a Paper 1.21.1 adapter or a Paper 26.4 adapter. The 1.21.1 adapter implements Jade 15.11.1 legacy ping plus a narrow custom-name (`jade:object_name`) block path; it does not implement entity requests or the full Jade provider set. The 26.4 adapter reuses the existing modern request/provider core. Neither path has completed a live runtime/client test.
+- The selector is deliberately Paper-only. Paper 1.21.1 accepts Java 21 and newer; Paper 26.4 requires Java 25 or newer. The experimental classfile cap is Java 21 (major 65) for older Paper remappers. The 1.21.1 ping currently advertises only the implemented object-name provider and an empty shearable-block list; do not interpret that as full legacy feature parity.
 - The supplied Purpur 26.4 / Java 25 log shows server boot and plugin discovery, then fail-closed selection on platform `PURPUR` and plugin disable. It is not an adapter-startup failure and does not test the Paper 26.4 adapter on Purpur.
-- Local environment has no `java` executable, so Gradle tests cannot currently run in this workspace. Existing successful Build CI is compile/test/archive validation, not a real server/client test.
+- PR #6 head at inspection was `80a47333c409548a2177161d7266c3a03178a7a5`; its Build run `49132652898` and CodeFactor check passed, while CodeRabbit was skipped. This validates CI compilation, unit tests, and artifact checks, not a real server/client test. Downloading the hosted CI artifact for independent inspection failed because `gh run download` redirected to the Actions result blob host and returned EOF; no artifact SHA-256 was independently captured in this turn.
+- Local environment has no `java` executable, so Gradle tests cannot currently run in this workspace.
 - Protocol era summary: 1.21 uses Jade 15.1.5 legacy ping; 1.21.1 uses 15.8–15.11 legacy ping; 1.21.3 uses 16.0.4 legacy ping; 1.21.4–1.21.5 use protocol 7; 1.21.6–1.21.8 use protocol 8 (including effect timestamp changes); 1.21.9–26.4 use protocol 9, with 1.21.11 and later 26.x provider/NMS differences. Full cutoffs and pinned upstream references are in `SINGLE_JAR_AUDIT.md` and `JADE_PROTOCOL.md`.
 
 ## Compatibility matrix to build toward
@@ -43,7 +44,7 @@ For a version or family not in the catalogue, first add a researched target reco
 - Keep the current selector allow-list unchanged and fail closed for Purpur, Spigot/CraftBukkit, Folia, and unimplemented versions.
 - Preserve the four existing release builds and keep the combined artifact experimental. Do not modify release outputs to imply runtime support.
 - Track build, unit tests, JAR checks, startup, clean shutdown, handshake, block request, entity request, and tooltip/provider output as separate statuses for every exact matrix cell.
-- Resolve CI run `49130612067` against commit `3eb0fdd` (reported success in this audit continuation); record it only as CI Build evidence.
+- Record PR-head CI run `49132652898` against commit `80a4733` only as CI Build evidence; it does not satisfy any real-server or Jade-client test gate.
 
 **Exit:** a maintained matrix and a clean distinction between evidence types; no broad allow-list change.
 
