@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+# Run the experimental combined plugin on a locally supplied, real Paper server JAR.
+# See docs/EXPERIMENTAL_RUNTIME_SMOKE.md. Does not download server binaries.
+set -Eeuo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage:
+  EULA_ACCEPTED=yes PAPER_SERVER_JAR=/path/to/paper.jar \
+  EXPERIMENTAL_PLUGIN_JAR=/path/to/JadeBridge-experimental-universal.jar \
+  EXPECTED_MINECRAFT=26.4 EXPECTED_JAVA=25 EXPECT_ADAPTER=active \
+  ./scripts/smoke-experimental-paper.sh
+
+EXPECT_ADAPTER is either 'active' (only supported on 26.4 Paper / Java 25+)
+or 'unsupported' (the plugin must log a fail-closed diagnostic and never load
+an adapter). Set SMOKE_OUTPUT_DIR to preserve server files/logs at a chosen path.
+EOF
+}
+
+if [[ ${1:-} == --help || $# -gt 0 ]]; then usage; exit 0; fi
+: "${PAPER_SERVER_JAR:?Set PAPER_SERVER_JAR to a locally obtained real Paper server JAR}"
+: "${EXPERIMENTAL_PLUGIN_JAR:?Set EXPERIMENTAL_PLUGIN_JAR to the combined plugin JAR}"
+: "${EXPECTED_MINECRAFT:?Set EXPECTED_MINECRAFT, e.g. 26.4 or 1.21.1}"
+: "${EXPECTED_JAVA:?Set EXPECTED_JAVA, e.g. 25 or 21}"
+: "${EXPECT_ADAPTER:?Set EXPECT_ADAPTER=active or unsupported}"
+[[ ${EULA_ACCEPTED:-} == yes ]] || { echo 'Refusing to accept the Minecraft EULA implicitly; set EULA_ACCEPTED=yes only if you accept it.' >&2; exit 2; }
+[[ $EXPECT_ADAPTER == active || $EXPECT_ADAPTER == unsupported ]] || { echo 'EXPECT_ADAPTER must be active or unsupported' >&2; exit 2; }
+[[ -f $PAPER_SERVER_JAR && -f $EXPERIMENTAL_PLUGIN_JAR ]] || { echo 'Server/plugin JAR path does not exist' >&2; exit 2; }
+
+JAVA_BIN=${JAVA_BIN:-java}
+SMOKE_OUTPUT_DIR=${SMOKE_OUTPUT_DIR:-"$PWD/build/smoke/paper-${EXPECTED_MINECRAFT}"}
+mkdir -p "$SMOKE_OUTPUT_DIR/plugins"
+SMOKE_OUTPUT_DIR=$(cd "$SMOKE_OUTPUT_DIR" && pwd)
+cp "$PAPER_SERVER_JAR" "$SMOKE_OUTPUT_DIR/server.jar"
+cp "$EXPERIMENTAL_PLUGIN_JAR" "$SMOKE_OUTPUT_DIR/plugins/JadeBridge-experimental-universal.jar"
+mkdir -p "$SMOKE_OUTPUT_DIR/plugins/JadeBridgeExperimental"
+cat > "$SMOKE_OUTPUT_DIR/plugins/JadeBridgeExperimental/config.yml" <<'EOF'
+enabled: true
+debug: true
+bstats:
+  enabled: false
+rate-limit:
+  block-requests: 20
+  entity-requests: 20
+max-position-deviation: 21
+config-overrides: {}
+EOF
+python3 - "$SMOKE_OUTPUT_DIR/plugins/JadeBridge-experimental-universal.jar" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as jar:
+    descriptor = jar.read('plugin.yml').decode('utf-8')
+    if 'main: com.darkspirit69.jadebridge.universal.JadeBridgeUniversalPlugin' not in descriptor:
+        raise SystemExit('Experimental JAR plugin.yml does not point at the JavaPlugin bootstrap')
+    if 'paper-plugin.yml' in jar.namelist():
+        raise SystemExit('Experimental JAR must use plugin.yml only')
+    entry = jar.read('com/darkspirit69/jadebridge/universal/JadeBridgeUniversalPlugin.class')
+    major = int.from_bytes(entry[6:8], 'big')
+    if major != 65:
+        raise SystemExit(f'JavaPlugin entry point must be Java 21 classfile 65, found {major}')
+PY
+printf 'eula=true\n' > "$SMOKE_OUTPUT_DIR/eula.txt"
+cat > "$SMOKE_OUTPUT_DIR/server.properties" <<'EOF'
+server-port=25565
+server-ip=127.0.0.1
+enable-query=false
+enable-rcon=false
+online-mode=false
+motd=JadeBridge experimental runtime smoke test
+level-name=world
+level-type=minecraft\:normal
+view-distance=2
+simulation-distance=2
+spawn-protection=0
+EOF
+
+actual_java=$($JAVA_BIN -XshowSettings:properties -version 2>&1 | awk '/java.specification.version =/ {print $3; exit}')
+[[ $actual_java == "$EXPECTED_JAVA" ]] || { echo "Expected Java $EXPECTED_JAVA, found ${actual_java:-unknown} using $JAVA_BIN" >&2; exit 2; }
+{
+  echo "expected_minecraft=$EXPECTED_MINECRAFT"
+  echo "expected_java=$EXPECTED_JAVA"
+  echo "expect_adapter=$EXPECT_ADAPTER"
+  echo "server_jar_sha256=$(sha256sum "$PAPER_SERVER_JAR" | awk '{print $1}')"
+  echo "plugin_jar_sha256=$(sha256sum "$EXPERIMENTAL_PLUGIN_JAR" | awk '{print $1}')"
+  echo "server_jar_source=$PAPER_SERVER_JAR"
+  echo "plugin_jar_source=$EXPERIMENTAL_PLUGIN_JAR"
+  echo "java_bin=$JAVA_BIN"
+  "$JAVA_BIN" -version 2>&1
+} > "$SMOKE_OUTPUT_DIR/test-metadata.txt"
+
+console_fifo="$SMOKE_OUTPUT_DIR/server-console.fifo"
+rm -f "$console_fifo"
+mkfifo "$console_fifo"
+server_log="$SMOKE_OUTPUT_DIR/server.log"
+cd "$SMOKE_OUTPUT_DIR"
+"$JAVA_BIN" -Xms1G -Xmx1G -jar server.jar --nogui < "$console_fifo" > "$server_log" 2>&1 &
+server_pid=$!
+exec 3> "$console_fifo"
+cleanup() {
+  if kill -0 "$server_pid" 2>/dev/null; then
+    printf 'stop\n' >&3 2>/dev/null || true
+    sleep 1
+    kill "$server_pid" 2>/dev/null || true
+    wait "$server_pid" 2>/dev/null || true
+  fi
+  exec 3>&- || true
+}
+trap cleanup EXIT
+
+# Paper needs to generate its world and finish loading plugins before the smoke assertions.
+ready=0
+for _ in $(seq 1 600); do
+  if grep -Fq 'Done (' "$server_log"; then ready=1; break; fi
+  if ! kill -0 "$server_pid" 2>/dev/null; then
+    echo 'Paper exited before reaching Done; see server.log' >&2
+    tail -n 100 "$server_log" >&2 || true
+    exit 1
+  fi
+  sleep 1
+done
+if [[ $ready != 1 ]]; then
+  echo 'Timed out waiting for Paper startup; see server.log' >&2
+  tail -n 100 "$server_log" >&2 || true
+  exit 1
+fi
+
+if ! grep -Eq "Starting minecraft server version ${EXPECTED_MINECRAFT//./\\.}|MC: ${EXPECTED_MINECRAFT//./\\.}" "$server_log"; then
+  echo "Server log did not identify expected Minecraft $EXPECTED_MINECRAFT; refusing to report this run as valid." >&2
+  tail -n 100 "$server_log" >&2 || true
+  exit 1
+fi
+
+if [[ $EXPECT_ADAPTER == active ]]; then
+  grep -Fq "Experimental JadeBridge adapter active for Minecraft $EXPECTED_MINECRAFT on PAPER" "$server_log" || {
+    echo 'Expected adapter activation marker absent' >&2; tail -n 100 "$server_log" >&2; exit 1;
+  }
+  grep -Fq 'Paper 26.4 Jade adapter registered:' "$server_log" || {
+    echo 'Paper 26.4 adapter registration marker absent (possible mapping/classloading failure)' >&2; tail -n 100 "$server_log" >&2; exit 1;
+  }
+else
+  grep -Fq 'No verified JadeBridge adapter for Minecraft ' "$server_log" || {
+    echo 'Expected unsupported-combination diagnostic absent' >&2; tail -n 100 "$server_log" >&2; exit 1;
+  }
+  if grep -Fq 'Paper 26.4 Jade adapter registered:' "$server_log" || grep -Fq 'Could not load the selected JadeBridge adapter' "$server_log"; then
+    echo 'Unsupported server unexpectedly reached adapter registration/loading' >&2; tail -n 100 "$server_log" >&2; exit 1
+  fi
+fi
+
+printf 'stop\n' >&3
+exec 3>&-
+set +e
+wait "$server_pid"
+server_status=$?
+set -e
+trap - EXIT
+[[ $server_status == 0 ]] || { echo "Paper exited with status $server_status" >&2; tail -n 100 "$server_log" >&2; exit 1; }
+grep -Fq 'Stopping server' "$server_log" || { echo 'Normal Paper shutdown marker absent' >&2; tail -n 100 "$server_log" >&2; exit 1; }
+if [[ $EXPECT_ADAPTER == active ]]; then
+  grep -Fq 'Paper 26.4 Jade adapter stopped; channels and listeners unregistered.' "$server_log" || {
+    echo 'Adapter cleanup marker absent on shutdown' >&2; tail -n 100 "$server_log" >&2; exit 1;
+  }
+  grep -Fq 'Experimental JadeBridge adapter shutdown completed.' "$server_log" || {
+    echo 'Bootstrap shutdown completion marker absent' >&2; tail -n 100 "$server_log" >&2; exit 1;
+  }
+fi
+
+printf 'PASS: Minecraft %s, Java %s, adapter expectation %s\n' "$EXPECTED_MINECRAFT" "$actual_java" "$EXPECT_ADAPTER"
+printf 'Logs and metadata: %s\n' "$SMOKE_OUTPUT_DIR"
+printf '\nServer identity/build lines:\n'
+grep -E 'Starting minecraft server version|This server is running|MC: |Java version:|Done \(' "$server_log" || true

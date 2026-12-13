@@ -72,6 +72,9 @@ public final class EntityRequestHandler {
                 throw new IllegalArgumentException("Trailing bytes in request");
             }
             sessions.countEntityRequest();
+            if (settings.isDebug()) {
+                plugin.getLogger().info("Served Jade entity data request from " + player.getName());
+            }
             respond(serverPlayer, request);
         } catch (Exception e) {
             sessions.countRejected();

@@ -93,6 +93,7 @@ public final class Paper264Adapter implements JadeAdapter, Listener {
         sessions = null;
         messageListener = null;
         effectTimes = null;
+        activePlugin.getLogger().info("Paper 26.4 Jade adapter stopped; channels and listeners unregistered.");
     }
 
     @EventHandler

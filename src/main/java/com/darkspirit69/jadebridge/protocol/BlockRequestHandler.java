@@ -70,6 +70,9 @@ public final class BlockRequestHandler {
                 throw new IllegalArgumentException("Trailing bytes in request");
             }
             sessions.countBlockRequest();
+            if (settings.isDebug()) {
+                plugin.getLogger().info("Served Jade block data request from " + player.getName());
+            }
             respond(serverPlayer, request);
         } catch (Exception e) {
             sessions.countRejected();

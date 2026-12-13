@@ -60,6 +60,7 @@ public final class JadeBridgeUniversalPlugin extends JavaPlugin {
         if (active != null) {
             try {
                 active.disable();
+                getLogger().info("Experimental JadeBridge adapter shutdown completed.");
             } catch (RuntimeException e) {
                 getLogger().severe("Experimental JadeBridge adapter shutdown failed: " + rootMessage(e));
             }
