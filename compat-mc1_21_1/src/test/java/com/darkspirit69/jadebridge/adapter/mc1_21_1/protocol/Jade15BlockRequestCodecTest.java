@@ -9,6 +9,8 @@ import java.util.Arrays;
 import java.util.HexFormat;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.SharedConstants;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -17,10 +19,17 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /** Fixtures mirror Jade 15.11.1 BlockAccessorImpl.SyncData.STREAM_CODEC / RequestBlockPacket.CODEC at 41cc9019. */
 class Jade15BlockRequestCodecTest {
+    @BeforeAll
+    static void bootstrapVanillaRegistries() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
+
     @Test
     void decodesAByteBufferInUpstreamFieldOrder() {
         byte[] bytes = requestFixture(0);
