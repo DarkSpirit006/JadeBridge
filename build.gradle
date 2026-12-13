@@ -163,6 +163,7 @@ subprojects { sub ->
         group = 'verification'
         description = 'Compiles the JDK-only platform preflight to Java 21 bytecode.'
         source = rootProject.file('src/main/java/com/darkspirit69/jadebridge/compat/RuntimePlatform.java')
+        classpath = sub.files()
         destinationDirectory = sub.layout.buildDirectory.dir('classes/java21-preflight')
         javaCompiler = java21Compiler
         options.encoding = 'UTF-8'
