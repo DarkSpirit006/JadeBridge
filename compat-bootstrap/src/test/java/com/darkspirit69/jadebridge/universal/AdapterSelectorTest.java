@@ -3,10 +3,13 @@ package com.darkspirit69.jadebridge.universal;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 
@@ -22,6 +25,43 @@ class AdapterSelectorTest {
     }
 
     @Test
+    void selectsTheExperimentalLegacyAdapterOnlyOnExactPaper1211Java21() {
+        var selected = AdapterSelector.select("1.21.1", "Paper", "Paper 1.21.1", 21);
+        assertTrue(selected.isPresent());
+        assertEquals("1.21.1", selected.get().minecraftVersion());
+        assertEquals(ServerPlatform.PAPER, selected.get().platform());
+        assertEquals(21, selected.get().minimumJava());
+        assertEquals(AdapterSelector.MINECRAFT_1211_ADAPTER, selected.get().implementationClass());
+    }
+
+    @Test
+    void combinedJarSelectionNeverRequestsTheJava25AdapterOnJava21() {
+        var selection = AdapterSelector.select("1.21.1", "Paper", "Paper 1.21.1", 21);
+        List<String> requests = new ArrayList<>();
+        ClassLoader spy = new ClassLoader(AdapterSelectorTest.class.getClassLoader()) {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                if (name.startsWith("com.darkspirit69.jadebridge.adapter.")) {
+                    requests.add(name);
+                    throw new ClassNotFoundException("test spy intercepts adapter load");
+                }
+                return super.loadClass(name, resolve);
+            }
+        };
+        assertThrows(ClassNotFoundException.class, () -> AdapterLoader.load(selection, spy));
+        assertEquals(List.of(AdapterSelector.MINECRAFT_1211_ADAPTER), requests);
+        assertFalse(requests.contains(AdapterSelector.MINECRAFT_264_ADAPTER));
+    }
+
+    @Test
+    void rejectsOtherLegacyPlatformsAndJavaLevels() {
+        assertFalse(AdapterSelector.select("1.21.1", "Spigot", "Spigot 1.21.1", 21).isPresent());
+        assertFalse(AdapterSelector.select("1.21.1", "Purpur", "Purpur 1.21.1", 21).isPresent());
+        assertFalse(AdapterSelector.select("1.21.1", "Folia", "Folia 1.21.1", 21).isPresent());
+        assertFalse(AdapterSelector.select("1.21.1", "Paper", "Paper 1.21.1", 25).isPresent());
+    }
+
+    @Test
     void rejectsPatchAndOtherVersionSubstitutions() {
         assertFalse(AdapterSelector.select("26.4.1", "Paper", "Paper 26.4.1", 25).isPresent());
         assertFalse(AdapterSelector.select("1.21.1", "Paper", "Paper 1.21.1", 21).isPresent());
@@ -31,6 +71,8 @@ class AdapterSelectorTest {
     @Test
     void rejectsUnverifiedPlatformsAndJavaLevelsBeforeAdapterLoad() {
         assertFalse(AdapterSelector.select("26.4", "Spigot", "Spigot 26.4", 25).isPresent());
+        assertFalse(AdapterSelector.select("26.4", "Purpur", "Purpur 26.4", 25).isPresent());
+        assertFalse(AdapterSelector.select("26.4", "Folia", "Folia 26.4", 25).isPresent());
         assertFalse(AdapterSelector.select("26.4", "Paper", "Paper 26.4", 21).isPresent());
         assertTrue(AdapterSelector.unsupportedReason("26.4", "Paper", 21).contains("requires Java 25"));
     }

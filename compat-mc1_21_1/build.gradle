@@ -6,7 +6,7 @@ plugins {
 group = rootProject.group
 version = rootProject.version
 
-description = 'Unselected Jade 15.11.1 legacy adapter experiment for Paper Minecraft 1.21.1'
+description = 'Experimental Jade 15.11.1 legacy adapter for Paper Minecraft 1.21.1 (runtime unverified)'
 
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(21)
@@ -38,7 +38,7 @@ tasks.named('test', Test) {
 
 def verifyLegacyAdapterBytecode = tasks.register('verifyLegacyAdapterBytecode') {
     group = 'verification'
-    description = 'Verifies the separate 1.21.1 adapter is Java 21 bytecode and remains outside the combined artifact.'
+    description = 'Verifies the Paper 1.21.1 adapter and helpers are Java 21 bytecode.'
     dependsOn(tasks.named('compileJava'))
     doLast {
         def adapterClass = layout.buildDirectory.file(
@@ -53,17 +53,16 @@ def verifyLegacyAdapterBytecode = tasks.register('verifyLegacyAdapterBytecode') 
         if (major != 65) {
             throw new GradleException("1.21.1 adapter must target Java 21 (classfile 65), found ${major}")
         }
-        def experimentalJar = rootProject.file('build/experimental/JadeBridge-experimental-universal.jar')
-        if (experimentalJar.isFile()) {
-            def archive = new java.util.zip.ZipFile(experimentalJar)
-            try {
-                if (archive.getEntry('com/darkspirit69/jadebridge/adapter/mc1_21_1/Paper1211LegacyAdapter.class') != null) {
-                    throw new GradleException('Unverified 1.21.1 adapter must not be included in the combined artifact yet')
-                }
-            } finally {
-                archive.close()
+        def mainClasses = layout.buildDirectory.dir('classes/java/main').get().asFile
+        fileTree(mainClasses).matching { include '**/*.class' }.files.each { classFile ->
+            def classMajor = new java.io.DataInputStream(new java.io.FileInputStream(classFile)).withCloseable {
+                it.readInt(); it.readUnsignedShort(); it.readUnsignedShort()
+            }
+            if (classMajor != 65) {
+                throw new GradleException("${classFile} must target Java 21 (classfile 65), found ${classMajor}")
             }
         }
+
     }
 }
 

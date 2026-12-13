@@ -328,12 +328,13 @@ buildableTargets.each { target ->
 def bootstrapJar = project(':compat-bootstrap').tasks.named('jar')
 def mc264TargetJar = project(':targets:mc26_4').tasks.named('shadowJar')
 def mc264AdapterClass = project(':targets:mc26_4').tasks.named('compileExperimentalPaper264Adapter')
+def mc1211AdapterClasses = project(':compat-mc1_21_1').tasks.named('compileJava')
 def experimentalUniversalJar = tasks.register('experimentalUniversalJar', Jar) {
     group = 'build'
-    description = 'Builds an experimental Java 21 Bukkit bootstrap plus the lazily loaded Paper 26.4 adapter.'
+    description = 'Builds the experimental Java 21 Bukkit bootstrap plus lazy Paper 1.21.1 and 26.4 adapters.'
     archiveFileName = 'JadeBridge-experimental-universal.jar'
     destinationDirectory = layout.buildDirectory.dir('experimental')
-    dependsOn(bootstrapJar, mc264TargetJar, mc264AdapterClass)
+    dependsOn(bootstrapJar, mc264TargetJar, mc264AdapterClass, mc1211AdapterClasses)
     from({ zipTree(bootstrapJar.get().archiveFile.get().asFile) }) {
         exclude 'META-INF/MANIFEST.MF'
     }
@@ -346,6 +347,8 @@ def experimentalUniversalJar = tasks.register('experimentalUniversalJar', Jar) {
         exclude 'com/darkspirit69/jadebridge/update/**'
     }
     from({ mc264AdapterClass.get().destinationDirectory.get().asFile })
+    // Java 21 Paper 1.21.1 adapter and its isolated protocol/policy helpers.
+    from({ mc1211AdapterClasses.get().destinationDirectory.get().asFile })
 }
 
 def verifyExperimentalUniversalJar = tasks.register('verifyExperimentalUniversalJar') {
@@ -374,8 +377,26 @@ def verifyExperimentalUniversalJar = tasks.register('verifyExperimentalUniversal
             if (archive.getEntry('plugin.yml') == null || archive.getEntry('paper-plugin.yml') != null) {
                 throw new GradleException('Experimental JAR must contain plugin.yml only, not a Paper plugin descriptor.')
             }
+            def java21AdapterRoot = project(':compat-mc1_21_1').layout.buildDirectory
+                    .dir('classes/java/main').get().asFile
+            fileTree(java21AdapterRoot).matching { include '**/*.class' }.files.each { classFile ->
+                def relativePath = java21AdapterRoot.toPath().relativize(classFile.toPath()).toString()
+                        .replace(java.io.File.separator, '/')
+                def entryName = relativePath
+                def entry = archive.getEntry(entryName)
+                if (entry == null) {
+                    throw new GradleException("Missing isolated Java 21 adapter helper ${entryName} in experimental JAR")
+                }
+                def actualMajor = new java.io.DataInputStream(archive.getInputStream(entry)).withCloseable {
+                    it.readInt(); it.readUnsignedShort(); it.readUnsignedShort()
+                }
+                if (actualMajor != 65) {
+                    throw new GradleException("${entryName}: 1.21.1 adapter classes must be Java 21 classfile 65, got ${actualMajor}")
+                }
+            }
             [
                 'com/darkspirit69/jadebridge/universal/JadeBridgeUniversalPlugin.class': 65,
+                'com/darkspirit69/jadebridge/adapter/mc1_21_1/Paper1211LegacyAdapter.class': 65,
                 'com/darkspirit69/jadebridge/adapter/mc26_4/Paper264Adapter.class': 69,
             ].each { entryName, expectedMajor ->
                 def entry = archive.getEntry(entryName)
