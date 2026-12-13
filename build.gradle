@@ -71,6 +71,9 @@ subprojects { sub ->
                 rootProject.file('src/main/java'),
                 sub.file('src/main/java'),
             ]
+            // RuntimePlatform is compiled separately with --release 21 and added to the
+            // artifact from that output, avoiding a duplicate Java 25 class entry.
+            java.exclude '**/compat/RuntimePlatform.java'
             resources.srcDirs = [
                 rootProject.file('src/main/resources'),
                 sub.file('src/main/resources'),
@@ -120,6 +123,20 @@ subprojects { sub ->
                 if (!matches.isEmpty()) {
                     throw new GradleException("Server classes were bundled in ${jarFile.name}: ${matches.take(20)}")
                 }
+
+                def preflightEntryName = 'com/darkspirit69/jadebridge/compat/RuntimePlatform.class'
+                def preflightEntry = archive.getEntry(preflightEntryName)
+                if (preflightEntry == null) {
+                    throw new GradleException("Java 21 runtime preflight is missing from ${jarFile.name}")
+                }
+                def preflightMajor = new java.io.DataInputStream(archive.getInputStream(preflightEntry)).withCloseable {
+                    it.readInt()
+                    it.readUnsignedShort()
+                    it.readUnsignedShort()
+                }
+                if (preflightMajor != 65) {
+                    throw new GradleException("${preflightEntryName} in ${jarFile.name} must be Java 21 classfile 65, found ${preflightMajor}")
+                }
             } finally {
                 archive.close()
             }
@@ -133,6 +150,52 @@ subprojects { sub ->
     sub.tasks.withType(JavaCompile).configureEach {
         options.encoding = 'UTF-8'
         options.release = target.javaRelease as int
+    }
+
+    // Compile the JDK-only preflight separately to Java 21 bytecode. This is a
+    // compatibility seam prototype, not evidence that today's Paper-only plugin
+    // entry point or NMS implementation can run on Java 21.
+    def toolchains = sub.extensions.getByType(org.gradle.jvm.toolchain.JavaToolchainService)
+    def java21Compiler = toolchains.compilerFor {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+    def runtimePlatformClass = sub.tasks.register('compileRuntimePlatformJava21', JavaCompile) {
+        group = 'verification'
+        description = 'Compiles the JDK-only platform preflight to Java 21 bytecode.'
+        source = rootProject.file('src/main/java/com/darkspirit69/jadebridge/compat/RuntimePlatform.java')
+        destinationDirectory = sub.layout.buildDirectory.dir('classes/java21-preflight')
+        javaCompiler = java21Compiler
+        options.encoding = 'UTF-8'
+        options.release = 21
+        doLast {
+            def classFile = destinationDirectory.get().file(
+                    'com/darkspirit69/jadebridge/compat/RuntimePlatform.class').asFile
+            def majorVersion = new java.io.DataInputStream(new java.io.FileInputStream(classFile)).withCloseable {
+                it.readInt()
+                it.readUnsignedShort()
+                it.readUnsignedShort()
+            }
+            if (majorVersion != 65) {
+                throw new GradleException("RuntimePlatform must be Java 21 classfile 65, found ${majorVersion}")
+            }
+        }
+    }
+    def runtimePlatformOutput = runtimePlatformClass.map { it.destinationDirectory }
+    sub.sourceSets.main.compileClasspath += sub.files(runtimePlatformOutput)
+    sub.sourceSets.test.compileClasspath += sub.files(runtimePlatformOutput)
+    sub.sourceSets.test.runtimeClasspath += sub.files(runtimePlatformOutput)
+    sub.tasks.named('compileJava') {
+        dependsOn(runtimePlatformClass)
+    }
+    sub.tasks.named('compileTestJava') {
+        dependsOn(runtimePlatformClass)
+    }
+    sub.tasks.named('shadowJar') {
+        dependsOn(runtimePlatformClass)
+        from(runtimePlatformOutput)
+    }
+    sub.tasks.named('check') {
+        dependsOn(runtimePlatformClass)
     }
 
     sub.tasks.named('javadoc', Javadoc) {

@@ -216,6 +216,22 @@ need Java-25 bytecode. That alone does not solve the NMS mapping/API split.
 Multi-release JARs or embedded adapter archives must not be assumed safe without
 class-loading and plugin lifecycle tests; neither approach is implemented here.
 
+### Preflight seam prototype (partial implementation)
+
+The first code step adds `RuntimePlatform`, a JDK-only classifier, and changes the current Paper
+entry point to inspect public server name/version metadata before calling its exact target's
+`PlatformCompat` or `Nms.init()`. Spigot/CraftBukkit and unknown platforms are rejected explicitly;
+Paper, Purpur, and Folia proceed to the existing exact-Minecraft-version guard. Four unit cases cover
+platform classification and conservative support gating.
+
+Gradle separately compiles this one class with a Java 21 toolchain (`--release 21`), packages that
+classfile into each existing target JAR, and checks its classfile major version is 65. The shared
+JadeBridge entrypoint, Paper bootstrap, and NMS/provider implementation are still compiled for Java
+25 in the 26.x targets. The module descriptor remains Paper-specific. This is a preflight/isolation
+seam only: it is not a Java-21-loadable plugin, does not isolate all version-specific code, does not
+make 1.21 functional, and does not establish a universal JAR. No live server was used to verify the
+classification strings or the changed startup lifecycle.
+
 ## Verification performed in this environment
 
 - PR metadata, review comments, and CI checks inspected. The first failed builds and their root causes

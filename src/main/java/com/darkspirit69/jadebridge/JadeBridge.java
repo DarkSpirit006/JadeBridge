@@ -6,6 +6,7 @@ import com.darkspirit69.jadebridge.protocol.HandshakeHandler;
 import com.darkspirit69.jadebridge.protocol.JadeMessageListener;
 import com.darkspirit69.jadebridge.provider.ProviderRegistry;
 import com.darkspirit69.jadebridge.provider.VanillaProviders;
+import com.darkspirit69.jadebridge.compat.RuntimePlatform;
 import com.darkspirit69.jadebridge.session.SessionManager;
 import com.darkspirit69.jadebridge.update.UpdateNotifier;
 import com.darkspirit69.jadebridge.util.EffectTimes;
@@ -30,21 +31,30 @@ public final class JadeBridge extends JavaPlugin implements Listener {
     private UpdateNotifier updateNotifier;
 
     @Override
-    public void onLoad() {
-        Nms.init();
-    }
-
-    @Override
     public void onEnable() {
+        // This preflight uses only public server metadata. Reject unsupported platforms and
+        // mismatched versions before initializing the target-specific NMS bridge.
         String runningVersion = getServer().getMinecraftVersion();
+        RuntimePlatform runtimePlatform = RuntimePlatform.detect(getServer().getName(), getServer().getVersion());
+        if (!runtimePlatform.isSupportedByCurrentPlugin()) {
+            getLogger().severe("This JadeBridge artifact requires Paper, Purpur, or Folia; detected "
+                    + runtimePlatform + " (" + getServer().getName() + "). NMS initialization was not attempted.");
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+
         String expectedVersion = com.darkspirit69.jadebridge.compat.PlatformCompat.targetMinecraftVersion();
         if (!expectedVersion.equals(runningVersion)) {
-            getSLF4JLogger().error("This JadeBridge build targets Minecraft " + expectedVersion
+            getLogger().severe("This JadeBridge build targets Minecraft " + expectedVersion
                     + ", but the server is running Minecraft " + runningVersion
                     + ". Install JadeBridge-" + getPluginMeta().getVersion() + "-mc" + runningVersion + ".jar instead.");
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+
+        // NMS initialization must not happen in onLoad: the version/platform preflight above
+        // has to complete before the target-specific implementation is initialized.
+        Nms.init();
         registerPermissions();
         saveDefaultConfig();
         settings = new Settings();
