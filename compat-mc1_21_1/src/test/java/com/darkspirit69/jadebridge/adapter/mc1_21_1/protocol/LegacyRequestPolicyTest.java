@@ -32,10 +32,36 @@ class LegacyRequestPolicyTest {
     }
 
     @Test
+    void entityRateLimitIsIndependentFromBlockRateLimitAndRequiresSessionAndReceiveChannel() {
+        LegacyRequestPolicy policy = new LegacyRequestPolicy();
+        assertFalse(policy.admitEntity(PLAYER, 1, false, true, 4_000));
+        assertFalse(policy.admitEntity(PLAYER, 1, true, false, 4_000));
+        for (int i = 0; i < LegacyRequestPolicy.REQUESTS_PER_SECOND; i++) {
+            assertTrue(policy.admitEntity(PLAYER, 1, true, true, 4_000 + i));
+        }
+        assertFalse(policy.admitEntity(PLAYER, 1, true, true, 4_050));
+        // Jade's block/entity limits are separate buckets, not one shared 20/s counter.
+        assertTrue(policy.admit(PLAYER, 1, true, true, 4_050));
+        assertTrue(policy.admitEntity(PLAYER, 1, true, true, 5_000));
+        policy.onQuit(PLAYER);
+        assertTrue(policy.admitEntity(PLAYER, 1, true, true, 5_001));
+    }
+
+    @Test
     void rejectsOutOfReachAndUnloadedTargetsWithoutLoadingThem() {
         assertTrue(LegacyRequestPolicy.canReadBlock(625.0, 4.0, true));
         assertFalse(LegacyRequestPolicy.canReadBlock(676.0, 4.0, true));
         assertFalse(LegacyRequestPolicy.canReadBlock(0.0, 4.0, false));
         assertFalse(LegacyRequestPolicy.canReadBlock(Double.NaN, 4.0, true));
+    }
+
+    @Test
+    void entityReachRejectsMissingRemovedSpectatorOrOutOfRangeTargets() {
+        assertTrue(LegacyRequestPolicy.canReadEntity(625.0, 4.0, true, false, true));
+        assertFalse(LegacyRequestPolicy.canReadEntity(676.0, 4.0, true, false, true));
+        assertFalse(LegacyRequestPolicy.canReadEntity(0.0, 4.0, false, false, true));
+        assertFalse(LegacyRequestPolicy.canReadEntity(0.0, 4.0, true, true, true));
+        assertFalse(LegacyRequestPolicy.canReadEntity(0.0, 4.0, true, false, false));
+        assertFalse(LegacyRequestPolicy.canReadEntity(Double.POSITIVE_INFINITY, 4.0, true, false, true));
     }
 }

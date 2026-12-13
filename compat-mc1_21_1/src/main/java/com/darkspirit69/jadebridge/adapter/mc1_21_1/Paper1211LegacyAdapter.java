@@ -3,6 +3,9 @@ package com.darkspirit69.jadebridge.adapter.mc1_21_1;
 import com.darkspirit69.jadebridge.legacy.Jade15ServerPingCodec;
 import com.darkspirit69.jadebridge.adapter.mc1_21_1.protocol.Jade15BlockRequestCodec;
 import com.darkspirit69.jadebridge.adapter.mc1_21_1.protocol.Jade15BlockResponseCodec;
+import com.darkspirit69.jadebridge.adapter.mc1_21_1.protocol.Jade15EntityRequestCodec;
+import com.darkspirit69.jadebridge.adapter.mc1_21_1.protocol.Jade15EntityResponseCodec;
+import com.darkspirit69.jadebridge.adapter.mc1_21_1.protocol.LegacyEntityProviderPolicy;
 import com.darkspirit69.jadebridge.adapter.mc1_21_1.protocol.LegacyHandshakeRegistry;
 import com.darkspirit69.jadebridge.adapter.mc1_21_1.protocol.LegacyRequestPolicy;
 import com.darkspirit69.jadebridge.universal.JadeAdapter;
@@ -15,6 +18,12 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.AgeableMob;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.animal.frog.Tadpole;
 import net.minecraft.world.Nameable;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -33,12 +42,13 @@ import org.bukkit.plugin.messaging.Messenger;
 /**
  * Experimental Paper 1.21.1 / Java 21 adapter. It is reflectively selectable only for
  * that exact Paper/Java combination, but is not release-ready until runtime mappings
- * and Jade client behavior are tested. Implements Jade 15.11.1 server_ping_v1 and the
- * core jade:object_name block-data path.
+ * and Jade client behavior are tested. Implements Jade 15.11.1 server_ping_v1,
+ * jade:object_name block data, and the public minecraft:mob_growth entity provider.
  */
 public final class Paper1211LegacyAdapter implements JadeAdapter, Listener, PluginMessageListener {
     private static final String SERVER_PING = LegacyHandshakeRegistry.SERVER_PING_CHANNEL;
     private static final String REQUEST_BLOCK = "jade:request_block";
+    private static final String REQUEST_ENTITY = "jade:request_entity";
     private static final String RECEIVE_DATA = "jade:receive_data";
 
     private final LegacyHandshakeRegistry handshakes = new LegacyHandshakeRegistry();
@@ -52,6 +62,7 @@ public final class Paper1211LegacyAdapter implements JadeAdapter, Listener, Plug
         messenger.registerOutgoingPluginChannel(plugin, SERVER_PING);
         messenger.registerOutgoingPluginChannel(plugin, RECEIVE_DATA);
         messenger.registerIncomingPluginChannel(plugin, REQUEST_BLOCK, this);
+        messenger.registerIncomingPluginChannel(plugin, REQUEST_ENTITY, this);
         Bukkit.getPluginManager().registerEvents(this, plugin);
         for (Player player : Bukkit.getOnlinePlayers()) {
             sendServerPingIfRegistered(player);
@@ -66,6 +77,7 @@ public final class Paper1211LegacyAdapter implements JadeAdapter, Listener, Plug
             return;
         }
         Bukkit.getMessenger().unregisterIncomingPluginChannel(active, REQUEST_BLOCK, this);
+        Bukkit.getMessenger().unregisterIncomingPluginChannel(active, REQUEST_ENTITY, this);
         Bukkit.getMessenger().unregisterOutgoingPluginChannel(active, SERVER_PING);
         Bukkit.getMessenger().unregisterOutgoingPluginChannel(active, RECEIVE_DATA);
         org.bukkit.event.HandlerList.unregisterAll(this);
@@ -99,22 +111,27 @@ public final class Paper1211LegacyAdapter implements JadeAdapter, Listener, Plug
             return;
         }
         byte[] ping = Jade15ServerPingCodec.encode(new Jade15ServerPingCodec.ServerPing(
-                "", List.of(), List.of(Jade15BlockResponseCodec.OBJECT_NAME_PROVIDER_ID), List.of()));
+                "", List.of(), List.of(Jade15BlockResponseCodec.OBJECT_NAME_PROVIDER_ID),
+                List.of(Jade15EntityResponseCodec.MOB_GROWTH_PROVIDER_ID)));
         player.sendPluginMessage(plugin, SERVER_PING, ping);
         plugin.getLogger().info("Sent Jade 15.11.1 server_ping_v1 to " + player.getName());
     }
 
     @Override
     public void onPluginMessageReceived(String channel, Player player, byte[] bytes) {
-        if (!REQUEST_BLOCK.equals(channel) || plugin == null) {
+        JavaPlugin active = plugin;
+        if (active == null || (!REQUEST_BLOCK.equals(channel) && !REQUEST_ENTITY.equals(channel))) {
             return;
         }
+        byte[] copy = bytes.clone();
+        Runnable handler = REQUEST_BLOCK.equals(channel)
+                ? () -> handleBlockRequest(player, copy)
+                : () -> handleEntityRequest(player, copy);
         if (!Bukkit.isPrimaryThread()) {
-            byte[] copy = bytes.clone();
-            Bukkit.getScheduler().runTask(plugin, () -> handleBlockRequest(player, copy));
+            Bukkit.getScheduler().runTask(active, handler);
             return;
         }
-        handleBlockRequest(player, bytes);
+        handler.run();
     }
 
     private void handleBlockRequest(Player player, byte[] bytes) {
@@ -134,6 +151,84 @@ public final class Paper1211LegacyAdapter implements JadeAdapter, Listener, Plug
             plugin.getLogger().log(Level.FINE, "Rejected malformed Jade 1.21.1 block request from "
                     + player.getName(), e);
         }
+    }
+
+    private void handleEntityRequest(Player player, byte[] bytes) {
+        UUID playerId = player.getUniqueId();
+        boolean receiveReady = player.getListeningPluginChannels().contains(RECEIVE_DATA);
+        if (plugin == null || !requestPolicy.admitEntity(
+                playerId, bytes.length, handshakes.isHandshaken(playerId), receiveReady, System.currentTimeMillis())) {
+            return;
+        }
+
+        try {
+            ServerPlayer serverPlayer = ((CraftPlayer) player).getHandle();
+            Jade15EntityRequestCodec.Request request = Jade15EntityRequestCodec.decode(
+                    bytes, serverPlayer.serverLevel().registryAccess());
+            for (int providerIndex : request.providerIndices()) {
+                LegacyEntityProviderPolicy.Provider provider = LegacyEntityProviderPolicy.byWireIndex(providerIndex)
+                        .orElseThrow(() -> new IllegalArgumentException("Unknown entity provider index: " + providerIndex));
+                if (!provider.isAllowed(player::hasPermission)) {
+                    return;
+                }
+            }
+            Entity target = serverPlayer.serverLevel().getEntity(request.entityId());
+            if (target == null) {
+                return;
+            }
+            boolean targetable = target != serverPlayer && canBeTarget(target, serverPlayer);
+            boolean loaded = serverPlayer.serverLevel().hasChunkAt(target.blockPosition());
+            if (!LegacyRequestPolicy.canReadEntity(
+                    serverPlayer.distanceToSqr(target), serverPlayer.entityInteractionRange(),
+                    loaded, target.isRemoved(), targetable)) {
+                return;
+            }
+
+            Integer mobGrowthTicks = null;
+            if (request.providerIndices().contains(Jade15EntityRequestCodec.MOB_GROWTH_PROVIDER_INDEX)) {
+                if (target instanceof AgeableMob ageable) {
+                    mobGrowthTicks = LegacyEntityProviderPolicy.mobGrowthTicksFromAge(ageable.getAge());
+                } else if (target instanceof Tadpole tadpole) {
+                    mobGrowthTicks = LegacyEntityProviderPolicy.mobGrowthTicksFromTadpole(
+                            tadpole.getTicksLeftUntilAdult());
+                }
+            }
+
+            // Jade 15.11.1's MobGrowthProvider is public and has no permission gate; no
+            // operator/admin permission is required for this provider. Other provider IDs
+            // are rejected by the codec and are not advertised in the server ping.
+            byte[] response = Jade15EntityResponseCodec.encode(
+                    serverPlayer.serverLevel().registryAccess(), target.getId(), mobGrowthTicks);
+            serverPlayer.getBukkitEntity().sendPluginMessage(plugin, RECEIVE_DATA, response);
+        } catch (Exception e) {
+            if (plugin != null) {
+                plugin.getLogger().log(Level.FINE, "Rejected malformed Jade 1.21.1 entity request from "
+                        + player.getName(), e);
+            }
+        }
+    }
+
+    /** Mirrors JadeBridge's modern targetability checks, using only the resolved server entity. */
+    private static boolean canBeTarget(Entity target, ServerPlayer player) {
+        if (target.isRemoved() || target.isSpectator() || target == player.getVehicle()) {
+            return false;
+        }
+        if (target instanceof EnderDragon && !target.isPickable()) {
+            return false;
+        }
+        return !(target.isInvisibleTo(player) && hasNoArmor(target));
+    }
+
+    private static boolean hasNoArmor(Entity entity) {
+        if (!(entity instanceof LivingEntity living)) {
+            return true;
+        }
+        for (EquipmentSlot slot : EquipmentSlot.VALUES) {
+            if (slot.isArmor() && living.hasItemInSlot(slot)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void respondWithBlockData(ServerPlayer player, Jade15BlockRequestCodec.Request request) {

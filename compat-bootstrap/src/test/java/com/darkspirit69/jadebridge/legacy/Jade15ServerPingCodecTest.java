@@ -34,6 +34,13 @@ class Jade15ServerPingCodecTest {
     }
 
     @Test
+    void advertisesTheImplementedEntityProviderAfterTheBlockProviderList() {
+        var packet = new Jade15ServerPingCodec.ServerPing(
+                "", List.of(), List.of("jade:object_name"), List.of("minecraft:mob_growth"));
+        assertEquals(packet, Jade15ServerPingCodec.decode(Jade15ServerPingCodec.encode(packet)));
+    }
+
+    @Test
     void rejectsTrailingBytesMalformedUtf8AndInvalidProviderIds() {
         byte[] withTrailingByte = java.util.Arrays.copyOf(UPSTREAM_FIXTURE, UPSTREAM_FIXTURE.length + 1);
         assertThrows(IllegalArgumentException.class, () -> Jade15ServerPingCodec.decode(withTrailingByte));
