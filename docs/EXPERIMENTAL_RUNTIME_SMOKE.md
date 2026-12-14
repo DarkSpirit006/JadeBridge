@@ -62,25 +62,21 @@ The following outcomes were reported from Windows server logs. The plugin JAR SH
 
 The supplied `pr.6` log confirms remapper compatibility for the JAR used in that run, but it predates the selector correction allowing Java 25 and therefore does not test adapter linkage or mapping. Re-run the updated JAR on Paper 1.21.1 under either Java 21 or Java 25. An earlier Paper 1.21.1 log reported configuration-version errors from a directory named `26.4`; keep separate fresh directories for each Minecraft version. Paper 26.4 / Java 25 and an unsupported Paper version such as 1.21.3 / Java 21 also remain to be tested.
 
-## Current requested run: blocked before server startup
+## Current requested run: server inputs verified; execution blocked before startup
 
-The three server JARs were fetched from the operator-supplied `DarkSpirit006/paper-server-jars` repository through GitHub's allowed git host and kept outside JadeBridge under `/tmp`; none is tracked or copied into the project. SHA-256 values are:
+The three Paper JARs and their three matching Mojang server JARs were fetched from the operator-supplied `DarkSpirit006/paper-server-jars` repository through the allowed GitHub git host. They remain under `/tmp/paper-server-jars`; none is tracked or copied into JadeBridge. Paperclip `META-INF/download-context` expected hashes were compared against the fetched Mojang JARs and all three matched exactly. The embedded `version.json` reports Java 21 for 1.21.1 and 1.21.3, and Java 25 for 26.4.
 
-| Repository file | Embedded Minecraft version (`version.json`) | Paper build identifier from filename | Server JAR SHA-256 | Requested Java | Startup / selection / mapping / shutdown |
-| --- | --- | --- | --- | --- | --- |
-| `paper-1.21.1-133.jar` | 1.21.1 | 133 | `39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9` | 21 | Not run; no local Java executable or experimental plugin JAR. |
-| `paper-26.4-67.jar` | 26.4 | 67 | `ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215` | 25 | Not run; no local Java executable or experimental plugin JAR. |
-| `paper-1.21.3-83.jar` | 1.21.3 | 83 | `87e973e1d338e869e7fdbc4b8fadc1579d7bb0246a0e0cf6e5700ace6c8bc17e` | 21 | Not run; no local Java executable or experimental plugin JAR. |
+| Paper repository file / build | Embedded Minecraft version | Paper JAR SHA-256 | Matching Mojang file | Paperclip expected SHA-256 | Fetched Mojang SHA-256 | Match | Smoke outcome |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `paper-1.21.1-133.jar` / 133 | 1.21.1 | `39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9` | `mojang_1.21.1.jar` | `e3bc55693e93cda0188f2e60aea28113fc647c5e85a15fa3d1b347349231b4bb` | `e3bc55693e93cda0188f2e60aea28113fc647c5e85a15fa3d1b347349231b4bb` | yes | Not run; no local Java 21 executable or experimental plugin JAR. |
+| `paper-26.4-67.jar` / 67 | 26.4 | `ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215` | `mojang_26.4.jar` | `1b7108022d738aa558ae4834cc361f9fc0082f63b9d4962f21b191866e62465d` | `1b7108022d738aa558ae4834cc361f9fc0082f63b9d4962f21b191866e62465d` | yes | Not run; no local Java 25 executable or experimental plugin JAR. |
+| `paper-1.21.3-83.jar` / 83 | 1.21.3 | `87e973e1d338e869e7fdbc4b8fadc1579d7bb0246a0e0cf6e5700ace6c8bc17e` | `mojang_1.21.3.jar` | `e153b89b02c0839cdf5e8c1d57c80dd42a3fffb80c60817632080c041bf8afb5` | `e153b89b02c0839cdf5e8c1d57c80dd42a3fffb80c60817632080c041bf8afb5` | yes | Not run; no local Java 21 executable or experimental plugin JAR. |
 
-No plugin SHA-256 can be reported: there is no built experimental JAR in this workspace. CI run `49136330118` passed the build/test/package workflow on commit `143d37e` and produced Actions artifact `plugin-jars` (archive SHA-256 `03bb329ed1b8fb0adad6181764eeadef17343d97507c6ee6703c472b438e1ca1`); that archive digest is not the inner experimental plugin-JAR digest, and the artifact has not been extracted here. Consequently none of the requested startup, adapter-selection, mapping/linkage, or shutdown outcomes was observed on these server binaries. The smoke script was not launched because its required Java binary and plugin file are absent.
+No server startup, adapter selection, mapping/linkage, or shutdown outcome was observed. The smoke script was not launched because its Java binary and plugin-file prerequisites are missing. No Jade handshake or tooltip result is claimed.
 
-Paperclip metadata inside each supplied JAR also specifies an extra Mojang server download before boot:
+CI run `49136617924` passed the build/test/package workflow for the existing code on commit `7e544ca` and produced an Actions artifact, but the inner experimental JAR has not been retrieved. The GitHub API artifact endpoint redirects downloads to `productionresultssa13.blob.core.windows.net`, which is outside the allowed outbound hosts; no request was made to that host. The workflow is being updated to publish the experimental JAR’s SHA-256 in the artifact name, so that hash can be recorded through the allowed GitHub API without downloading the artifact. Until that build completes, the plugin JAR hash remains unavailable.
 
-- 1.21.1: `mojang_1.21.1.jar` from `https://piston-data.mojang.com/v1/objects/59353fb40c36d304f2035d51e7d6e6baa98dc05c/server.jar` (expected SHA-256 `e3bc55693e93cda0188f2e60aea28113fc647c5e85a15fa3d1b347349231b4bb`).
-- 1.21.3: `mojang_1.21.3.jar` from `https://piston-data.mojang.com/v1/objects/45810d238246d90e811d896f87b14695b7fb6839/server.jar` (expected SHA-256 `e153b89b02c0839cdf5e8c1d57c80dd42a3fffb80c60817632080c041bf8afb5`).
-- 26.4: `mojang_26.4.jar` from `https://piston-data.mojang.com/v1/objects/61082a6d523bb729ae1e775a0c3c74bdee576c27/server.jar` (expected SHA-256 `1b7108022d738aa558ae4834cc361f9fc0082f63b9d4962f21b191866e62465d`).
-
-`piston-data.mojang.com` is outside this session's allowed outbound hosts. These are Paperclip-declared dependencies, not downloads attempted in this run. No network restriction was bypassed. Real-server checks remain blocked pending authorized local provision of those exact files, JDK 21 and JDK 25, and access to the built experimental plugin JAR (or a permitted build environment).
+Paperclip also records the expected Mojang hashes above in its embedded metadata. Those corresponding files are now present from the GitHub repository and have passed checksum verification; no request to `piston-data.mojang.com` was needed. Remaining runtime blockers are local JDK 21/JDK 25 executables and access to the experimental plugin JAR itself, not the Paperclip Mojang dependencies.
 
 ## Jade client handshake and data requests (manual; not automated here)
 
