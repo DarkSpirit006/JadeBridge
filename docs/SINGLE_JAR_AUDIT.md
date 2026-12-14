@@ -105,8 +105,8 @@ fork with different mappings or lifecycle behavior.
 | Exact Minecraft target | Java requirement | Paper dev bundle | Jade line / protocol era | Runtime mapping evidence | Build and unit tests | Paper runtime | Purpur | Folia | Spigot / CraftBukkit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1.21 | 21 | `1.21-R0.1-SNAPSHOT` metadata only | Jade 15.1.5 / legacy ping v1 | no adapter; mapping unverified | not built | untested | untested | untested | untested; no adapter |
-| 1.21.1 | 21 | `1.21.1-R0.1-SNAPSHOT` metadata only | Jade 15.x / legacy ping v1 | no adapter; mapping unverified | not built | untested | untested | untested | untested; no adapter |
-| 1.21.3 | 21 | `1.21.3-R0.1-SNAPSHOT` metadata only | Jade 16.x / legacy ping v1 | no adapter; mapping unverified | not built | untested | untested | untested | untested; no adapter |
+| 1.21.1 | 21 | `1.21.1-R0.1-SNAPSHOT` | Jade 15.x / legacy ping v1 | Experimental combined JAR loaded; startup/selection/shutdown smoke passed (Paper build 133 / Java 21) | compat module CI compile/tests passed; not a normal target JAR | startup/lifecycle smoke passed; Jade client path untested | untested | untested | untested; no remapped artifact |
+| 1.21.3 | 21 | `1.21.3-R0.1-SNAPSHOT` | Jade 16.x / legacy ping v1 | No selectable adapter; unsupported-version rejection smoke passed (Paper build 83 / Java 21) | Dormant prototype module CI compile/tests passed; not a normal target JAR | fail-closed startup/shutdown smoke passed; prototype not loaded | untested | untested | untested; no remapped artifact |
 | 1.21.4 | 21 | `1.21.4-R0.1-SNAPSHOT` metadata only | Jade 17.x / handshake 7 | no adapter; mapping unverified | not built | untested | untested | untested | untested; no adapter |
 | 1.21.5 | 21 | `1.21.5-R0.1-SNAPSHOT` metadata only | Jade 18.x / handshake 7 | no adapter; mapping unverified | not built | untested | untested | untested | untested; no adapter |
 | 1.21.6 | 21 | `1.21.6-R0.1-SNAPSHOT` metadata only | Jade 19.3.x / handshake 8 | no adapter; mapping unverified | not built | untested | untested | untested | untested; no adapter |
@@ -118,11 +118,10 @@ fork with different mappings or lifecycle behavior.
 | 26.1.2 | 25 | `26.1.2.build.74-stable` | Jade 26.1.x / handshake 9 | Paperweight Mojang-production compile mapping; runtime untested | CI build + tests + jar scan passed | untested | untested | untested | unavailable/unverified; no remapped artifact |
 | 26.2 | 25 | `26.2.build.135-stable` | Jade 26.2.x / handshake 9 | Paperweight Mojang-production compile mapping; runtime untested | CI build + tests + jar scan passed | untested | untested | untested | unavailable/unverified; no remapped artifact |
 | 26.3 | 25 | `26.3.build.273-stable` | Jade 26.3.x / handshake 9 | Paperweight Mojang-production compile mapping; runtime untested | CI build + tests + jar scan passed | untested | untested | untested | unavailable/unverified; no remapped artifact |
-| 26.4 | 25 | `26.4.build.58-alpha` | Jade 26.4.x / handshake 9 | Paperweight Mojang-production compile mapping; runtime untested | CI build + tests + jar scan passed | untested | untested | untested | unavailable/unverified; no remapped artifact |
+| 26.4 | 25 | `26.4.build.58-alpha` | Jade 26.4.x / handshake 9 | Experimental combined JAR loaded; startup/selection/shutdown smoke passed (Paper build 67 / Java 25); release target JAR runtime untested | CI build + tests + jar scan passed | experimental universal JAR startup/lifecycle passed; Jade client path untested | untested | untested | unavailable/unverified; no remapped artifact |
 | 1.21.2, 26.1, 26.1.1 | — | no stable matching target in the audited catalogue; 26.1.1 was alpha-only | — | unavailable/excluded | unavailable/excluded | unsupported by this project | unsupported | unsupported | unsupported |
 
-“Unavailable/unverified” for Spigot-family combinations means this project has no mapped artifact
-or reproducible test evidence; it is not a claim that every upstream server version is unavailable.
+For 1.21.1 and 26.4 the Paper runtime cells describe only the experimental combined JAR, not the four-target release artifacts. The smoke checks establish loader startup, selection/rejection, and clean shutdown; they do not establish Jade handshake or provider/tooltip behavior. “Unavailable/unverified” for Spigot-family combinations means this project has no mapped artifact or reproducible test evidence; it is not a claim that every upstream server version is unavailable.
 The current sole descriptor is Paper-specific. `plugin.yml`, Bukkit command registration, and
 Spigot-compatible remapped adapter artifacts are not implemented.
 
@@ -213,37 +212,35 @@ A partial combined-JAR prototype now exists with two narrowly selected adapters:
   `build/experimental/JadeBridge-experimental-universal.jar`. It is uploaded by CI but is not in
   the normal four-target release manifest.
 - Paper 26.4 is compiled using this repo's Paperweight `MOJANG_PRODUCTION` path. The merged file
-  uses `plugin.yml`, not `paper-plugin.yml`; how the exact Paper 26.4 plugin loader treats the
-  embedded Mojang-mapped NMS class without Paper's descriptor/remapping metadata is not verified.
-  This does not establish Spigot/CraftBukkit mapping compatibility.
+  uses `plugin.yml`, not `paper-plugin.yml`. The combined JAR passed Paper 26.4 build 67 / Java 25
+  loader startup and adapter-registration smoke; Jade NMS request behavior remains untested. This
+  does not establish Spigot/CraftBukkit mapping compatibility.
 - The entry point checks the Bukkit `getBukkitVersion()` and `getVersion()` strings rather than
   Paper's `getMinecraftVersion()` extension. Unit tests cover version parsing, exact selection,
   rejection of Java 21 for the 26.4 adapter, and a class-loader spy that ensures rejected choices
   do not request the adapter class. The build checks Java 21 main class / Java 25 adapter class
   file majors, duplicate class entries, and server/API package exclusion.
 - The 1.21.1 adapter handles a distinct Jade 15.x `server_ping_v1` packet family, custom block name,
-  and one public entity provider (`minecraft:mob_growth`). It does not implement the complete 15.x
-  provider set. No mapping conversion to Spigot/CraftBukkit is claimed, and it has not passed live
-  runtime mapping tests.
+  and public entity providers `minecraft:mob_growth` and `minecraft:potion_effects`. It does not
+  implement the complete 15.x provider set. Paper 1.21.1 build 133 / Java 21 combined-JAR startup,
+  adapter selection, and shutdown smoke passed; Jade request behavior and Spigot/CraftBukkit mapping
+  are untested.
 
-This is not a completed vertical slice: no real server has loaded either selected adapter, and no
-clean shutdown, Jade client handshake, request, or visible tooltip has been demonstrated.
+Paper lifecycle smoke now loads both selected adapters: the universal JAR passed startup/selection/shutdown on Paper 1.21.1 and 26.4, and fail-closed rejection/shutdown on Paper 1.21.3. This is still not a complete Jade vertical slice: no Jade client handshake, request/response, or visible tooltip has been demonstrated.
 
 ## Verification performed in this environment
 
-- PR #6 is open on the permitted Arena branch. Latest inspected head at this audit was
-  `80a47333c409548a2177161d7266c3a03178a7a5`; Build run `49132652898` and CodeFactor passed,
-  while CodeRabbit was skipped. This is CI build/test/archive evidence only.
+- PR #6 remains open on the permitted Arena branch. The latest real-server smoke run is Build
+  `49229786936` on commit `b42aa02`; all three server smoke checks passed.
 - Earlier CI failures were configuration/dependency issues (Gradle task classpath, Maven Central
   rate limit, and using Paper-only `getMinecraftVersion()`); each was corrected before the passing run.
-- CI build includes the four existing target builds/tests, the Java 21 bootstrap tests, the experimental
-  adapter compile, combined-JAR construction, classfile/duplicate/server-class checks, and artifact
-  upload. This is build and unit-test evidence only.
-- The workspace shell has no `java` executable. No local Gradle or real Paper/Spigot server/Jade
-  client startup, handshake, block/entity request, shutdown, or Folia ownership test was performed.
-  An attempt to download the PR artifact with `gh run download` redirected to the hosted Actions
-  result blob storage and failed with EOF; no independent artifact hash was captured. CI artifact
-  checks are not runtime tests.
-- Paper runtime mapping/remapping of the experimental combined JAR remains unresolved. Spigot and
-  CraftBukkit mappings, Purpur loader behavior, and Folia threading are also unresolved. The four
-  existing per-target JARs remain the only normal release outputs.
+- CI build includes the four existing target builds/tests, bootstrap and adapter prototype tests,
+  combined-JAR construction, classfile/duplicate/server-class checks, and the real Paper smoke step.
+  The smoke tests validate adapter loader startup/selection and shutdown only.
+- The workspace shell has no `java` executable, so tests run in GitHub Actions. CI run `49229786936`
+  captured Paper/Mojang/plugin hashes and uploaded per-server logs/metadata; the experimental plugin
+  SHA-256 is `2a122e097a931ea3ecd7b7146d0344109056fdd8217b547ebb633044d4b2a49a`. Jade client
+  handshake, requests, tooltips, and Folia ownership remain untested.
+- Paper loader startup and adapter registration succeeded for the combined JAR on the tested Paper builds.
+  Jade protocol behavior, the Paper 1.21.3 prototype, Spigot/CraftBukkit mappings, Purpur loader behavior,
+  and Folia threading remain unresolved. The four existing per-target JARs remain the only normal release outputs.

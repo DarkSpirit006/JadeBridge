@@ -55,12 +55,12 @@ not built, published, or supported by current artifacts.
 | `mc26_3` | `26.3` | `JadeBridge-<version>-mc26.3.jar` | Jade protocol 9 | 25 |
 | `mc26_4` | `26.4` | `JadeBridge-<version>-mc26.4.jar` | Jade protocol 9 | 25 |
 
-The current PR CI build and test workflow passes for the four configured 26.x target JARs, but no
-server startup/runtime compatibility is claimed. The CI artifact also contains an **experimental**
-combined JAR with exact Paper 1.21.1 and Paper 26.4 selectors. Its 1.21.1 path currently implements
-Jade 15.11.1 legacy ping, custom block names, and the public `minecraft:mob_growth` entity provider;
-it does not provide full 15.x provider parity. Neither adapter has completed a Jade client/runtime test.
-This experimental artifact
+The normal PR CI build and test workflow passes for the four configured 26.x target JARs. A separate
+CI smoke now also runs the **experimental** combined JAR on Paper 1.21.1 and 26.4, verifying adapter
+startup/selection and clean shutdown, and on Paper 1.21.3, verifying fail-closed rejection and shutdown.
+These tests do not exercise a Jade client. The 1.21.1 path currently implements Jade 15.11.1 legacy
+ping, custom block names, and the public `minecraft:mob_growth` and `minecraft:potion_effects` entity
+providers; it does not provide full 15.x provider parity. Neither adapter has completed Jade client interaction testing. This experimental artifact
 is not a release/install recommendation. Spigot/CraftBukkit/Purpur/Folia compatibility for any version
 remains unverified. See [the audit](docs/SINGLE_JAR_AUDIT.md) and
 [the staged compatibility roadmap](docs/COMPATIBILITY_ROADMAP.md) for evidence and remaining gates.
