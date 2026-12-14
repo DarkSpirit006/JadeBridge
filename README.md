@@ -35,30 +35,39 @@ JadeBridge uses bStats to collect anonymous, aggregate plugin usage statistics. 
 ## Compatibility
 
 The four 26.x target implementations remain separate normal build/release JARs. The experimental
-combined artifact embeds exact 26.1.2, 26.2, and 26.3 plugin payloads as nested resources and keeps
-26.4's existing direct adapter; it also packages Java 21 adapters for 1.21.1 and 1.21.3. Only these
-six exact Paper/Java combinations have CI startup/selection/loading/shutdown evidence. The remaining
-unimplemented 1.21 rows are research-only and fail closed. Jade-client behavior is not yet verified.
+combined artifact embeds exact 26.1.2, 26.2, and 26.3 plugin payloads as nested resources, keeps
+26.4's direct adapter, and now contains independent Paper adapters for Minecraft 1.21.0, 1.21.1,
+1.21.3, and 1.21.4–1.21.11. Minecraft 1.21.2 remains excluded. All 15 exact Paper cells in this
+matrix passed the current CI build/tests and startup/selection/loading/shutdown smoke on one
+experimental JAR. This is lifecycle evidence only: no Jade client handshake, request, provider decode,
+or tooltip has been verified. The experimental artifact is not a release/install recommendation.
 
-| Target ID | Minecraft | Artifact / status | Jade client protocol era | Java |
+| Target ID | Minecraft | Exact Paper smoke fixture | Jade protocol era | Java |
 | --- | --- | --- | --- | --- |
-| `mc1_21` | `1.21` | `catalogue only — not built` | legacy ping v1 | 21 |
-| `mc1_21_1` | `1.21.1` | experimental combined JAR; Paper 133 / Java 21 startup-lifecycle tested, Jade client untested | legacy ping v1 | 21 |
-| `mc1_21_3` | `1.21.3` | experimental combined JAR; Paper 83 / Java 21 startup-lifecycle tested, Jade client untested | legacy ping v1 | 21 |
-| `mc1_21_4` | `1.21.4` | `catalogue only — not built` | Jade protocol 7 | 21 |
-| `mc1_21_5` | `1.21.5` | `catalogue only — not built` | Jade protocol 7 | 21 |
-| `mc1_21_6` | `1.21.6` | `catalogue only — not built` | Jade protocol 8 | 21 |
-| `mc1_21_7` | `1.21.7` | `catalogue only — not built` | Jade protocol 8 | 21 |
-| `mc1_21_8` | `1.21.8` | `catalogue only — not built` | Jade protocol 8 | 21 |
-| `mc1_21_9` | `1.21.9` | `catalogue only — not built` | Jade protocol 9 | 21 |
-| `mc1_21_10` | `1.21.10` | `catalogue only — not built` | Jade protocol 9 | 21 |
-| `mc1_21_11` | `1.21.11` | `catalogue only — not built` | Jade protocol 9 | 21 |
-| `mc26_1_2` | `26.1.2` | target JAR; also nested in experimental combined JAR; Paper 74 / Java 25 startup-lifecycle tested | Jade protocol 9 | 25 |
-| `mc26_2` | `26.2` | target JAR; also nested in experimental combined JAR; Paper 135 / Java 25 startup-lifecycle tested | Jade protocol 9 | 25 |
-| `mc26_3` | `26.3` | target JAR; also nested in experimental combined JAR; Paper 277 / Java 25 startup-lifecycle tested | Jade protocol 9 | 25 |
-| `mc26_4` | `26.4` | target JAR; direct experimental adapter; Paper 67 / Java 25 startup-lifecycle tested | Jade protocol 9 | 25 |
+| `mc1_21` | `1.21.0` | `paper-1.21-130.jar` | Jade 15.1.5, `server_ping_v1` | 21 |
+| `mc1_21_1` | `1.21.1` | `paper-1.21.1-133.jar` | Jade 15.11.1, `server_ping_v1` | 21 |
+| `mc1_21_3` | `1.21.3` | `paper-1.21.3-83.jar` | Jade 16.0.4, `server_ping_v1` | 21 |
+| `mc1_21_4` | `1.21.4` | `paper-1.21.4-232.jar` | Jade 17.2.2, handshake 7 | 21 |
+| `mc1_21_5` | `1.21.5` | `paper-1.21.5-114.jar` | Jade 18.2.0, handshake 7 | 21 |
+| `mc1_21_6` | `1.21.6` | `paper-1.21.6-48.jar` | Jade 19.0.1, handshake 8 | 21 |
+| `mc1_21_7` | `1.21.7` | `paper-1.21.7-32.jar` | Jade 19.x, handshake 8 | 21 |
+| `mc1_21_8` | `1.21.8` | `paper-1.21.8-60.jar` | Jade 19.3.2, handshake 8 | 21 |
+| `mc1_21_9` | `1.21.9` | `paper-1.21.9-59.jar` | Jade 20.1.0, handshake 9 | 21 |
+| `mc1_21_10` | `1.21.10` | `paper-1.21.10-130.jar` | Jade 20.x, handshake 9 | 21 |
+| `mc1_21_11` | `1.21.11` | `paper-1.21.11-133.jar` | Jade 21.1.6, handshake 9 | 21 |
+| `mc26_1_2` | `26.1.2` | `paper-26.1.2-74.jar` | Jade protocol 9 era | 25 |
+| `mc26_2` | `26.2` | `paper-26.2-135.jar` | Jade protocol 9 era | 25 |
+| `mc26_3` | `26.3` | `paper-26.3-277.jar` | Jade protocol 9 era | 25 |
+| `mc26_4` | `26.4` | `paper-26.4-67.jar` | Jade protocol 9 era | 25 |
 
-Build run [49253985296](https://github.com/DarkSpirit006/JadeBridge/actions/runs/49253985296) passed the build/unit tests, package checks, and real startup/loading/shutdown smoke for all six Paper targets in the table, using the same experimental combined JAR. The 1.21.1/1.21.3 adapters implement legacy ping and selected block/entity providers; the 26.x payloads retain the normal target implementations in isolated nested plugin JARs. None of these runs used a Jade client, so handshake, block/entity requests, and visible tooltips remain unverified. The experimental artifact is not a release/install recommendation; the four normal outputs remain unchanged.
+PR Build run [49274858675](https://github.com/DarkSpirit006/JadeBridge/actions/runs/49274858675)
+passed Gradle build/tests, artifact checks, and the real-Paper smoke matrix for the exact fixtures above
+on commit `9418c12`. The same run uploaded `JadeBridge-experimental-universal.jar` in artifact
+`plugin-jars-3b24caa1f2dc1c792f9de9fb8e55087328c33431df330cb76c73a583039f2571` (the suffix is the
+experimental JAR SHA-256). None of the smoke cases used a Jade client. The adapters implement a
+selected provider subset, not full Jade provider parity; see
+[`EXPERIMENTAL_PAPER_121_PROTOCOL_MATRIX.md`](docs/EXPERIMENTAL_PAPER_121_PROTOCOL_MATRIX.md).
+The four normal release outputs remain unchanged and are not replaced by this experimental JAR.
 
 At startup, each target implementation validates the exact Minecraft version. The experimental bootstrap only selects Paper. The normal Paper descriptor now sets `folia-supported: false`, and the shared implementation fails closed on Purpur, Folia, Spigot, CraftBukkit, and unknown servers until those exact families are qualified.
 
@@ -139,7 +148,7 @@ config-overrides:
 
 ## Build and test
 
-Use JDK 25 to build the four configured 26.x targets. The 1.21 catalogue entries are excluded from builds until their adapters exist:
+Use JDK 25 to build the four configured 26.x targets. The 11 exact-version 1.21 adapters are built and tested as part of the experimental combined-artifact workflow; they are not normal release-target JARs. The experimental JAR is assembled with its dedicated Gradle task and is not a release/install recommendation:
 
 ```bash
 ./gradlew clean build

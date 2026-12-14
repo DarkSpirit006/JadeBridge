@@ -24,4 +24,6 @@ The legacy-era adapters advertise and serve the provider subset represented in t
 
 ## Evidence boundaries
 
-CI compiles/tests the adapters, verifies that their classfiles are in the same experimental JAR, and smoke-starts the pinned Paper server fixtures to registration and shutdown markers. Those checks do not prove a Jade client receives the handshake, sends requests, decodes provider output, or renders tooltips. No PR or normal release artifact is replaced by this matrix.
+PR Build run [49274858675](https://github.com/DarkSpirit006/JadeBridge/actions/runs/49274858675), for commit `9418c12`, passed the Gradle build/tests, experimental-JAR checks, and all 15 real-Paper smoke cases in the current workflow. Coverage includes 1.21.0, 1.21.1, 1.21.3–1.21.11, and 26.1.2/26.2/26.3/26.4. The test JARs are exact pinned Paper fixtures recorded in `.github/workflows/build.yml`; the same `JadeBridge-experimental-universal.jar` is tested across them. This verifies compilation/tests, class packaging, plugin selection/registration and clean shutdown.
+
+No Jade client was installed in these smoke tests. They do not prove a client receives a handshake, sends block/entity requests, decodes responses, or renders tooltips. The adapters advertise and serve only the provider subset present in their implementation; they are not full Jade provider parity. No Purpur, Folia, Spigot, or CraftBukkit server was tested. The four normal release artifacts and release workflow remain separate and unchanged; this matrix does not qualify the experimental artifact as a 1.2.0 release.
