@@ -86,7 +86,7 @@ These are the providers actually advertised by the Paper-only 1.21 adapters in t
 | 1.21.7 | 19.1.1 | `jade:object_name` | `minecraft:mob_growth`, `minecraft:potion_effects` | effects use `MobEffectInstance` list |
 | 1.21.8 | 19.3.2 | `jade:object_name` | `minecraft:mob_growth`, `minecraft:potion_effects` | effect timestamps are inferred from request observations |
 | 1.21.9–1.21.10 | 20.1.0 / 20.x | `jade:object_name` | `minecraft:mob_growth`, `minecraft:potion_effects` | modern request NBT envelope; no other server providers |
-| 1.21.11 | 21.1.6 | `jade:object_name` | `minecraft:mob_growth`, `minecraft:potion_effects` | Redstone provider not advertised |
+| 1.21.11 | 21.1.6 | `jade:object_name`, `minecraft:redstone` | `minecraft:mob_growth`, `minecraft:potion_effects` | Redstone returns comparator output or calibrated-sensor input as VarInt; client-visible behavior unverified |
 
 No row in this table has Jade-client handshake, request, decode, or visible-tooltip evidence. See [`JADE_CLIENT_VALIDATION.md`](JADE_CLIENT_VALIDATION.md) for exact manual profiles and steps.
 

@@ -55,6 +55,16 @@ and adapter shutdown clear tracked clocks. Paper does not expose Jade's exact
 effect-update callbacks, so timestamp parity and client presentation still need
 matching-client verification.
 
+For Jade 21.1.6, `RedstoneProvider` is registered for comparator and calibrated
+sculk sensor block entities. Its server stream value is a `VAR_INT`: comparator
+output for comparators and the adjacent input signal for calibrated sensors
+(upstream source: `Snownee/Jade` branch `1.21.11-fabric`, commit
+`31563859c116507babfe2824fe34979a597cab5b`). The experimental Paper 1.21.11
+adapter now advertises this provider and encodes those values; it omits the
+sensor value when the neighbor chunk is not already loaded. The source-level
+codec tests and Paper smoke results do not establish Jade-client decode or
+tooltip behavior.
+
 ## Handshake
 
 The client sends its protocol version as a UTF string (max 16 chars). On a

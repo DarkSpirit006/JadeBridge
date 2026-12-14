@@ -42,6 +42,12 @@ class Jade21BlockRequestCodecTest {
     }
 
     @Test
+    void decodesRedstoneProviderIndexWithoutChangingProviderOrder() {
+        var request = Jade21BlockRequestCodec.decode(fixtureWithProviders(1, 0), RegistryAccess.EMPTY);
+        assertEquals(java.util.List.of(1, 0), request.providerIndices());
+    }
+
+    @Test
     void rejectsTruncatedTrailingUnknownDuplicateAndOversizedPayloads() {
         byte[] valid = fixture(0);
         assertThrows(IllegalArgumentException.class,
@@ -49,7 +55,7 @@ class Jade21BlockRequestCodecTest {
         assertThrows(IllegalArgumentException.class,
                 () -> Jade21BlockRequestCodec.decode(Arrays.copyOf(valid, valid.length + 1), RegistryAccess.EMPTY));
         assertThrows(IllegalArgumentException.class,
-                () -> Jade21BlockRequestCodec.decode(fixture(1), RegistryAccess.EMPTY));
+                () -> Jade21BlockRequestCodec.decode(fixture(2), RegistryAccess.EMPTY));
         assertThrows(IllegalArgumentException.class,
                 () -> Jade21BlockRequestCodec.decode(fixtureWithProviders(0, 0), RegistryAccess.EMPTY));
         assertThrows(IllegalArgumentException.class,

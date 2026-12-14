@@ -2,6 +2,8 @@ package com.darkspirit69.jadebridge.adapter.mc1_21_11.protocol;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
@@ -31,13 +33,37 @@ class Jade21BlockResponseCodecTest {
     }
 
     @Test
+    void encodesRedstoneAsTheJadeVarIntStreamValue() {
+        byte[] encoded = Jade21BlockResponseCodec.encode(
+                RegistryAccess.EMPTY, new BlockPos(2, 70, 3), "minecraft:comparator", null, 15);
+        RegistryFriendlyByteBuf input = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(encoded), RegistryAccess.EMPTY);
+        try {
+            CompoundTag tag = ByteBufCodecs.COMPOUND_TAG.decode(input);
+            byte[] signalBytes = tag.getByteArray(Jade21BlockResponseCodec.REDSTONE_PROVIDER_ID).orElseThrow();
+            RegistryFriendlyByteBuf signal = new RegistryFriendlyByteBuf(
+                    Unpooled.wrappedBuffer(signalBytes), RegistryAccess.EMPTY);
+            try {
+                assertEquals(15, ByteBufCodecs.VAR_INT.decode(signal));
+                assertFalse(signal.isReadable());
+            } finally {
+                signal.release();
+            }
+        } finally {
+            input.release();
+        }
+        assertThrows(IllegalArgumentException.class, () -> Jade21BlockResponseCodec.encode(
+                RegistryAccess.EMPTY, BlockPos.ZERO, "minecraft:comparator", null, 16));
+    }
+
+    @Test
     void omitsObjectNameWhenProviderHasNoData() {
         byte[] encoded = Jade21BlockResponseCodec.encode(
                 RegistryAccess.EMPTY, new BlockPos(0, 0, 0), "minecraft:stone", null);
         RegistryFriendlyByteBuf input = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(encoded), RegistryAccess.EMPTY);
         try {
             CompoundTag tag = ByteBufCodecs.COMPOUND_TAG.decode(input);
-            org.junit.jupiter.api.Assertions.assertFalse(tag.contains(Jade21BlockResponseCodec.OBJECT_NAME_PROVIDER_ID));
+            assertFalse(tag.contains(Jade21BlockResponseCodec.OBJECT_NAME_PROVIDER_ID));
+            assertFalse(tag.contains(Jade21BlockResponseCodec.REDSTONE_PROVIDER_ID));
         } finally {
             input.release();
         }

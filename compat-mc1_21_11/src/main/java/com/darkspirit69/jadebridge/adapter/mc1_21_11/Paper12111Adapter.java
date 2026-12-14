@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.logging.Level;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -30,9 +31,12 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.frog.Tadpole;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.level.block.CalibratedSculkSensorBlock;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.CalibratedSculkSensorBlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.entity.ComparatorBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.bukkit.Bukkit;
 import org.bukkit.craftbukkit.entity.CraftPlayer;
@@ -52,7 +56,9 @@ public final class Paper12111Adapter implements JadeAdapter, Listener, PluginMes
     private static final String REQUEST_BLOCK = "jade:request_block";
     private static final String REQUEST_ENTITY = "jade:request_entity";
     private static final String RECEIVE_DATA = "jade:receive_data";
-    private static final List<String> BLOCK_PROVIDERS = List.of(Jade21BlockResponseCodec.OBJECT_NAME_PROVIDER_ID);
+    private static final List<String> BLOCK_PROVIDERS = List.of(
+            Jade21BlockResponseCodec.OBJECT_NAME_PROVIDER_ID,
+            Jade21BlockResponseCodec.REDSTONE_PROVIDER_ID);
     private static final List<String> ENTITY_PROVIDERS = List.of(
             Jade21EntityResponseCodec.MOB_GROWTH_PROVIDER_ID,
             Jade21EntityResponseCodec.STATUS_EFFECTS_PROVIDER_ID);
@@ -73,7 +79,7 @@ public final class Paper12111Adapter implements JadeAdapter, Listener, PluginMes
         for (Player player : Bukkit.getOnlinePlayers()) {
             sendServerHandshakeIfReady(player);
         }
-        plugin.getLogger().info("Paper 1.21.11 Jade 21.1.6 adapter registered; block object_name and entity mob_growth/potion_effects enabled.");
+        plugin.getLogger().info("Paper 1.21.11 Jade 21.1.6 adapter registered; block object_name/redstone and entity mob_growth/potion_effects enabled.");
     }
 
     @Override
@@ -201,8 +207,21 @@ public final class Paper12111Adapter implements JadeAdapter, Listener, PluginMes
             }
         }
 
+        Integer redstoneSignal = null;
+        if (request.providerIndices().contains(Jade21BlockRequestCodec.REDSTONE_PROVIDER_INDEX)) {
+            if (blockEntity instanceof ComparatorBlockEntity comparator) {
+                redstoneSignal = comparator.getOutputSignal();
+            } else if (blockEntity instanceof CalibratedSculkSensorBlockEntity) {
+                Direction direction = state.getValue(CalibratedSculkSensorBlock.FACING).getOpposite();
+                BlockPos signalPos = pos.relative(direction);
+                if (serverLevel(player).hasChunkAt(signalPos)) {
+                    redstoneSignal = serverLevel(player).getSignal(signalPos, direction);
+                }
+            }
+        }
+
         byte[] response = Jade21BlockResponseCodec.encode(serverLevel(player).registryAccess(), pos,
-                BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(), encodedObjectName);
+                BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(), encodedObjectName, redstoneSignal);
         player.getBukkitEntity().sendPluginMessage(plugin, RECEIVE_DATA, response);
     }
 

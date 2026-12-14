@@ -15,6 +15,7 @@ import net.minecraft.world.phys.BlockHitResult;
 /** Decoder for Jade 21.1.6 BlockAccessorImpl.SyncData and RequestBlockPacket.CODEC. */
 public final class Jade21BlockRequestCodec {
     public static final int OBJECT_NAME_PROVIDER_INDEX = 0;
+    public static final int REDSTONE_PROVIDER_INDEX = 1;
     public static final int MAX_PROVIDERS = 256;
     public static final int MAX_PACKET_BYTES = 32 * 1024;
 
@@ -43,7 +44,7 @@ public final class Jade21BlockRequestCodec {
             List<Integer> providerIndices = new ArrayList<>(count);
             for (int index = 0; index < count; index++) {
                 int providerIndex = input.readVarInt();
-                if (providerIndex != OBJECT_NAME_PROVIDER_INDEX) {
+                if (providerIndex != OBJECT_NAME_PROVIDER_INDEX && providerIndex != REDSTONE_PROVIDER_INDEX) {
                     throw new IllegalArgumentException("Unknown Jade block provider index: " + providerIndex);
                 }
                 if (providerIndices.contains(providerIndex)) {
