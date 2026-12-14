@@ -183,6 +183,9 @@ if [[ $EXPECT_ADAPTER == active ]]; then
     grep -Fq 'Paper 1.21.0 Jade 15.1.5 adapter registered;' "$server_log" || {
       echo 'Paper 1.21.0 Jade 15.1.5 adapter registration marker absent (possible mapping/classloading failure)' >&2; tail -n 100 "$server_log" >&2; exit 1;
     }
+    grep -Eq 'Collected [1-9][0-9]* Jade 15.1.5 shearable blocks from active loot tables\.' "$server_log" || {
+      echo 'Paper 1.21.0 did not produce a non-empty live shearable-block registry list' >&2; tail -n 100 "$server_log" >&2; exit 1;
+    }
   elif [[ $EXPECTED_MINECRAFT == 1.21.1 ]]; then
     grep -Fq 'Experimental Paper 1.21.1/Jade 15.11.1 adapter active; runtime compatibility is not yet verified.' "$server_log" || {
       echo 'Paper 1.21.1 adapter registration marker absent (possible mapping/classloading failure)' >&2; tail -n 100 "$server_log" >&2; exit 1;
@@ -231,6 +234,10 @@ if [[ $EXPECT_ADAPTER == active ]]; then
   elif [[ $EXPECTED_MINECRAFT == 26.1.2 || $EXPECTED_MINECRAFT == 26.2 || $EXPECTED_MINECRAFT == 26.3 ]]; then
     grep -Fq 'Embedded JadeBridge target payload shutdown completed.' "$server_log" || {
       echo 'Nested Paper target plugin was not disabled cleanly' >&2; tail -n 120 "$server_log" >&2; exit 1;
+    }
+  elif [[ $EXPECTED_MINECRAFT == 1.21 ]]; then
+    grep -Fq 'Paper 1.21.0 Jade 15.1.5 adapter stopped.' "$server_log" || {
+      echo 'Paper 1.21.0 adapter cleanup marker absent on shutdown' >&2; tail -n 100 "$server_log" >&2; exit 1;
     }
   elif [[ $EXPECTED_MINECRAFT == 1.21.1 ]]; then
     grep -Fq 'Paper 1.21.1 legacy adapter stopped.' "$server_log" || {

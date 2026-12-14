@@ -29,6 +29,7 @@ import net.minecraft.world.Nameable;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.level.block.ChestBlock;
@@ -36,6 +37,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.bukkit.Bukkit;
+import org.bukkit.craftbukkit.CraftServer;
 import org.bukkit.craftbukkit.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -69,6 +71,11 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
         messenger.registerIncomingPluginChannel(plugin, REQUEST_BLOCK, this);
         messenger.registerIncomingPluginChannel(plugin, REQUEST_ENTITY, this);
         Bukkit.getPluginManager().registerEvents(this, plugin);
+        RegistryAccess registryAccess = ((CraftServer) Bukkit.getServer()).getServer().registryAccess();
+        List<Integer> shearableBlocks = shearableBlockIds(registryAccess);
+        if (shearableBlocks.isEmpty()) {
+            plugin.getLogger().warning("Jade 15.1.5 shearable-block collection returned no registry IDs.");
+        }
         for (Player player : Bukkit.getOnlinePlayers()) sendPingIfReady(player);
         plugin.getLogger().info("Paper 1.21.0 Jade 15.1.5 adapter registered; legacy ping, block/entity requests enabled.");
     }
@@ -113,7 +120,10 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
     }
 
     private void sendPingIfReady(Player player) {
-        if (plugin == null || !handshakes.onHandshakeSent(player.getUniqueId())) return;
+        if (plugin == null || !handshakes.onChannelRegistered(
+                player.getUniqueId(), SERVER_PING, player.getListeningPluginChannels().contains(SERVER_PING))) {
+            return;
+        }
         ServerPlayer serverPlayer = ((CraftPlayer) player).getHandle();
         byte[] ping = Jade15_1_5ServerPingCodec.encode(new Jade15_1_5ServerPingCodec.ServerPing(
                 "", shearableBlockIds(serverPlayer.serverLevel().registryAccess())));
@@ -162,9 +172,10 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
         UUID id = player.getUniqueId();
         boolean handshaken = handshakes.isHandshaken(id);
         long now = System.currentTimeMillis();
+        boolean receiveChannelRegistered = player.getListeningPluginChannels().contains(RECEIVE_DATA);
         return plugin != null && (entity
-                ? requestPolicy.admitEntity(id, bytes.length, handshaken, true, now)
-                : requestPolicy.admit(id, bytes.length, handshaken, true, now));
+                ? requestPolicy.admitEntity(id, bytes.length, handshaken, receiveChannelRegistered, now)
+                : requestPolicy.admit(id, bytes.length, handshaken, receiveChannelRegistered, now));
     }
 
     private void handleBlock(Player bukkitPlayer, byte[] bytes) {
@@ -214,8 +225,10 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
                         || request.partIndex() >= dragon.getSubEntities().length) return;
                 // Jade 15.1.5 resolves dragon parts to the parent before provider invocation/response.
             }
+            boolean loaded = player.serverLevel().hasChunkAt(entity.blockPosition());
+            boolean targetable = entity != player && canBeTarget(entity, player);
             if (!LegacyRequestPolicy.canReadEntity(entity.distanceToSqr(player), player.entityInteractionRange(),
-                    true, entity.isRemoved(), true)) return;
+                    loaded, entity.isRemoved(), targetable)) return;
             CompoundTag data = new CompoundTag();
             data.putInt("EntityId", entity.getId());
             if (entity instanceof AgeableMob ageable && ageable.getAge() < 0
@@ -249,6 +262,25 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
         } finally {
             out.release();
         }
+    }
+
+    /** Mirrors the server-side visibility gate before exposing entity tooltip data. */
+    private static boolean canBeTarget(Entity target, ServerPlayer player) {
+        boolean invisible = target.isInvisibleTo(player);
+        boolean living = target instanceof LivingEntity;
+        boolean hasArmor = invisible && living && hasArmor((LivingEntity) target);
+        return LegacyRequestPolicy.isTargetVisible(
+                target.isRemoved(), target.isSpectator(), target == player.getVehicle(),
+                target instanceof EnderDragon && !target.isPickable(), invisible, living, hasArmor);
+    }
+
+    private static boolean hasArmor(LivingEntity living) {
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            if (slot.isArmor() && living.hasItemInSlot(slot)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static int tadpoleTicksLeft(Entity entity) {

@@ -23,17 +23,21 @@ class LegacyHandshakeRegistryTest {
     }
 
     @Test
-    void sendsOneHandshakePerPlayerSessionWithoutARegisterPayload() {
+    void sendsOneHandshakeOnlyAfterTheClientRegistersTheServerPingChannel() {
         LegacyHandshakeRegistry state = new LegacyHandshakeRegistry();
         UUID player = UUID.fromString("f5b201c5-6fe2-431c-bbc0-d1fb8ca79a53");
 
-        assertFalse(state.onHandshakeSent(null));
-        assertTrue(state.onHandshakeSent(player));
+        assertFalse(state.onChannelRegistered(null, LegacyHandshakeRegistry.SERVER_PING_CHANNEL, true));
+        assertFalse(state.onChannelRegistered(player, LegacyHandshakeRegistry.SERVER_PING_CHANNEL, false));
+        assertFalse(state.onChannelRegistered(player, "minecraft:brand", true));
+        assertFalse(state.isHandshaken(player));
+
+        assertTrue(state.onChannelRegistered(player, LegacyHandshakeRegistry.SERVER_PING_CHANNEL, true));
         assertTrue(state.isHandshaken(player));
-        assertFalse(state.onHandshakeSent(player));
+        assertFalse(state.onChannelRegistered(player, LegacyHandshakeRegistry.SERVER_PING_CHANNEL, true));
 
         state.onQuit(player);
         assertFalse(state.isHandshaken(player));
-        assertTrue(state.onHandshakeSent(player));
+        assertTrue(state.onChannelRegistered(player, LegacyHandshakeRegistry.SERVER_PING_CHANNEL, true));
     }
 }

@@ -56,6 +56,26 @@ class LegacyRequestPolicyTest {
     }
 
     @Test
+    void entityVisibilityRejectsHiddenAndNonTargetableEntities() {
+        assertTrue(LegacyRequestPolicy.isTargetVisible(false, false, false, false,
+                false, true, false));
+        assertTrue(LegacyRequestPolicy.isTargetVisible(false, false, false, false,
+                true, true, true));
+        assertFalse(LegacyRequestPolicy.isTargetVisible(false, false, false, false,
+                true, true, false));
+        assertFalse(LegacyRequestPolicy.isTargetVisible(false, false, false, false,
+                true, false, true));
+        assertFalse(LegacyRequestPolicy.isTargetVisible(true, false, false, false,
+                false, true, true));
+        assertFalse(LegacyRequestPolicy.isTargetVisible(false, true, false, false,
+                false, true, true));
+        assertFalse(LegacyRequestPolicy.isTargetVisible(false, false, true, false,
+                false, true, true));
+        assertFalse(LegacyRequestPolicy.isTargetVisible(false, false, false, true,
+                false, true, true));
+    }
+
+    @Test
     void entityReachRejectsMissingRemovedSpectatorOrOutOfRangeTargets() {
         assertTrue(LegacyRequestPolicy.canReadEntity(625.0, 4.0, true, false, true));
         assertFalse(LegacyRequestPolicy.canReadEntity(676.0, 4.0, true, false, true));

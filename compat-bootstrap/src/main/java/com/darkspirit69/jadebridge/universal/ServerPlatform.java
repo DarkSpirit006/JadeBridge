@@ -20,7 +20,7 @@ public enum ServerPlatform {
         if (identity.contains("purpur")) {
             return PURPUR;
         }
-        if (identity.contains("paper")) {
+        if (name != null && "paper".equalsIgnoreCase(name.trim())) {
             return PAPER;
         }
         if (identity.contains("spigot")) {

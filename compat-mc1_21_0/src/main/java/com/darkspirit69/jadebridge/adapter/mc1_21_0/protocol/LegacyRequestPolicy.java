@@ -48,6 +48,20 @@ public final class LegacyRequestPolicy {
         return withinReach(distanceSquared, interactionRange) && chunkLoaded;
     }
 
+    /**
+     * Conservative server-side visibility gate shared with the later experimental adapters.
+     * Hidden targets are readable only when they are living and have visible armor; client-supplied
+     * hit data never determines target visibility.
+     */
+    public static boolean isTargetVisible(boolean removed, boolean spectator, boolean ridingPlayer,
+                                          boolean unpickableDragon, boolean invisible,
+                                          boolean living, boolean hasArmor) {
+        if (removed || spectator || ridingPlayer || unpickableDragon) {
+            return false;
+        }
+        return !invisible || (living && hasArmor);
+    }
+
     /** Entity ids are resolved only in the player's current loaded server level. */
     public static boolean canReadEntity(double distanceSquared, double interactionRange,
                                         boolean entityLoaded, boolean entityRemoved, boolean targetable) {

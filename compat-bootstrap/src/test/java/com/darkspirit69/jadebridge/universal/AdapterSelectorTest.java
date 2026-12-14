@@ -172,7 +172,9 @@ class AdapterSelectorTest {
         assertEquals(ServerPlatform.FOLIA, ServerPlatform.detect("Folia", "Folia 26.4"));
         assertEquals(ServerPlatform.SPIGOT, ServerPlatform.detect("CraftBukkit", "git-Spigot (MC: 1.21.1)"));
         assertEquals(ServerPlatform.CRAFTBUKKIT, ServerPlatform.detect("CraftBukkit", "CraftBukkit 1.21.1"));
+        assertEquals(ServerPlatform.UNKNOWN, ServerPlatform.detect("Paper fork", "Paper-based 26.4"));
         assertEquals(ServerPlatform.UNKNOWN, ServerPlatform.detect(null, null));
+        assertFalse(AdapterSelector.select("26.4", "Paper fork", "Paper-based 26.4", 25).isPresent());
     }
 
     @Test

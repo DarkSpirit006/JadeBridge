@@ -13,6 +13,10 @@
 
 Therefore broad support must be delivered as a **verified matrix**, not by relaxing `AdapterSelector`. A single experimental JAR can remain the goal for Paper targets where classfile/API/mapping constraints permit it; it is not an assumption for Spigot/CraftBukkit or every historical server.
 
+### Previously advertised server-family claims
+
+The PR base (`bb43f6e`) README claimed the same target JARs supported Paper, Purpur, and Folia, and its descriptor set `folia-supported: true`. The current PR intentionally retracts those claims: startup now selects only exact Paper identity, the normal descriptor sets `folia-supported: false`, and Purpur/Folia fail closed. This is a compatibility-claim regression relative to `main`, not evidence that a measured working runtime regressed—the base claim had no matching Purpur/Folia qualification matrix. Keep the fail-closed behavior until exact-family runtime/client gates pass. No equivalent prior Spigot/CraftBukkit support claim was found.
+
 ## Research baseline from this checkout
 
 - `gradle/targets.gradle` retains 15 rows: 11 non-buildable-as-normal-JAR 1.21.x catalogue entries (1.21.0, 1.21.1, and 1.21.3–1.21.11) plus four normal buildable 26.x targets (26.1.2, 26.2, 26.3, 26.4). The 11 separate experimental `compat-mc1_21_*` projects compile/test those 1.21 adapters for the combined artifact. 1.21.2, 26.1, and 26.1.1 remain excluded. “All catalogue versions” must not be interpreted as all Minecraft releases.
