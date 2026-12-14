@@ -1,17 +1,18 @@
 package com.darkspirit69.jadebridge.adapter.mc1_21_0.protocol;
 
 import com.mojang.datafixers.util.Either;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Function;
 import net.minecraft.world.level.storage.loot.predicates.AnyOfCondition;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 import net.minecraft.world.level.storage.loot.predicates.MatchTool;
 import net.minecraft.core.Registry;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -34,6 +35,11 @@ import net.minecraft.world.level.storage.loot.entries.NestedLootTable;
  */
 public final class Jade15_1_5ShearableBlockCollector {
     private static final int MAX_NESTED_TABLE_DEPTH = 32;
+    private static final Field TABLE_POOLS = field(LootTable.class, "pools");
+    private static final Field POOL_ENTRIES = field(LootPool.class, "entries");
+    private static final Field ENTRY_CONDITIONS = field(LootPoolEntryContainer.class, "conditions");
+    private static final Field NESTED_CONTENTS = field(NestedLootTable.class, "contents");
+    private static final Field ANY_OF_TERMS = field(AnyOfCondition.class.getSuperclass(), "terms");
 
     private Jade15_1_5ShearableBlockCollector() {
     }
@@ -72,8 +78,8 @@ public final class Jade15_1_5ShearableBlockCollector {
             return false;
         }
         try {
-            for (LootPool pool : table.pools) {
-                for (LootPoolEntryContainer entry : pool.entries) {
+            for (LootPool pool : values(TABLE_POOLS, table)) {
+                for (LootPoolEntryContainer entry : values(POOL_ENTRIES, pool)) {
                     if (matches(entry, registry, tool, depth, active)) {
                         return true;
                     }
@@ -96,11 +102,26 @@ public final class Jade15_1_5ShearableBlockCollector {
             return false;
         }
         if (entry instanceof NestedLootTable nested) {
-            Either<ResourceKey<LootTable>, LootTable> contents = nested.contents;
-            LootTable child = contents.map(registry::get, Function.identity());
+            Object rawContents = value(NESTED_CONTENTS, nested);
+            if (!(rawContents instanceof Either<?, ?> contents)) {
+                return false;
+            }
+            LootTable child;
+            if (contents.left().isPresent()) {
+                Object key = contents.left().orElseThrow();
+                if (!(key instanceof ResourceKey<?> resourceKey)) {
+                    return false;
+                }
+                @SuppressWarnings("unchecked")
+                ResourceKey<LootTable> lootTableKey = (ResourceKey<LootTable>) resourceKey;
+                child = registry.get(lootTableKey);
+            } else {
+                Object inlineTable = contents.right().orElse(null);
+                child = inlineTable instanceof LootTable lootTable ? lootTable : null;
+            }
             return matches(child, registry, tool, depth + 1, active);
         }
-        return isCorrectConditions(entry.conditions, tool);
+        return isCorrectConditions(values(ENTRY_CONDITIONS, entry), tool);
     }
 
     static boolean isCorrectConditions(List<LootItemCondition> conditions, ItemStack tool) {
@@ -113,13 +134,37 @@ public final class Jade15_1_5ShearableBlockCollector {
             return predicate != null && predicate.test(tool);
         }
         if (condition instanceof AnyOfCondition anyOf) {
-            for (LootItemCondition child : anyOf.terms) {
+            for (LootItemCondition child : values(ANY_OF_TERMS, anyOf)) {
                 if (isCorrectConditions(List.of(child), tool)) {
                     return true;
                 }
             }
         }
         return isShearsDigAbility(condition);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> List<T> values(Field field, Object owner) {
+        Object value = value(field, owner);
+        return value instanceof List<?> list ? (List<T>) list : List.of();
+    }
+
+    private static Object value(Field field, Object owner) {
+        try {
+            return field.get(owner);
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private static Field field(Class<?> owner, String name) {
+        try {
+            Field field = owner.getDeclaredField(name);
+            field.setAccessible(true);
+            return field;
+        } catch (ReflectiveOperationException | RuntimeException exception) {
+            throw new ExceptionInInitializerError(exception);
+        }
     }
 
     /** Jade 15.1.5 uses its mixin accessor for this 1.21 condition; avoid a hard Jade dependency. */
