@@ -143,8 +143,10 @@ public final class JadeBridge extends JavaPlugin implements Listener {
                         + " entity; sessions: " + (sessions == null ? 0 : sessions.activeSessions()));
             }
             case "providers" -> {
-                sender.sendMessage("Block providers: " + String.join(", ", providers.blockProviderIds()));
-                sender.sendMessage("Entity providers: " + String.join(", ", providers.entityProviderIds()));
+                sender.sendMessage("Block providers: " + providers.blockProviderIds().stream()
+                        .map(Object::toString).collect(java.util.stream.Collectors.joining(", ")));
+                sender.sendMessage("Entity providers: " + providers.entityProviderIds().stream()
+                        .map(Object::toString).collect(java.util.stream.Collectors.joining(", ")));
             }
             case "reload" -> {
                 settings.load(this);
