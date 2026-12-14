@@ -99,7 +99,8 @@ class AdapterSelectorTest {
     void rejectsPatchAndOtherVersionSubstitutions() {
         assertFalse(AdapterSelector.select("26.4.1", "Paper", "Paper 26.4.1", 25).isPresent());
         assertTrue(AdapterSelector.select("1.21.3", "Paper", "Paper 1.21.3", 21).isPresent());
-        assertFalse(AdapterSelector.select("26.3", "Paper", "Paper 26.3", 25).isPresent());
+        assertEquals(AdapterSelector.MINECRAFT_26X_PAYLOAD_ADAPTER,
+                AdapterSelector.select("26.3", "Paper", "Paper 26.3", 25).orElseThrow().implementationClass());
         String reason = AdapterSelector.unsupportedReason("1.21.4", "Paper", 21);
         assertTrue(reason.contains("1.21.3 Paper/Java 21+"));
         assertTrue(reason.contains("Jade client handshakes, requests, and tooltips remain unverified"));
