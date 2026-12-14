@@ -20,11 +20,11 @@ class Jade18BlockResponseCodecTest {
         RegistryFriendlyByteBuf input = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(encoded), RegistryAccess.EMPTY);
         try {
             CompoundTag tag = ByteBufCodecs.COMPOUND_TAG.decode(input);
-            assertEquals(4, tag.getInt("x"));
-            assertEquals(65, tag.getInt("y"));
-            assertEquals(-8, tag.getInt("z"));
-            assertEquals("minecraft:chest", tag.getString("BlockId"));
-            assertArrayEquals(componentBytes, tag.getByteArray(Jade18BlockResponseCodec.OBJECT_NAME_PROVIDER_ID));
+            assertEquals(4, tag.getInt("x").orElseThrow());
+            assertEquals(65, tag.getInt("y").orElseThrow());
+            assertEquals(-8, tag.getInt("z").orElseThrow());
+            assertEquals("minecraft:chest", tag.getString("BlockId").orElseThrow());
+            assertArrayEquals(componentBytes, tag.getByteArray(Jade18BlockResponseCodec.OBJECT_NAME_PROVIDER_ID).orElseThrow());
         } finally {
             input.release();
         }
