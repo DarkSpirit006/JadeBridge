@@ -1,10 +1,14 @@
 package com.darkspirit69.jadebridge.adapter.mc1_21_0.protocol;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import net.minecraft.SharedConstants;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.ReloadableServerRegistries;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -34,11 +38,12 @@ class Jade15_1_5ShearableBlockCollectorTest {
     }
 
     @Test
-    void exposesTheFullRegistryLookupDescriptorForRuntimeDiagnostics() {
-        String signatures = Jade15_1_5ShearableBlockCollector.runtimeRegistryOrThrowSignatures();
-        assertFalse(signatures.equals("<method missing>"));
-        assertTrue(signatures.contains(
-                "descriptor=(Lnet/minecraft/resources/ResourceKey;)Lnet/minecraft/core/"));
+    void resolvesLootTablesFromTheReloadableServerRegistryHolder() throws ReflectiveOperationException {
+        var lookup = ReloadableServerRegistries.Holder.class.getMethod("getLootTable", ResourceKey.class);
+        assertEquals("net.minecraft.world.level.storage.loot.LootTable", lookup.getReturnType().getName());
+        assertEquals(List.class, Jade15_1_5ShearableBlockCollector.class
+                .getMethod("collect", ReloadableServerRegistries.Holder.class).getReturnType());
+        assertThrows(IllegalArgumentException.class, () -> Jade15_1_5ShearableBlockCollector.collect(null));
     }
 
     @Test

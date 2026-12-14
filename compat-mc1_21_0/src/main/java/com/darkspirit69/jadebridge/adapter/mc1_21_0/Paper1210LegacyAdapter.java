@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.UUID;
 import java.util.logging.Level;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
@@ -23,6 +22,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.resources.RegistryOps;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.Nameable;
@@ -71,13 +71,12 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
         messenger.registerIncomingPluginChannel(plugin, REQUEST_BLOCK, this);
         messenger.registerIncomingPluginChannel(plugin, REQUEST_ENTITY, this);
         Bukkit.getPluginManager().registerEvents(this, plugin);
-        RegistryAccess registryAccess = ((CraftServer) Bukkit.getServer()).getServer().registryAccess();
-        plugin.getLogger().info("Paper 1.21 runtime RegistryAccess.registryOrThrow(ResourceKey) signature: "
-                + Jade15_1_5ShearableBlockCollector.runtimeRegistryOrThrowSignatures());
-        List<Integer> shearableBlocks = shearableBlockIds(registryAccess);
-        if (shearableBlocks.isEmpty()) {
-            plugin.getLogger().warning("Jade 15.1.5 shearable-block collection returned no registry IDs.");
-        }
+        MinecraftServer server = ((CraftServer) Bukkit.getServer()).getServer();
+        plugin.getLogger().info("Paper 1.21 shearable lookup uses MinecraftServer.reloadableRegistries() "
+                + "after resource loading and refreshes on ServerResourcesReloadedEvent.");
+        List<Integer> shearableBlocks = shearableBlockIds(server);
+        plugin.getLogger().info("Validated " + shearableBlocks.size()
+                + " Jade 15.1.5 shearable block registry IDs against the active loot tables.");
         for (Player player : Bukkit.getOnlinePlayers()) sendPingIfReady(player);
         plugin.getLogger().info("Paper 1.21.0 Jade 15.1.5 adapter registered; legacy ping, block/entity requests enabled.");
     }
@@ -107,6 +106,15 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
     @EventHandler
     public void onResourcesReloaded(ServerResourcesReloadedEvent event) {
         shearableBlockRegistryIds = null;
+        JavaPlugin active = plugin;
+        if (active == null) return;
+        try {
+            shearableBlockIds(((CraftServer) Bukkit.getServer()).getServer());
+        } catch (RuntimeException e) {
+            active.getLogger().log(Level.SEVERE,
+                    "Could not rebuild the Jade 15.1.5 shearable list from reloaded server loot registries; "
+                            + "the adapter will not send an empty or stale list.", e);
+        }
     }
 
     @EventHandler
@@ -128,12 +136,12 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
         }
         ServerPlayer serverPlayer = ((CraftPlayer) player).getHandle();
         byte[] ping = Jade15_1_5ServerPingCodec.encode(new Jade15_1_5ServerPingCodec.ServerPing(
-                "", shearableBlockIds(serverPlayer.serverLevel().registryAccess())));
+                "", shearableBlockIds(((CraftServer) Bukkit.getServer()).getServer())));
         player.sendPluginMessage(plugin, SERVER_PING, ping);
         plugin.getLogger().info("Sent Jade 15.1.5 server_ping_v1 to " + player.getName());
     }
 
-    private List<Integer> shearableBlockIds(RegistryAccess registryAccess) {
+    private List<Integer> shearableBlockIds(MinecraftServer server) {
         List<Integer> cached = shearableBlockRegistryIds;
         if (cached != null) {
             return cached;
@@ -141,9 +149,20 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
         synchronized (this) {
             cached = shearableBlockRegistryIds;
             if (cached == null) {
-                cached = Jade15_1_5ShearableBlockCollector.collect(registryAccess).stream()
-                        .map(BuiltInRegistries.BLOCK::getId)
-                        .toList();
+                try {
+                    cached = Jade15_1_5ShearableBlockCollector.collect(server.reloadableRegistries()).stream()
+                            .map(BuiltInRegistries.BLOCK::getId)
+                            .toList();
+                } catch (RuntimeException e) {
+                    JavaPlugin active = plugin;
+                    if (active != null) {
+                        active.getLogger().log(Level.SEVERE,
+                                "Jade 15.1.5 shearable collection failed using "
+                                        + "MinecraftServer.reloadableRegistries().getLootTable(ResourceKey); "
+                                        + "refusing to advertise a missing/empty loot-table result.", e);
+                    }
+                    throw e;
+                }
                 shearableBlockRegistryIds = cached;
                 if (plugin != null) {
                     plugin.getLogger().info("Collected " + cached.size()

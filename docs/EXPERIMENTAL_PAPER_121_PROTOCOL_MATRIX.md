@@ -16,6 +16,8 @@ This is an implementation/evidence matrix for the combined experimental universa
 | 1.21.10 | `paper-1.21.10-130.jar` | Jade 20.x protocol line; exact 1.21.10 client artifact still needed for client validation | Same NBT-bearing request shape as 1.21.9 |
 | 1.21.11 | `paper-1.21.11-133.jar` | Jade 21.1.6, `31563859c116507babfe2824fe34979a597cab5b` | Same NBT-bearing request shape; upstream identifier type rename does not alter encoded identifier strings |
 
+The 1.21.0 Jade 15.1.5 collector follows Jade's `HarvestToolProvider.tagsUpdated` path but obtains Paper's datapack-backed loot tables from `MinecraftServer.reloadableRegistries().getLootTable(ResourceKey)`. The ordinary `MinecraftServer.registryAccess()`/`ServerLevel.registryAccess()` view contains the base registries and does not include `minecraft:loot_table`; using it throws on `registryOrThrow(Registries.LOOT_TABLE)`. Collection runs during adapter enable after server resources load and is recomputed on `ServerResourcesReloadedEvent`. A missing known stone loot table fails the collection rather than downgrading to an empty shearable list.
+
 The 1.21.4–1.21.8 adapters are separate compile targets because Paper/NMS signatures are verified per target bundle; they share the protocol codec era only where the pinned Jade sources have matching request/handshake shapes. The 1.21.9–1.21.11 modules use separate decoders for the NBT-bearing sync-data era.
 
 ## Implemented provider subset

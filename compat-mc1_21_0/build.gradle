@@ -47,10 +47,8 @@ def verifyAdapterBytecode = tasks.register('verifyAdapterBytecode') {
             if (major != 65) throw new GradleException("${classFile} must target Java 21 classfile 65, found ${major}")
         }
 
-        // Guard the linkage failure seen on Paper 1.21 build 130: a direct symbolic
-        // reference to registryOrThrow also pins its covariant return type in the JVM
-        // descriptor. The collector uses runtime reflection so release/runtime variants
-        // may expose Registry or IdMap without creating a NoSuchMethodError.
+        // Guard the Paper 1.21 missing-root-registry failure: datapack loot tables must
+        // come from the live reloadable registry holder, not the server's static RegistryAccess.
         def collectorClass = new File(mainClasses,
                 'com/darkspirit69/jadebridge/adapter/mc1_21_0/protocol/Jade15_1_5ShearableBlockCollector.class')
         if (!collectorClass.isFile()) throw new GradleException("Missing shearable-block collector: ${collectorClass}")
@@ -90,9 +88,15 @@ def verifyAdapterBytecode = tasks.register('verifyAdapterBytecode') {
             ref.owner == 'net/minecraft/core/RegistryAccess' && ref.name == 'registryOrThrow'
         }
         if (!unsafeRefs.isEmpty()) {
-            throw new GradleException("Collector must not emit a direct RegistryAccess.registryOrThrow JVM method reference: ${unsafeRefs}")
+            throw new GradleException("Collector must not read datapack loot tables from base RegistryAccess: ${unsafeRefs}")
         }
-        logger.lifecycle('Verified the Paper 1.21 collector has no return-type-pinned registryOrThrow method reference.')
+        def reloadableLookups = methodRefs.findAll { ref ->
+            ref.owner == 'net/minecraft/server/ReloadableServerRegistries$Holder' && ref.name == 'getLootTable'
+        }
+        if (reloadableLookups.isEmpty()) {
+            throw new GradleException('Collector must resolve loot tables through ReloadableServerRegistries.Holder.getLootTable(ResourceKey)')
+        }
+        logger.lifecycle('Verified Paper 1.21 collector uses the reloadable loot-table registry holder, not base RegistryAccess.')
     }
 }
 
