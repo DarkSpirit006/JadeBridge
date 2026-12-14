@@ -12,8 +12,8 @@ classloader; their class files remain resources in the outer JAR.
 
 The same combined JAR passed real-server startup, exact adapter/payload load,
 and clean shutdown on Paper 1.21.1 / Java 21, 1.21.3 / Java 21, 26.1.2 / Java
-25, 26.2 / Java 25, 26.3 / Java 25, and 26.4 / Java 25 (Build `49252327265`,
-commit `66cdb64`). These are loader/lifecycle results only. No matching Jade
+25, 26.2 / Java 25, 26.3 / Java 25, and 26.4 / Java 25 (Build `49253985296`,
+commit `5015404`). These are loader/lifecycle results only. No matching Jade
 client handshake, request, response, or visible tooltip has been tested. Other
 1.21 versions and non-Paper server families remain fail-closed. Do not publish
 or describe this experimental artifact as a finished 1.2.0 release.
@@ -198,21 +198,21 @@ different mapping choices.
 
 The experimental combined JAR has a Java 21 Bukkit bootstrap and exact allow-list. It selects direct Java 21 legacy adapters for Paper 1.21.1 and 1.21.3, direct Java 21-readable adapter classes for Paper 26.4, and a shared Java 21 wrapper for exact Paper 26.1.2/26.2/26.3 payloads. Those three full target plugin payloads are nested JAR resources and are loaded only for their matching version / Java 25 selection by Paper's plugin manager, under separate target plugin classloaders. This avoids duplicate application classes in the outer artifact and avoids the outer Paper remapper scanning Java 25 target bytecode on Java 21.
 
-The outer artifact verifier checks Java 21 classfile ceilings, unique top-level classes, absence of bundled server/API packages, and presence of nested descriptors/entry points. CI real-server smoke for Build `49252327265` confirms Paper can load and stop all six selected target paths. The nested payload approach uses exact built target plugin classes; it is not evidence that any protocol/provider path or Jade client UI works. Reload-in-place and the six targets' provider behavior need additional tests.
+The outer artifact verifier checks Java 21 classfile ceilings, unique top-level classes, absence of bundled server/API packages, and presence of nested descriptors/entry points. CI real-server smoke for Build `49253985296` confirms Paper can load and stop all six selected target paths. The nested payload approach uses exact built target plugin classes; it is not evidence that any protocol/provider path or Jade client UI works. Reload-in-place and the six targets' provider behavior need additional tests.
 
 The 1.21.1 adapter implements Jade 15.11.1 legacy ping, object-name block data, mob-growth and visible potion-effect entity data. The 1.21.3 adapter implements the pinned Jade 16.0.4 legacy ping and corresponding object-name, mob-growth, and visible potion-effect data with bounded codecs, per-player rate limits, reach/loaded-chunk checks, and fail-closed malformed payload handling. Their Jade client behavior remains unverified. The four normal release artifacts and release workflow remain separate pending release qualification.
 
 ## Verification performed in this environment
 
 - PR #6 remains open on the permitted Arena branch. The latest full real-server smoke run is Build
-  `49252327265` on commit `66cdb64`; all six implemented Paper target smoke checks passed.
+  `49253985296` on commit `5015404`; all six implemented Paper target smoke checks passed.
 - Earlier CI failures were configuration/dependency issues (Gradle task classpath, Maven Central
   rate limit, and using Paper-only `getMinecraftVersion()`); each was corrected before the passing run.
 - CI build includes all four normal target builds/tests, bootstrap and legacy codec/provider tests,
   isolated nested-payload packaging, outer artifact classfile/duplicate/server-class checks, and six
   real Paper smoke cases. The smoke tests validate adapter/payload loader startup and shutdown only.
-- The workspace shell has no `java` executable, so tests run in GitHub Actions. CI run `49252327265`
+- The workspace shell has no `java` executable, so tests run in GitHub Actions. CI run `49253985296`
   captured Paper/Mojang/plugin hashes and uploaded per-server logs/metadata; the experimental plugin
-  SHA-256 is `59eaa91d6ab87236214984c655612114fea9bd8acaddd785d08f50e08c3d52e6`. Jade client
+  SHA-256 is `b3164c2ab75b85fa8a267ec0d3dca8f6000191fa38a5a8b20fbb9293869e1750`. Jade client
   handshake, requests, tooltips, and Folia ownership remain untested.
 - Paper loader startup/registration passed for the six tested Paper builds. Jade protocol behavior, reload-in-place, other 1.21 versions, Spigot/CraftBukkit mappings, Purpur loader behavior, and Folia ownership remain unqualified. The four existing per-target JARs remain the only normal release outputs.
