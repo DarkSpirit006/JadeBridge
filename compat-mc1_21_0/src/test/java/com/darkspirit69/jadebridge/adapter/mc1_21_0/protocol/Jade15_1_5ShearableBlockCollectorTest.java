@@ -26,6 +26,8 @@ class Jade15_1_5ShearableBlockCollectorTest {
         assertTrue(Jade15_1_5ShearableBlockCollector.isShearableWithoutLootTable(
                 Blocks.TRIPWIRE.defaultBlockState(), shears));
         assertTrue(Jade15_1_5ShearableBlockCollector.isShearableWithoutLootTable(
+                Blocks.OAK_LEAVES.defaultBlockState(), shears));
+        assertFalse(Jade15_1_5ShearableBlockCollector.isShearableWithoutLootTable(
                 Blocks.WHITE_WOOL.defaultBlockState(), shears));
         assertFalse(Jade15_1_5ShearableBlockCollector.isShearableWithoutLootTable(
                 Blocks.STONE.defaultBlockState(), shears));
