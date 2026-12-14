@@ -7,6 +7,7 @@ usage() {
   cat <<'EOF'
 Usage:
   EULA_ACCEPTED=yes PAPER_SERVER_JAR=/path/to/paper.jar \
+  PAPERCLIP_MOJANG_JAR=/path/to/mojang_26.4.jar \
   EXPERIMENTAL_PLUGIN_JAR=/path/to/JadeBridge-experimental-universal.jar \
   EXPECTED_MINECRAFT=26.4 EXPECTED_JAVA=25 EXPECT_ADAPTER=active \
   ./scripts/smoke-experimental-paper.sh
@@ -19,13 +20,16 @@ EOF
 
 if [[ ${1:-} == --help || $# -gt 0 ]]; then usage; exit 0; fi
 : "${PAPER_SERVER_JAR:?Set PAPER_SERVER_JAR to a locally obtained real Paper server JAR}"
+: "${PAPERCLIP_MOJANG_JAR:?Set PAPERCLIP_MOJANG_JAR to the matching Paperclip Mojang server JAR}"
 : "${EXPERIMENTAL_PLUGIN_JAR:?Set EXPERIMENTAL_PLUGIN_JAR to the combined plugin JAR}"
 : "${EXPECTED_MINECRAFT:?Set EXPECTED_MINECRAFT, e.g. 26.4 or 1.21.1}"
 : "${EXPECTED_JAVA:?Set EXPECTED_JAVA, e.g. 25 or 21}"
 : "${EXPECT_ADAPTER:?Set EXPECT_ADAPTER=active or unsupported}"
 [[ ${EULA_ACCEPTED:-} == yes ]] || { echo 'Refusing to accept the Minecraft EULA implicitly; set EULA_ACCEPTED=yes only if you accept it.' >&2; exit 2; }
 [[ $EXPECT_ADAPTER == active || $EXPECT_ADAPTER == unsupported ]] || { echo 'EXPECT_ADAPTER must be active or unsupported' >&2; exit 2; }
-[[ -f $PAPER_SERVER_JAR && -f $EXPERIMENTAL_PLUGIN_JAR ]] || { echo 'Server/plugin JAR path does not exist' >&2; exit 2; }
+[[ -f $PAPER_SERVER_JAR && -f $PAPERCLIP_MOJANG_JAR && -f $EXPERIMENTAL_PLUGIN_JAR ]] || {
+  echo 'Paper server, Paperclip Mojang, or plugin JAR path does not exist' >&2; exit 2;
+}
 
 JAVA_BIN=${JAVA_BIN:-java}
 SMOKE_OUTPUT_DIR=${SMOKE_OUTPUT_DIR:-"$PWD/build/smoke/paper-${EXPECTED_MINECRAFT}"}
@@ -33,6 +37,35 @@ mkdir -p "$SMOKE_OUTPUT_DIR/plugins"
 SMOKE_OUTPUT_DIR=$(cd "$SMOKE_OUTPUT_DIR" && pwd)
 cp "$PAPER_SERVER_JAR" "$SMOKE_OUTPUT_DIR/server.jar"
 cp "$EXPERIMENTAL_PLUGIN_JAR" "$SMOKE_OUTPUT_DIR/plugins/JadeBridge-experimental-universal.jar"
+python3 - "$SMOKE_OUTPUT_DIR/server.jar" "$PAPERCLIP_MOJANG_JAR" "$SMOKE_OUTPUT_DIR" <<'PY'
+import hashlib
+import os
+import shutil
+import sys
+import zipfile
+
+server_path, supplied_path, output_dir = sys.argv[1:]
+with zipfile.ZipFile(server_path) as server:
+    lines = server.read('META-INF/download-context').decode('utf-8').splitlines()
+records = [line.split('\t') for line in lines if line.strip()]
+if len(records) != 1 or len(records[0]) != 3:
+    raise SystemExit(f'Expected one Paperclip download-context record, found {len(records)}')
+expected, _url, filename = records[0]
+if os.path.basename(supplied_path) != filename:
+    raise SystemExit(f'Expected Paperclip Mojang file {filename}, got {os.path.basename(supplied_path)}')
+with open(supplied_path, 'rb') as mojang_file:
+    actual = hashlib.sha256(mojang_file.read()).hexdigest()
+if actual.lower() != expected.lower():
+    raise SystemExit(f'Paperclip Mojang SHA-256 mismatch for {filename}: expected {expected}, got {actual}')
+cache_dir = os.path.join(output_dir, 'cache')
+os.makedirs(cache_dir, exist_ok=True)
+shutil.copyfile(supplied_path, os.path.join(cache_dir, filename))
+with open(os.path.join(output_dir, 'paperclip-metadata.txt'), 'w', encoding='utf-8') as metadata:
+    metadata.write(f'paperclip_mojang_filename={filename}\n')
+    metadata.write(f'paperclip_expected_sha256={expected}\n')
+    metadata.write(f'paperclip_actual_sha256={actual}\n')
+    metadata.write(f'paperclip_cache_path=cache/{filename}\n')
+PY
 mkdir -p "$SMOKE_OUTPUT_DIR/plugins/JadeBridgeExperimental"
 cat > "$SMOKE_OUTPUT_DIR/plugins/JadeBridgeExperimental/config.yml" <<'EOF'
 enabled: true
@@ -81,7 +114,9 @@ actual_java=$($JAVA_BIN -XshowSettings:properties -version 2>&1 | awk '/java.spe
   echo "expect_adapter=$EXPECT_ADAPTER"
   echo "server_jar_sha256=$(sha256sum "$PAPER_SERVER_JAR" | awk '{print $1}')"
   echo "plugin_jar_sha256=$(sha256sum "$EXPERIMENTAL_PLUGIN_JAR" | awk '{print $1}')"
+  cat "$SMOKE_OUTPUT_DIR/paperclip-metadata.txt"
   echo "server_jar_source=$PAPER_SERVER_JAR"
+  echo "mojang_jar_source=$PAPERCLIP_MOJANG_JAR"
   echo "plugin_jar_source=$EXPERIMENTAL_PLUGIN_JAR"
   echo "java_bin=$JAVA_BIN"
   "$JAVA_BIN" -version 2>&1
@@ -180,5 +215,7 @@ fi
 
 printf 'PASS: Minecraft %s, Java %s, adapter expectation %s\n' "$EXPECTED_MINECRAFT" "$actual_java" "$EXPECT_ADAPTER"
 printf 'Logs and metadata: %s\n' "$SMOKE_OUTPUT_DIR"
+printf '\nTest metadata:\n'
+cat "$SMOKE_OUTPUT_DIR/test-metadata.txt"
 printf '\nServer identity/build lines:\n'
 grep -E 'Starting minecraft server version|This server is running|MC: |Java version:|Done \(' "$server_log" || true

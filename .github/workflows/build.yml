@@ -95,3 +95,65 @@ jobs:
             ${{ steps.jars.outputs.manifest }}
             build/experimental/JadeBridge-experimental-universal.jar
           if-no-files-found: error
+
+      - name: Fetch pinned Paper and Mojang smoke JARs from GitHub
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo_dir="$RUNNER_TEMP/paper-server-jars"
+          git clone --filter=blob:none --no-checkout --depth 1 \
+            https://github.com/DarkSpirit006/paper-server-jars.git "$repo_dir"
+          git -C "$repo_dir" checkout HEAD -- \
+            paper-1.21.1-133.jar paper-1.21.3-83.jar paper-26.4-67.jar \
+            mojang_1.21.1.jar mojang_1.21.3.jar mojang_26.4.jar
+          cd "$repo_dir"
+          cat <<'EOF' | sha256sum --check --strict
+          39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9  paper-1.21.1-133.jar
+          87e973e1d338e869e7fdbc4b8fadc1579d7bb0246a0e0cf6e5700ace6c8bc17e  paper-1.21.3-83.jar
+          ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215  paper-26.4-67.jar
+          EOF
+
+      - name: Run real Paper adapter smoke tests
+        shell: bash
+        env:
+          EXPECTED_PLUGIN_SHA256: ${{ steps.experimental-hash.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          repo_dir="$RUNNER_TEMP/paper-server-jars"
+          plugin="$GITHUB_WORKSPACE/build/experimental/JadeBridge-experimental-universal.jar"
+          actual_plugin_sha=$(sha256sum "$plugin" | awk '{print $1}')
+          [[ "$actual_plugin_sha" == "$EXPECTED_PLUGIN_SHA256" ]]
+
+          run_smoke() {
+            local name="$1" paper="$2" mojang="$3" minecraft="$4" java_version="$5" java_bin="$6" expectation="$7"
+            EULA_ACCEPTED=yes \
+            JAVA_BIN="$java_bin" \
+            PAPER_SERVER_JAR="$repo_dir/$paper" \
+            PAPERCLIP_MOJANG_JAR="$repo_dir/$mojang" \
+            EXPERIMENTAL_PLUGIN_JAR="$plugin" \
+            EXPECTED_MINECRAFT="$minecraft" \
+            EXPECTED_JAVA="$java_version" \
+            EXPECT_ADAPTER="$expectation" \
+            SMOKE_OUTPUT_DIR="$GITHUB_WORKSPACE/build/smoke/$name" \
+              ./scripts/smoke-experimental-paper.sh
+            grep -F "plugin_jar_sha256=$EXPECTED_PLUGIN_SHA256" \
+              "$GITHUB_WORKSPACE/build/smoke/$name/test-metadata.txt"
+          }
+
+          run_smoke paper-1.21.1 paper-1.21.1-133.jar mojang_1.21.1.jar 1.21.1 21 \
+            "$JAVA_HOME_21_X64/bin/java" active
+          run_smoke paper-26.4 paper-26.4-67.jar mojang_26.4.jar 26.4 25 \
+            "$JAVA_HOME_25_X64/bin/java" active
+          run_smoke paper-1.21.3 paper-1.21.3-83.jar mojang_1.21.3.jar 1.21.3 21 \
+            "$JAVA_HOME_21_X64/bin/java" unsupported
+
+      - name: Upload real-server smoke logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: runtime-smoke-logs-${{ github.run_id }}
+          path: |
+            build/smoke/**/server.log
+            build/smoke/**/test-metadata.txt
+            build/smoke/**/paperclip-metadata.txt
+          if-no-files-found: warn

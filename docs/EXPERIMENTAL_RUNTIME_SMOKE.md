@@ -4,7 +4,7 @@ This is an execution recipe with the partial operator-supplied observations reco
 
 ## Real Paper startup, selection, remapping, and shutdown
 
-Requirements: a clean, separate test directory per Minecraft version, Python 3, `sha256sum`, a local Paper server JAR, the combined artifact at `build/experimental/JadeBridge-experimental-universal.jar`, and a JDK of the exact requested feature version. Do not reuse a 26.4 server directory/configuration for 1.21.1; Paper reported newer-config-version warnings in the supplied cross-version log. The script starts Paper offline on loopback port 25565, accepts the Minecraft EULA only after an explicit `EULA_ACCEPTED=yes`, turns on JadeBridge debug logging, and disables bStats for the test.
+Requirements: a clean, separate test directory per Minecraft version, Python 3, `sha256sum`, a local Paper server JAR, its Paperclip-declared Mojang JAR, the combined artifact at `build/experimental/JadeBridge-experimental-universal.jar`, and a JDK of the exact requested feature version. Supply the Mojang JAR with `PAPERCLIP_MOJANG_JAR`; the script verifies it against the server's embedded `META-INF/download-context` and preloads it into `cache/<declared-filename>` before startup. Do not reuse a 26.4 server directory/configuration for 1.21.1; Paper reported newer-config-version warnings in the supplied cross-version log. The script starts Paper offline on loopback port 25565, accepts the Minecraft EULA only after an explicit `EULA_ACCEPTED=yes`, turns on JadeBridge debug logging, and disables bStats for the test.
 
 The current exact experimental active selections are Paper Minecraft 26.4 / Java 25+ and Paper Minecraft 1.21.1 / Java 21+. The combined JAR caps every class file at Java 21 major version 65 because Paper 1.21.1's bundled ASM 9.7.1 plugin remapper rejects major version 69 before plugin selection. The 26.4 adapter is selected and instantiated only on Java 25+; its down-level class-file version is not proof that 26.4 server symbols remap or link correctly. Neither adapter path is fully runtime-verified.
 
@@ -14,6 +14,7 @@ For the Paper Minecraft 1.21.1 / Java 21 path:
 EULA_ACCEPTED=yes \
 JAVA_BIN=/absolute/path/to/jdk-21/bin/java \
 PAPER_SERVER_JAR=/absolute/path/to/paper-1.21.1.jar \
+PAPERCLIP_MOJANG_JAR=/absolute/path/to/mojang_1.21.1.jar \
 EXPERIMENTAL_PLUGIN_JAR="$PWD/build/experimental/JadeBridge-experimental-universal.jar" \
 EXPECTED_MINECRAFT=1.21.1 EXPECTED_JAVA=21 EXPECT_ADAPTER=active \
 SMOKE_OUTPUT_DIR="$PWD/build/smoke/paper-1.21.1-run-1" \
@@ -28,6 +29,7 @@ For the Paper Minecraft 26.4 / Java 25 path, use the identical experimental plug
 EULA_ACCEPTED=yes \
 JAVA_BIN=/absolute/path/to/jdk-25/bin/java \
 PAPER_SERVER_JAR=/absolute/path/to/paper-26.4.jar \
+PAPERCLIP_MOJANG_JAR=/absolute/path/to/mojang_26.4.jar \
 EXPERIMENTAL_PLUGIN_JAR="$PWD/build/experimental/JadeBridge-experimental-universal.jar" \
 EXPECTED_MINECRAFT=26.4 EXPECTED_JAVA=25 EXPECT_ADAPTER=active \
 SMOKE_OUTPUT_DIR="$PWD/build/smoke/paper-26.4-run-1" \
@@ -41,6 +43,7 @@ For a clean unsupported-combination check, for example Paper Minecraft 1.21.3 / 
 ```sh
 EULA_ACCEPTED=yes \
 PAPER_SERVER_JAR=/absolute/path/to/paper-1.21.3.jar \
+PAPERCLIP_MOJANG_JAR=/absolute/path/to/mojang_1.21.3.jar \
 EXPERIMENTAL_PLUGIN_JAR="$PWD/build/experimental/JadeBridge-experimental-universal.jar" \
 EXPECTED_MINECRAFT=1.21.3 EXPECTED_JAVA=21 EXPECT_ADAPTER=unsupported \
 SMOKE_OUTPUT_DIR="$PWD/build/smoke/paper-1.21.3-run-1" \
