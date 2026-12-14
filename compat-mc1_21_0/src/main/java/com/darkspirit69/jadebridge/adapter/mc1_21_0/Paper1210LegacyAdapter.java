@@ -114,11 +114,17 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
     @Override
     public void onPluginMessageReceived(String channel, Player player, byte[] bytes) {
         JavaPlugin active = plugin;
-        if (active == null || (!REQUEST_BLOCK.equals(channel) && !REQUEST_ENTITY.equals(channel))) return;
+        if (active == null || (!REQUEST_BLOCK.equals(channel) && !REQUEST_ENTITY.equals(channel))) {
+            return;
+        }
         byte[] copy = bytes.clone();
         Runnable task = REQUEST_BLOCK.equals(channel)
                 ? () -> handleBlock(player, copy) : () -> handleEntity(player, copy);
-        if (Bukkit.isPrimaryThread()) task.run(); else Bukkit.getScheduler().runTask(active, task);
+        if (Bukkit.isPrimaryThread()) {
+            task.run();
+        } else {
+            Bukkit.getScheduler().runTask(active, task);
+        }
     }
 
     private boolean admit(Player player, byte[] bytes, boolean entity) {
@@ -143,7 +149,9 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
             BlockState state = player.serverLevel().getBlockState(pos);
             if (state.isAir()) return;
             CompoundTag data = new CompoundTag();
-            data.putInt("x", pos.getX()); data.putInt("y", pos.getY()); data.putInt("z", pos.getZ());
+            data.putInt("x", pos.getX());
+            data.putInt("y", pos.getY());
+            data.putInt("z", pos.getZ());
             data.putString("BlockId", BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
             BlockEntity blockEntity = player.serverLevel().getBlockEntity(pos);
             if (blockEntity instanceof Nameable nameable) {
