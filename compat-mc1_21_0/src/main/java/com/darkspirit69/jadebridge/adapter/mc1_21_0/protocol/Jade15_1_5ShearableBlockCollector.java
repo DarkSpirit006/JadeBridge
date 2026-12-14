@@ -2,6 +2,7 @@ package com.darkspirit69.jadebridge.adapter.mc1_21_0.protocol;
 
 import com.mojang.datafixers.util.Either;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
