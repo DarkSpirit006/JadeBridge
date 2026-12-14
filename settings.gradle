@@ -3,6 +3,9 @@ rootProject.name = 'JadeBridge'
 include ':compat-bootstrap'
 project(':compat-bootstrap').projectDir = file('compat-bootstrap')
 
+include ':compat-mc1_21_0'
+project(':compat-mc1_21_0').projectDir = file('compat-mc1_21_0')
+
 include ':compat-mc1_21_1'
 project(':compat-mc1_21_1').projectDir = file('compat-mc1_21_1')
 

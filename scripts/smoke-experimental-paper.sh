@@ -13,7 +13,7 @@ Usage:
   ./scripts/smoke-experimental-paper.sh
 
 EXPECT_ADAPTER is either 'active' (26.1.2/26.2/26.3/26.4 Paper / Java 25+,
-or 1.21.1/1.21.3 Paper / Java 21+) or 'unsupported' (the plugin must log a fail-closed diagnostic
+or 1.21/1.21.1/1.21.3 Paper / Java 21+) or 'unsupported' (the plugin must log a fail-closed diagnostic
 and never load an adapter). Set SMOKE_OUTPUT_DIR to preserve server files/logs.
 EOF
 }
@@ -178,6 +178,10 @@ if [[ $EXPECT_ADAPTER == active ]]; then
     }
     grep -Fq "JadeBridge enabled for Minecraft $EXPECTED_MINECRAFT:" "$server_log" || {
       echo "JadeBridge target entrypoint did not complete enable on Paper $EXPECTED_MINECRAFT" >&2; tail -n 120 "$server_log" >&2; exit 1;
+    }
+  elif [[ $EXPECTED_MINECRAFT == 1.21 ]]; then
+    grep -Fq 'Paper 1.21.0 Jade 15.1.5 adapter registered;' "$server_log" || {
+      echo 'Paper 1.21.0 Jade 15.1.5 adapter registration marker absent (possible mapping/classloading failure)' >&2; tail -n 100 "$server_log" >&2; exit 1;
     }
   elif [[ $EXPECTED_MINECRAFT == 1.21.1 ]]; then
     grep -Fq 'Experimental Paper 1.21.1/Jade 15.11.1 adapter active; runtime compatibility is not yet verified.' "$server_log" || {

@@ -4,6 +4,8 @@ import java.util.Optional;
 
 /** Experimental exact allow-list. Entries select only their named adapter; Jade client behavior remains unverified. */
 public final class AdapterSelector {
+    public static final String MINECRAFT_1210_ADAPTER =
+            "com.darkspirit69.jadebridge.adapter.mc1_21_0.Paper1210LegacyAdapter";
     public static final String MINECRAFT_1211_ADAPTER =
             "com.darkspirit69.jadebridge.adapter.mc1_21_1.Paper1211LegacyAdapter";
     public static final String MINECRAFT_1213_ADAPTER =
@@ -22,6 +24,10 @@ public final class AdapterSelector {
             String serverVersion,
             int javaFeature) {
         ServerPlatform platform = ServerPlatform.detect(serverName, serverVersion);
+        if ("1.21".equals(minecraftVersion) && platform == ServerPlatform.PAPER && javaFeature >= 21) {
+            return Optional.of(new AdapterSelection(
+                    "1.21", ServerPlatform.PAPER, 21, MINECRAFT_1210_ADAPTER));
+        }
         if ("1.21.1".equals(minecraftVersion) && platform == ServerPlatform.PAPER && javaFeature >= 21) {
             return Optional.of(new AdapterSelection(
                     "1.21.1", ServerPlatform.PAPER, 21, MINECRAFT_1211_ADAPTER));
@@ -58,8 +64,10 @@ public final class AdapterSelector {
             String serverName,
             int javaFeature) {
         ServerPlatform platform = ServerPlatform.detect(serverName, "");
-        if ("1.21.1".equals(minecraftVersion) && platform == ServerPlatform.PAPER && javaFeature < 21) {
-            return "The experimental Minecraft 1.21.1 Paper adapter requires Java 21 or newer (found Java "
+        if (("1.21".equals(minecraftVersion) || "1.21.1".equals(minecraftVersion))
+                && platform == ServerPlatform.PAPER && javaFeature < 21) {
+            return "The experimental Minecraft " + minecraftVersion
+                    + " Paper adapter requires Java 21 or newer (found Java "
                     + javaFeature + ").";
         }
         if (is26Target(minecraftVersion) && platform == ServerPlatform.PAPER && javaFeature < 25) {
@@ -67,7 +75,7 @@ public final class AdapterSelector {
                     + " Paper adapter requires Java 25 or newer (found Java " + javaFeature + ").";
         }
         return "No experimental JadeBridge adapter for Minecraft " + minecraftVersion + " on "
-                + platform + ". Selectable combinations are 1.21.1 and 1.21.3 Paper/Java 21+, "
+                + platform + ". Selectable combinations are 1.21, 1.21.1, and 1.21.3 Paper/Java 21+, "
                 + "and 26.1.2, 26.2, 26.3, and 26.4 Paper/Java 25+. Jade client handshakes, "
                 + "requests, and tooltips remain unverified.";
     }

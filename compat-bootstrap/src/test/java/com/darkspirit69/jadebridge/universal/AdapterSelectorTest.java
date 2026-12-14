@@ -41,15 +41,23 @@ class AdapterSelectorTest {
     }
 
     @Test
-    void selectsTheExperimentalLegacyAdapterOnPaperWithJava21OrNewer() {
+    void selectsTheExactLegacyAdaptersOnPaperWithJava21OrNewer() {
         for (int javaFeature : List.of(21, 25)) {
-            var selected = AdapterSelector.select("1.21.1", "Paper", "Paper 1.21.1", javaFeature);
-            assertTrue(selected.isPresent(), "Java " + javaFeature);
-            assertEquals("1.21.1", selected.get().minecraftVersion());
-            assertEquals(ServerPlatform.PAPER, selected.get().platform());
-            assertEquals(21, selected.get().minimumJava());
-            assertEquals(AdapterSelector.MINECRAFT_1211_ADAPTER, selected.get().implementationClass());
+            var jade151 = AdapterSelector.select("1.21", "Paper", "Paper 1.21-130", javaFeature);
+            assertTrue(jade151.isPresent(), "Java " + javaFeature);
+            assertEquals("1.21", jade151.get().minecraftVersion());
+            assertEquals(ServerPlatform.PAPER, jade151.get().platform());
+            assertEquals(21, jade151.get().minimumJava());
+            assertEquals(AdapterSelector.MINECRAFT_1210_ADAPTER, jade151.get().implementationClass());
+
+            var jade1511 = AdapterSelector.select("1.21.1", "Paper", "Paper 1.21.1", javaFeature);
+            assertTrue(jade1511.isPresent(), "Java " + javaFeature);
+            assertEquals("1.21.1", jade1511.get().minecraftVersion());
+            assertEquals(AdapterSelector.MINECRAFT_1211_ADAPTER, jade1511.get().implementationClass());
         }
+        assertFalse(AdapterSelector.select("1.21", "Paper", "Paper 1.21", 20).isPresent());
+        assertTrue(AdapterSelector.unsupportedReason("1.21", "Paper", 20)
+                .contains("requires Java 21 or newer"));
     }
 
     @Test
@@ -102,7 +110,7 @@ class AdapterSelectorTest {
         assertEquals(AdapterSelector.MINECRAFT_26X_PAYLOAD_ADAPTER,
                 AdapterSelector.select("26.3", "Paper", "Paper 26.3", 25).orElseThrow().implementationClass());
         String reason = AdapterSelector.unsupportedReason("1.21.4", "Paper", 21);
-        assertTrue(reason.contains("1.21.3 Paper/Java 21+"));
+        assertTrue(reason.contains("1.21, 1.21.1, and 1.21.3 Paper/Java 21+"));
         assertTrue(reason.contains("Jade client handshakes, requests, and tooltips remain unverified"));
     }
 

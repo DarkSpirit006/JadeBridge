@@ -1,0 +1,52 @@
+plugins {
+    id 'java'
+    id 'io.papermc.paperweight.userdev'
+}
+
+group = rootProject.group
+version = rootProject.version
+description = 'Experimental Jade 15.1.5 Paper 1.21.0 adapter and protocol fixtures'
+
+java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
+
+paperweight.reobfArtifactConfiguration =
+        io.papermc.paperweight.userdev.ReobfArtifactConfiguration.getMOJANG_PRODUCTION()
+
+repositories {
+    maven { name = 'PaperPublic'; url = uri('https://repo.papermc.io/repository/maven-public/') }
+    mavenCentral()
+}
+
+dependencies {
+    paperweight.paperDevBundle('1.21-R0.1-SNAPSHOT')
+    compileOnly project(':compat-bootstrap')
+    testImplementation platform('org.junit:junit-bom:6.1.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}
+
+tasks.named('test', Test) { useJUnitPlatform() }
+
+def verifyAdapterBytecode = tasks.register('verifyAdapterBytecode') {
+    group = 'verification'
+    dependsOn(tasks.named('compileJava'))
+    doLast {
+        def mainClasses = layout.buildDirectory.dir('classes/java/main').get().asFile
+        def adapterClass = new File(mainClasses,
+                'com/darkspirit69/jadebridge/adapter/mc1_21_0/Paper1210LegacyAdapter.class')
+        if (!adapterClass.isFile()) throw new GradleException("Missing Paper 1.21.0 adapter: ${adapterClass}")
+        fileTree(mainClasses).matching { include '**/*.class' }.files.each { classFile ->
+            def major = new java.io.DataInputStream(new java.io.FileInputStream(classFile)).withCloseable {
+                it.readInt(); it.readUnsignedShort(); it.readUnsignedShort()
+            }
+            if (major != 65) throw new GradleException("${classFile} must target Java 21 classfile 65, found ${major}")
+        }
+    }
+}
+
+tasks.named('check') { dependsOn(verifyAdapterBytecode) }

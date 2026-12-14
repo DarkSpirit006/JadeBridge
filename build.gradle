@@ -28,6 +28,7 @@ def targetProjects = buildableTargets.collect { target ->
 }
 
 evaluationDependsOn(':compat-bootstrap')
+evaluationDependsOn(':compat-mc1_21_0')
 evaluationDependsOn(':compat-mc1_21_1')
 evaluationDependsOn(':compat-mc1_21_3')
 
@@ -395,15 +396,16 @@ def bootstrapJar = project(':compat-bootstrap').tasks.named('jar')
 def mc264TargetJar = project(':targets:mc26_4').tasks.named('shadowJar')
 def mc264UniversalClasses = project(':targets:mc26_4').tasks.named('compileExperimentalUniversalClassesJava21')
 def mc264AdapterClass = project(':targets:mc26_4').tasks.named('compileExperimentalPaper264Adapter')
+def mc1210AdapterClasses = project(':compat-mc1_21_0').tasks.named('compileJava')
 def mc1211AdapterClasses = project(':compat-mc1_21_1').tasks.named('compileJava')
 def mc1213AdapterClasses = project(':compat-mc1_21_3').tasks.named('compileJava')
 def experimentalUniversalJar = tasks.register('experimentalUniversalJar', Jar) {
     group = 'build'
-    description = 'Builds the experimental Java 21 Bukkit bootstrap plus exact Paper 1.21.1, 1.21.3, and 26.4 adapters.'
+    description = 'Builds the experimental Java 21 Bukkit bootstrap plus exact Paper 1.21.0, 1.21.1, 1.21.3, and 26.4 adapters.'
     archiveFileName = 'JadeBridge-experimental-universal.jar'
     destinationDirectory = layout.buildDirectory.dir('experimental')
     dependsOn(bootstrapJar, mc264TargetJar, mc264UniversalClasses, mc264AdapterClass,
-            mc1211AdapterClasses, mc1213AdapterClasses, embeddedTargetJars.values())
+            mc1210AdapterClasses, mc1211AdapterClasses, mc1213AdapterClasses, embeddedTargetJars.values())
     from({ zipTree(bootstrapJar.get().archiveFile.get().asFile) }) {
         exclude 'META-INF/MANIFEST.MF'
     }
@@ -421,7 +423,8 @@ def experimentalUniversalJar = tasks.register('experimentalUniversalJar', Jar) {
     }
     from({ mc264UniversalClasses.get().destinationDirectory.get().asFile })
     from({ mc264AdapterClass.get().destinationDirectory.get().asFile })
-    // Java 21 Paper 1.21.1 and 1.21.3 adapters plus their isolated protocol/policy helpers.
+    // Java 21 legacy adapters and their isolated protocol/policy helpers.
+    from({ mc1210AdapterClasses.get().destinationDirectory.get().asFile })
     from({ mc1211AdapterClasses.get().destinationDirectory.get().asFile })
     from({ mc1213AdapterClasses.get().destinationDirectory.get().asFile })
     embeddedTargetJars.each { targetId, targetJar ->
@@ -493,7 +496,7 @@ def verifyExperimentalUniversalJar = tasks.register('verifyExperimentalUniversal
                     throw new GradleException("Embedded ${target.minecraftVersion} runtime payload is missing its descriptor or entry point")
                 }
             }
-            [':compat-mc1_21_1', ':compat-mc1_21_3'].each { projectPath ->
+            [':compat-mc1_21_0', ':compat-mc1_21_1', ':compat-mc1_21_3'].each { projectPath ->
                 def adapterRoot = project(projectPath).layout.buildDirectory.dir('classes/java/main').get().asFile
                 fileTree(adapterRoot).matching { include '**/*.class' }.files.each { classFile ->
                     def entryName = adapterRoot.toPath().relativize(classFile.toPath()).toString()
@@ -512,6 +515,7 @@ def verifyExperimentalUniversalJar = tasks.register('verifyExperimentalUniversal
             }
             [
                 'com/darkspirit69/jadebridge/universal/JadeBridgeUniversalPlugin.class': 65,
+                'com/darkspirit69/jadebridge/adapter/mc1_21_0/Paper1210LegacyAdapter.class': 65,
                 'com/darkspirit69/jadebridge/adapter/mc1_21_1/Paper1211LegacyAdapter.class': 65,
                 'com/darkspirit69/jadebridge/adapter/mc1_21_3/Paper1213LegacyAdapter.class': 65,
                 'com/darkspirit69/jadebridge/adapter/mc26_4/Paper264Adapter.class': 65,
@@ -536,7 +540,7 @@ tasks.named('assemble') {
 }
 
 tasks.named('check') {
-    dependsOn(':compat-bootstrap:test', ':compat-mc1_21_1:check', ':compat-mc1_21_3:check',
+    dependsOn(':compat-bootstrap:test', ':compat-mc1_21_0:check', ':compat-mc1_21_1:check', ':compat-mc1_21_3:check',
             verifyExperimentalUniversalJar)
 }
 
@@ -547,7 +551,7 @@ tasks.named('check') {
 }
 
 tasks.named('clean') {
-    dependsOn(':compat-bootstrap:clean', ':compat-mc1_21_1:clean', ':compat-mc1_21_3:clean')
+    dependsOn(':compat-bootstrap:clean', ':compat-mc1_21_0:clean', ':compat-mc1_21_1:clean', ':compat-mc1_21_3:clean')
     targetProjects.each { entry ->
         dependsOn(entry.project.tasks.named('clean'))
     }
