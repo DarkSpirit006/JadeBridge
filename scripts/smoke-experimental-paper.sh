@@ -180,6 +180,9 @@ if [[ $EXPECT_ADAPTER == active ]]; then
       echo "JadeBridge target entrypoint did not complete enable on Paper $EXPECTED_MINECRAFT" >&2; tail -n 120 "$server_log" >&2; exit 1;
     }
   elif [[ $EXPECTED_MINECRAFT == 1.21 ]]; then
+    grep -Fq 'Paper 1.21 runtime RegistryAccess.registryOrThrow(ResourceKey) signature:' "$server_log" || {
+      echo 'Paper 1.21 runtime RegistryAccess method descriptor diagnostic absent' >&2; tail -n 100 "$server_log" >&2; exit 1;
+    }
     grep -Fq 'Paper 1.21.0 Jade 15.1.5 adapter registered;' "$server_log" || {
       echo 'Paper 1.21.0 Jade 15.1.5 adapter registration marker absent (possible mapping/classloading failure)' >&2; tail -n 100 "$server_log" >&2; exit 1;
     }

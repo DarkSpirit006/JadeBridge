@@ -510,6 +510,21 @@ def verifyExperimentalUniversalJar = tasks.register('verifyExperimentalUniversal
                     }
                 }
             }
+            // The combined artifact is expected to package the exact Java 21 compile output.
+            // Compare this class byte-for-byte so bundling cannot silently alter the symbolic
+            // RegistryAccess method descriptor that caused the Paper 1.21 linkage failure.
+            def collectorPath = 'com/darkspirit69/jadebridge/adapter/mc1_21_0/protocol/Jade15_1_5ShearableBlockCollector.class'
+            def compiledCollector = project(':compat-mc1_21_0').layout.buildDirectory
+                    .file("classes/java/main/${collectorPath}").get().asFile
+            def packagedCollector = archive.getEntry(collectorPath)
+            if (!compiledCollector.isFile() || packagedCollector == null) {
+                throw new GradleException("Missing compiled or packaged Paper 1.21 collector class: ${collectorPath}")
+            }
+            def packagedBytes = archive.getInputStream(packagedCollector).withCloseable { it.readAllBytes() }
+            if (!java.util.Arrays.equals(compiledCollector.bytes, packagedBytes)) {
+                throw new GradleException("Experimental JAR changed ${collectorPath} from its compile output")
+            }
+            logger.lifecycle("Verified experimental JAR preserves ${collectorPath} byte-for-byte from compile output.")
             [
                 'com/darkspirit69/jadebridge/universal/JadeBridgeUniversalPlugin.class': 65,
                 'com/darkspirit69/jadebridge/adapter/mc1_21_0/Paper1210LegacyAdapter.class': 65,

@@ -46,6 +46,53 @@ def verifyAdapterBytecode = tasks.register('verifyAdapterBytecode') {
             }
             if (major != 65) throw new GradleException("${classFile} must target Java 21 classfile 65, found ${major}")
         }
+
+        // Guard the linkage failure seen on Paper 1.21 build 130: a direct symbolic
+        // reference to registryOrThrow also pins its covariant return type in the JVM
+        // descriptor. The collector uses runtime reflection so release/runtime variants
+        // may expose Registry or IdMap without creating a NoSuchMethodError.
+        def collectorClass = new File(mainClasses,
+                'com/darkspirit69/jadebridge/adapter/mc1_21_0/protocol/Jade15_1_5ShearableBlockCollector.class')
+        if (!collectorClass.isFile()) throw new GradleException("Missing shearable-block collector: ${collectorClass}")
+        def methodRefs = new java.io.DataInputStream(new java.io.FileInputStream(collectorClass)).withCloseable { input ->
+            if (input.readInt() != -889275714) throw new GradleException("Invalid class file: ${collectorClass}")
+            input.readUnsignedShort(); input.readUnsignedShort()
+            def count = input.readUnsignedShort()
+            def cp = new Object[count]
+            def index = 1
+            while (index < count) {
+                def tag = input.readUnsignedByte()
+                switch (tag) {
+                    case 1: cp[index] = [tag: tag, text: input.readUTF()]; break
+                    case 7: cp[index] = [tag: tag, name: input.readUnsignedShort()]; break
+                    case 9: case 10: case 11:
+                        cp[index] = [tag: tag, owner: input.readUnsignedShort(), nameType: input.readUnsignedShort()]
+                        break
+                    case 12: cp[index] = [tag: tag, name: input.readUnsignedShort(), descriptor: input.readUnsignedShort()]; break
+                    case 3: case 4: input.skipBytes(4); break
+                    case 5: case 6: input.skipBytes(8); index++; break
+                    case 8: case 16: case 19: case 20: input.skipBytes(2); break
+                    case 17: case 18: input.skipBytes(4); break
+                    case 15: input.skipBytes(3); break
+                    default: throw new GradleException("Unknown constant-pool tag ${tag} in ${collectorClass}")
+                }
+                index++
+            }
+            def utf8 = { int i -> cp[i]?.text }
+            (1..<count).findAll { i -> cp[i]?.tag in [10, 11] }.collect { i ->
+                def ref = cp[i]
+                def owner = utf8(cp[ref.owner]?.name)
+                def nameAndType = cp[ref.nameType]
+                [owner: owner, name: utf8(nameAndType?.name), descriptor: utf8(nameAndType?.descriptor)]
+            }
+        }
+        def unsafeRefs = methodRefs.findAll { ref ->
+            ref.owner == 'net/minecraft/core/RegistryAccess' && ref.name == 'registryOrThrow'
+        }
+        if (!unsafeRefs.isEmpty()) {
+            throw new GradleException("Collector must not emit a direct RegistryAccess.registryOrThrow JVM method reference: ${unsafeRefs}")
+        }
+        logger.lifecycle('Verified the Paper 1.21 collector has no return-type-pinned registryOrThrow method reference.')
     }
 }
 

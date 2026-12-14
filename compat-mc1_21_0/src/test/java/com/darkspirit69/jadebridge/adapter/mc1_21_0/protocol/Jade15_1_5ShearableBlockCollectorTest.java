@@ -34,6 +34,14 @@ class Jade15_1_5ShearableBlockCollectorTest {
     }
 
     @Test
+    void exposesTheFullRegistryLookupDescriptorForRuntimeDiagnostics() {
+        String signatures = Jade15_1_5ShearableBlockCollector.runtimeRegistryOrThrowSignatures();
+        assertFalse(signatures.equals("<method missing>"));
+        assertTrue(signatures.contains(
+                "descriptor=(Lnet/minecraft/resources/ResourceKey;)Lnet/minecraft/core/"));
+    }
+
+    @Test
     void onlyConsidersSingleToolConditionLikeThePinnedJadeCollector() {
         var shears = Items.SHEARS.getDefaultInstance();
         assertFalse(Jade15_1_5ShearableBlockCollector.isCorrectConditions(List.of(), shears));

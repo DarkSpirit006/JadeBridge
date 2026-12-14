@@ -2,7 +2,10 @@ package com.darkspirit69.jadebridge.adapter.mc1_21_0.protocol;
 
 import com.mojang.datafixers.util.Either;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -46,7 +49,7 @@ public final class Jade15_1_5ShearableBlockCollector {
     }
 
     public static List<Block> collect(RegistryAccess registryAccess) {
-        Registry<LootTable> lootTables = registryAccess.registryOrThrow(Registries.LOOT_TABLE);
+        Registry<LootTable> lootTables = lootTableRegistry(registryAccess);
         ItemStack shears = Items.SHEARS.getDefaultInstance();
         List<Block> result = new ArrayList<>();
         for (Block block : BuiltInRegistries.BLOCK) {
@@ -60,6 +63,75 @@ public final class Jade15_1_5ShearableBlockCollector {
             }
         }
         return List.copyOf(result);
+    }
+
+    /**
+     * Reports the actual runtime method descriptors without linking this adapter to one
+     * version's covariant return type. This is logged by the Paper 1.21 smoke adapter.
+     */
+    public static String runtimeRegistryOrThrowSignatures() {
+        List<String> signatures = Arrays.stream(RegistryAccess.class.getMethods())
+                .filter(method -> method.getName().equals("registryOrThrow"))
+                .filter(method -> Arrays.equals(method.getParameterTypes(), new Class<?>[] {ResourceKey.class}))
+                .map(method -> method.getReturnType().getName() + " " + RegistryAccess.class.getName()
+                        + ".registryOrThrow(" + ResourceKey.class.getName() + ") descriptor="
+                        + methodDescriptor(method)
+                        + (method.isBridge() ? " [bridge]" : ""))
+                .distinct()
+                .sorted()
+                .toList();
+        return signatures.isEmpty() ? "<method missing>" : String.join("; ", signatures);
+    }
+
+    private static String methodDescriptor(Method method) {
+        return "(" + Arrays.stream(method.getParameterTypes())
+                .map(Jade15_1_5ShearableBlockCollector::typeDescriptor)
+                .collect(java.util.stream.Collectors.joining()) + ")"
+                + typeDescriptor(method.getReturnType());
+    }
+
+    private static String typeDescriptor(Class<?> type) {
+        if (type.isArray()) {
+            return type.getName().replace('.', '/');
+        }
+        if (type.isPrimitive()) {
+            if (type == void.class) return "V";
+            if (type == boolean.class) return "Z";
+            if (type == byte.class) return "B";
+            if (type == char.class) return "C";
+            if (type == short.class) return "S";
+            if (type == int.class) return "I";
+            if (type == long.class) return "J";
+            if (type == float.class) return "F";
+            if (type == double.class) return "D";
+        }
+        return "L" + type.getName().replace('.', '/') + ";";
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Registry<LootTable> lootTableRegistry(RegistryAccess registryAccess) {
+        Method method = Arrays.stream(RegistryAccess.class.getMethods())
+                .filter(candidate -> candidate.getName().equals("registryOrThrow"))
+                .filter(candidate -> Arrays.equals(candidate.getParameterTypes(), new Class<?>[] {ResourceKey.class}))
+                .sorted(Comparator.comparing(Method::isBridge))
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException(
+                        "Runtime RegistryAccess has no registryOrThrow(ResourceKey) method: "
+                                + runtimeRegistryOrThrowSignatures()));
+        try {
+            Object result = method.invoke(registryAccess, Registries.LOOT_TABLE);
+            if (!(result instanceof Registry<?> registry)) {
+                throw new IllegalStateException("Runtime registryOrThrow returned "
+                        + (result == null ? "null" : result.getClass().getName())
+                        + ", not a Registry; signatures: " + runtimeRegistryOrThrowSignatures());
+            }
+            return (Registry<LootTable>) registry;
+        } catch (IllegalAccessException | InvocationTargetException e) {
+            Throwable cause = e instanceof InvocationTargetException invocation && invocation.getCause() != null
+                    ? invocation.getCause() : e;
+            throw new IllegalStateException("Could not invoke runtime RegistryAccess.registryOrThrow(ResourceKey); "
+                    + "signatures: " + runtimeRegistryOrThrowSignatures(), cause);
+        }
     }
 
     static boolean isShearableWithoutLootTable(BlockState state, ItemStack shears) {

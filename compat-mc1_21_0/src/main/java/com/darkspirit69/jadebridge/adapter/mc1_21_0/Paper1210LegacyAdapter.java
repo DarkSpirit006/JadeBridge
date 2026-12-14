@@ -72,6 +72,8 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
         messenger.registerIncomingPluginChannel(plugin, REQUEST_ENTITY, this);
         Bukkit.getPluginManager().registerEvents(this, plugin);
         RegistryAccess registryAccess = ((CraftServer) Bukkit.getServer()).getServer().registryAccess();
+        plugin.getLogger().info("Paper 1.21 runtime RegistryAccess.registryOrThrow(ResourceKey) signature: "
+                + Jade15_1_5ShearableBlockCollector.runtimeRegistryOrThrowSignatures());
         List<Integer> shearableBlocks = shearableBlockIds(registryAccess);
         if (shearableBlocks.isEmpty()) {
             plugin.getLogger().warning("Jade 15.1.5 shearable-block collection returned no registry IDs.");

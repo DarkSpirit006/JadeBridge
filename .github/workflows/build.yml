@@ -152,7 +152,8 @@ jobs:
           [[ "$actual_plugin_sha" == "$EXPECTED_PLUGIN_SHA256" ]]
 
           report_smoke_failure() {
-            local name="$1" smoke_dir="$GITHUB_WORKSPACE/build/smoke/$1" status="$2"
+            local name="$1" smoke_dir="$GITHUB_WORKSPACE/build/smoke/$1" status="$2" minecraft="$3" java_version="$4"
+            echo "::error title=Real Paper smoke failure::$name (Minecraft $minecraft, Java $java_version) exited $status; see server log tail in this step."
             echo "::group::Failed Paper smoke diagnostics: $name (exit $status)"
             if [[ -f "$smoke_dir/test-metadata.txt" ]]; then
               cat "$smoke_dir/test-metadata.txt"
@@ -187,11 +188,11 @@ jobs:
             SMOKE_OUTPUT_DIR="$smoke_dir" \
               ./scripts/smoke-experimental-paper.sh || smoke_status=$?
             if [[ $smoke_status -ne 0 ]]; then
-              report_smoke_failure "$name" "$smoke_status"
+              report_smoke_failure "$name" "$smoke_status" "$minecraft" "$java_version"
               return "$smoke_status"
             fi
             if ! grep -Fq "plugin_jar_sha256=$EXPECTED_PLUGIN_SHA256" "$smoke_dir/test-metadata.txt"; then
-              report_smoke_failure "$name" 1
+              report_smoke_failure "$name" 1 "$minecraft" "$java_version"
               return 1
             fi
             {
@@ -199,11 +200,12 @@ jobs:
               echo '```text'
               echo 'smoke_result=PASS'
               cat "$smoke_dir/test-metadata.txt"
-              grep -E 'Starting minecraft server version|This server is running|MC: |Done \(|Experimental JadeBridge adapter active|Paper 1.21.0 Jade 15.1.5 adapter|Experimental Paper 1.21.1|Paper 1.21.3 Jade 16.0.4 adapter|Paper 1.21.4 Jade 17.2.2 adapter|Paper 1.21.5 Jade 18.2.0 adapter|Paper 1.21.6 Jade 19.0.1 adapter|Paper 1.21.7 Jade 19.0.1 adapter|Paper 1.21.8 Jade 19.3.2 adapter|Paper 1.21.9 Jade 20.1.0 adapter|Paper 1.21.10 Jade 20.1.0 adapter|Paper 1.21.11 Jade 21.1.6 adapter|Paper 26.4 Jade adapter registered|target payload enabled through its isolated plugin classloader|JadeBridge enabled for Minecraft|No experimental JadeBridge adapter|Could not load the selected JadeBridge adapter|Paper 26.4 Jade adapter stopped|Paper 1.21.1 legacy adapter stopped|Paper 1.21.3 Jade 16.0.4 adapter stopped|Paper 1.21.4 Jade 17.2.2 adapter stopped|Paper 1.21.5 Jade 18.2.0 adapter stopped|Paper 1.21.6 Jade 19.0.1 adapter stopped|Paper 1.21.7 Jade 19.0.1 adapter stopped|Paper 1.21.8 Jade 19.3.2 adapter stopped|Paper 1.21.9 Jade 20.1.0 adapter stopped|Paper 1.21.10 Jade 20.1.0 adapter stopped|Paper 1.21.11 Jade 21.1.6 adapter stopped|Embedded JadeBridge target payload shutdown completed|Experimental JadeBridge adapter shutdown completed|Stopping server' \
+              grep -E 'Starting minecraft server version|This server is running|MC: |Done \(|Paper 1.21 runtime RegistryAccess\.registryOrThrow|Experimental JadeBridge adapter active|Paper 1.21.0 Jade 15.1.5 adapter|Experimental Paper 1.21.1|Paper 1.21.3 Jade 16.0.4 adapter|Paper 1.21.4 Jade 17.2.2 adapter|Paper 1.21.5 Jade 18.2.0 adapter|Paper 1.21.6 Jade 19.0.1 adapter|Paper 1.21.7 Jade 19.0.1 adapter|Paper 1.21.8 Jade 19.3.2 adapter|Paper 1.21.9 Jade 20.1.0 adapter|Paper 1.21.10 Jade 20.1.0 adapter|Paper 1.21.11 Jade 21.1.6 adapter|Paper 26.4 Jade adapter registered|target payload enabled through its isolated plugin classloader|JadeBridge enabled for Minecraft|No experimental JadeBridge adapter|Could not load the selected JadeBridge adapter|Paper 26.4 Jade adapter stopped|Paper 1.21.1 legacy adapter stopped|Paper 1.21.3 Jade 16.0.4 adapter stopped|Paper 1.21.4 Jade 17.2.2 adapter stopped|Paper 1.21.5 Jade 18.2.0 adapter stopped|Paper 1.21.6 Jade 19.0.1 adapter stopped|Paper 1.21.7 Jade 19.0.1 adapter stopped|Paper 1.21.8 Jade 19.3.2 adapter stopped|Paper 1.21.9 Jade 20.1.0 adapter stopped|Paper 1.21.10 Jade 20.1.0 adapter stopped|Paper 1.21.11 Jade 21.1.6 adapter stopped|Embedded JadeBridge target payload shutdown completed|Experimental JadeBridge adapter shutdown completed|Stopping server' \
                 "$smoke_dir/server.log" || true
               echo 'jade_client_handshake=not tested'
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=Real Paper smoke PASS::$name (Minecraft $minecraft, Java $java_version, adapter $expectation) used combined JAR SHA-256 $EXPECTED_PLUGIN_SHA256; lifecycle only, no Jade-client test."
           }
 
           run_smoke paper-1.21.0 paper-1.21-130.jar mojang_1.21.jar 1.21 21 \
