@@ -12,8 +12,8 @@ Usage:
   EXPECTED_MINECRAFT=26.4 EXPECTED_JAVA=25 EXPECT_ADAPTER=active \
   ./scripts/smoke-experimental-paper.sh
 
-EXPECT_ADAPTER is either 'active' (26.4 Paper / Java 25+ or 1.21.1
-Paper / Java 21+) or 'unsupported' (the plugin must log a fail-closed diagnostic
+EXPECT_ADAPTER is either 'active' (26.1.2/26.2/26.3/26.4 Paper / Java 25+,
+or 1.21.1/1.21.3 Paper / Java 21+) or 'unsupported' (the plugin must log a fail-closed diagnostic
 and never load an adapter). Set SMOKE_OUTPUT_DIR to preserve server files/logs.
 EOF
 }
@@ -172,9 +172,20 @@ if [[ $EXPECT_ADAPTER == active ]]; then
     grep -Fq 'Paper 26.4 Jade adapter registered:' "$server_log" || {
       echo 'Paper 26.4 adapter registration marker absent (possible mapping/classloading failure)' >&2; tail -n 100 "$server_log" >&2; exit 1;
     }
+  elif [[ $EXPECTED_MINECRAFT == 26.1.2 || $EXPECTED_MINECRAFT == 26.2 || $EXPECTED_MINECRAFT == 26.3 ]]; then
+    grep -Fq "Paper $EXPECTED_MINECRAFT target payload enabled through its isolated plugin classloader." "$server_log" || {
+      echo "Paper $EXPECTED_MINECRAFT nested runtime payload did not enable" >&2; tail -n 120 "$server_log" >&2; exit 1;
+    }
+    grep -Fq "JadeBridge enabled for Minecraft $EXPECTED_MINECRAFT:" "$server_log" || {
+      echo "JadeBridge target entrypoint did not complete enable on Paper $EXPECTED_MINECRAFT" >&2; tail -n 120 "$server_log" >&2; exit 1;
+    }
   elif [[ $EXPECTED_MINECRAFT == 1.21.1 ]]; then
     grep -Fq 'Experimental Paper 1.21.1/Jade 15.11.1 adapter active; runtime compatibility is not yet verified.' "$server_log" || {
       echo 'Paper 1.21.1 adapter registration marker absent (possible mapping/classloading failure)' >&2; tail -n 100 "$server_log" >&2; exit 1;
+    }
+  elif [[ $EXPECTED_MINECRAFT == 1.21.3 ]]; then
+    grep -Fq 'Paper 1.21.3 Jade 16.0.4 adapter registered;' "$server_log" || {
+      echo 'Paper 1.21.3 adapter registration marker absent (possible mapping/classloading failure)' >&2; tail -n 100 "$server_log" >&2; exit 1;
     }
   else
     echo "No active smoke expectation implemented for Minecraft $EXPECTED_MINECRAFT" >&2
@@ -184,7 +195,7 @@ else
   if ! grep -Eq 'No experimental JadeBridge adapter for Minecraft |The experimental Minecraft .* Paper adapter' "$server_log"; then
     echo 'Expected unsupported-combination diagnostic absent' >&2; tail -n 100 "$server_log" >&2; exit 1;
   fi
-  if grep -Fq 'Experimental JadeBridge adapter active for Minecraft ' "$server_log" || grep -Fq 'Paper 26.4 Jade adapter registered:' "$server_log" || grep -Fq 'Paper 1.21.1 legacy adapter stopped.' "$server_log" || grep -Fq 'Experimental Paper 1.21.1/Jade 15.11.1 adapter active;' "$server_log" || grep -Fq 'Could not load the selected JadeBridge adapter' "$server_log"; then
+  if grep -Fq 'Experimental JadeBridge adapter active for Minecraft ' "$server_log" || grep -Fq 'Paper 26.4 Jade adapter registered:' "$server_log" || grep -Fq 'target payload enabled through its isolated plugin classloader.' "$server_log" || grep -Fq 'Paper 1.21.1 legacy adapter stopped.' "$server_log" || grep -Fq 'Paper 1.21.3 Jade 16.0.4 adapter registered;' "$server_log" || grep -Fq 'Experimental Paper 1.21.1/Jade 15.11.1 adapter active;' "$server_log" || grep -Fq 'Could not load the selected JadeBridge adapter' "$server_log"; then
     echo 'Unsupported server unexpectedly reached adapter registration/loading' >&2; tail -n 100 "$server_log" >&2; exit 1
   fi
 fi
@@ -203,9 +214,17 @@ if [[ $EXPECT_ADAPTER == active ]]; then
     grep -Fq 'Paper 26.4 Jade adapter stopped; channels and listeners unregistered.' "$server_log" || {
       echo 'Paper 26.4 adapter cleanup marker absent on shutdown' >&2; tail -n 100 "$server_log" >&2; exit 1;
     }
+  elif [[ $EXPECTED_MINECRAFT == 26.1.2 || $EXPECTED_MINECRAFT == 26.2 || $EXPECTED_MINECRAFT == 26.3 ]]; then
+    grep -Fq 'Embedded JadeBridge target payload shutdown completed.' "$server_log" || {
+      echo 'Nested Paper target plugin was not disabled cleanly' >&2; tail -n 120 "$server_log" >&2; exit 1;
+    }
   elif [[ $EXPECTED_MINECRAFT == 1.21.1 ]]; then
     grep -Fq 'Paper 1.21.1 legacy adapter stopped.' "$server_log" || {
       echo 'Paper 1.21.1 adapter cleanup marker absent on shutdown' >&2; tail -n 100 "$server_log" >&2; exit 1;
+    }
+  elif [[ $EXPECTED_MINECRAFT == 1.21.3 ]]; then
+    grep -Fq 'Paper 1.21.3 Jade 16.0.4 adapter stopped; channels and listeners unregistered.' "$server_log" || {
+      echo 'Paper 1.21.3 adapter cleanup marker absent on shutdown' >&2; tail -n 100 "$server_log" >&2; exit 1;
     }
   fi
   grep -Fq 'Experimental JadeBridge adapter shutdown completed.' "$server_log" || {

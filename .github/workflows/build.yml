@@ -104,12 +104,17 @@ jobs:
           git clone --filter=blob:none --no-checkout --depth 1 \
             https://github.com/DarkSpirit006/paper-server-jars.git "$repo_dir"
           git -C "$repo_dir" checkout HEAD -- \
-            paper-1.21.1-133.jar paper-1.21.3-83.jar paper-26.4-67.jar \
-            mojang_1.21.1.jar mojang_1.21.3.jar mojang_26.4.jar
+            paper-1.21.1-133.jar paper-1.21.3-83.jar \
+            paper-26.1.2-74.jar paper-26.2-135.jar paper-26.3-277.jar paper-26.4-67.jar \
+            mojang_1.21.1.jar mojang_1.21.3.jar \
+            mojang_26.1.2.jar mojang_26.2.jar mojang_26.3.jar mojang_26.4.jar
           cd "$repo_dir"
           cat <<'EOF' | sha256sum --check --strict
           39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9  paper-1.21.1-133.jar
           87e973e1d338e869e7fdbc4b8fadc1579d7bb0246a0e0cf6e5700ace6c8bc17e  paper-1.21.3-83.jar
+          1d70b1dab9cf4a6de615209a536f3a45a2186240253c428213ce2188ab95e5f7  paper-26.1.2-74.jar
+          ef3dbc68b013deafdbbee3bebf1ba351671ebcda94a8f136809b7532d5ba2fe1  paper-26.2-135.jar
+          7b1ede07ecd07adea3b6fa1f6438a4e05c9ad7884306f9f91529e702be66c425  paper-26.3-277.jar
           ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215  paper-26.4-67.jar
           EOF
 
@@ -143,7 +148,7 @@ jobs:
               echo '```text'
               echo 'smoke_result=PASS'
               cat "$smoke_dir/test-metadata.txt"
-              grep -E 'Starting minecraft server version|This server is running|MC: |Done \(|Experimental JadeBridge adapter active|Experimental Paper 1.21.1|Paper 26.4 Jade adapter registered|No experimental JadeBridge adapter|Could not load the selected JadeBridge adapter|Paper 26.4 Jade adapter stopped|Paper 1.21.1 legacy adapter stopped|Experimental JadeBridge adapter shutdown completed|Stopping server' \
+              grep -E 'Starting minecraft server version|This server is running|MC: |Done \(|Experimental JadeBridge adapter active|Experimental Paper 1.21.1|Paper 1.21.3 Jade 16.0.4 adapter|Paper 26.4 Jade adapter registered|target payload enabled through its isolated plugin classloader|JadeBridge enabled for Minecraft|No experimental JadeBridge adapter|Could not load the selected JadeBridge adapter|Paper 26.4 Jade adapter stopped|Paper 1.21.1 legacy adapter stopped|Paper 1.21.3 Jade 16.0.4 adapter stopped|Embedded JadeBridge target payload shutdown completed|Experimental JadeBridge adapter shutdown completed|Stopping server' \
                 "$smoke_dir/server.log" || true
               echo 'jade_client_handshake=not tested'
               echo '```'
@@ -152,10 +157,16 @@ jobs:
 
           run_smoke paper-1.21.1 paper-1.21.1-133.jar mojang_1.21.1.jar 1.21.1 21 \
             "$JAVA_HOME_21_X64/bin/java" active
+          run_smoke paper-26.1.2 paper-26.1.2-74.jar mojang_26.1.2.jar 26.1.2 25 \
+            "$JAVA_HOME_25_X64/bin/java" active
+          run_smoke paper-26.2 paper-26.2-135.jar mojang_26.2.jar 26.2 25 \
+            "$JAVA_HOME_25_X64/bin/java" active
+          run_smoke paper-26.3 paper-26.3-277.jar mojang_26.3.jar 26.3 25 \
+            "$JAVA_HOME_25_X64/bin/java" active
           run_smoke paper-26.4 paper-26.4-67.jar mojang_26.4.jar 26.4 25 \
             "$JAVA_HOME_25_X64/bin/java" active
           run_smoke paper-1.21.3 paper-1.21.3-83.jar mojang_1.21.3.jar 1.21.3 21 \
-            "$JAVA_HOME_21_X64/bin/java" unsupported
+            "$JAVA_HOME_21_X64/bin/java" active
 
       - name: Upload real-server smoke logs
         if: always()

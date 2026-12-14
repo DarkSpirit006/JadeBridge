@@ -75,10 +75,13 @@ public final class JadeBridgeUniversalPlugin extends JavaPlugin {
         }
         if (selection == null || adapter == null) {
             sender.sendMessage("JadeBridge experimental adapter is not active.");
-        } else {
-            sender.sendMessage("JadeBridge experimental adapter: Minecraft " + selection.minecraftVersion()
-                    + " / " + selection.platform());
+            return true;
         }
+        if (adapter.onCommand(sender, command, label, args)) {
+            return true;
+        }
+        sender.sendMessage("JadeBridge experimental adapter: Minecraft " + selection.minecraftVersion()
+                + " / " + selection.platform());
         return true;
     }
 

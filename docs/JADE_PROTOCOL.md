@@ -33,14 +33,13 @@ itself gates delivery, and why non-Jade clients never receive anything.
 | 1.21.6–1.21.8 | Jade `19.2.0+` (latest `19.3.x`) | handshake protocol `8` | legacy; includes block state | `potion_effects` carries effects plus `updateTime` and `addTime` (the 19.2.0 wire cutoff) |
 | 1.21.9–26.4 | Jade `20.x`–`26.x` | handshake protocol `9` | modern; omits block state and includes request `CompoundTag` | stream providers; 1.21.11 Redstone stream cutoff is Jade 21.1.x |
 
-The Jade 16 ping layout has a Java-only codec in `compat-bootstrap`, pinned in
-its source to Jade commit `80a21e4a27b13706779d602c45f559ba6bd12861` and
-covered by byte-fixture/unit tests. A separate dormant `compat-mc1_21_3`
-prototype now uses it for a Jade 16 entity request/provider path, with NMS-bound
-code targeting the Paper 1.21.3 bundle and codec/provider-policy tests.
-The prototype is excluded from the experimental JAR and runtime selector until
-real Paper 1.21.3 evidence justifies enabling it; no 1.21.3 compatibility is
-claimed.
+The Jade 16.0.4 ping layout and provider/request paths are pinned to Jade commit
+`80a21e4a27b13706779d602c45f559ba6bd12861`. `compat-mc1_21_3` now includes the
+legacy ping codec, block/entity request decoders, object-name/mob-growth/potion-effects
+responses, reach/rate/session admission policy, and the Paper 1.21.3 adapter. The
+combined artifact selects this adapter only for exact Paper 1.21.3 / Java 21+. CI
+startup/lifecycle evidence is recorded in `EXPERIMENTAL_RUNTIME_SMOKE.md`; it does
+not establish client handshake or tooltip behavior.
 
 Jade 19.0.1–19.1.1 (early 1.21.6–1.21.8 releases) still serialize
 `List<MobEffectInstance>`; the final stable `19.3.x` releases serialize

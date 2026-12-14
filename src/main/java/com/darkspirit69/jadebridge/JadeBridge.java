@@ -15,6 +15,8 @@ import com.darkspirit69.jadebridge.util.ReachCheck;
 import com.darkspirit69.jadebridge.util.ShearableBlocks;
 import org.bstats.bukkit.Metrics;
 import io.papermc.paper.event.server.ServerResourcesReloadedEvent;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -86,6 +88,9 @@ public final class JadeBridge extends JavaPlugin implements Listener {
         EffectTimes effectTimes = new EffectTimes();
         EffectTimes.activate(effectTimes);
         getServer().getPluginManager().registerEvents(effectTimes, this);
+        // An embedded target plugin may be enabled after ServerLoadEvent has already fired.
+        // Computing here is safe once plugins are enabled and ensures its first Jade ping is useful.
+        recomputeShearableBlocks();
 
         getServer().getGlobalRegionScheduler().runDelayed(this, task -> {
             for (var player : getServer().getOnlinePlayers()) {
@@ -106,7 +111,57 @@ public final class JadeBridge extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        EffectTimes.activate(null);
         ShearableBlocks.invalidate();
+        if (sessions != null) {
+            sessions.clear();
+        }
+        settings = null;
+        providers = null;
+        sessions = null;
+        updateNotifier = null;
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (!"jadebridge".equalsIgnoreCase(command.getName())) {
+            return false;
+        }
+        if (!sender.hasPermission("jadebridge.admin")) {
+            sender.sendMessage("You do not have permission to use this command.");
+            return true;
+        }
+        String subcommand = args.length == 0 ? "status" : args[0].toLowerCase(java.util.Locale.ROOT);
+        switch (subcommand) {
+            case "status" -> {
+                String protocol = JadeProtocol.protocolVersion();
+                sender.sendMessage("JadeBridge " + getDescription().getVersion() + " — Minecraft "
+                        + getServer().getMinecraftVersion() + " / Jade "
+                        + (protocol == null ? "legacy server_ping_v1" : "protocol " + protocol));
+                sender.sendMessage("Providers: " + (providers == null ? 0 : providers.blockProviderCount())
+                        + " block, " + (providers == null ? 0 : providers.entityProviderCount())
+                        + " entity; sessions: " + (sessions == null ? 0 : sessions.activeSessions()));
+            }
+            case "providers" -> {
+                sender.sendMessage("Block providers: " + String.join(", ", providers.blockProviderIds()));
+                sender.sendMessage("Entity providers: " + String.join(", ", providers.entityProviderIds()));
+            }
+            case "reload" -> {
+                settings.load(this);
+                sessions.clearCounters();
+                sender.sendMessage("JadeBridge configuration reloaded.");
+            }
+            case "update" -> updateNotifier.checkNow(sender);
+            case "debug" -> {
+                if (args.length == 2 && (args[1].equalsIgnoreCase("on") || args[1].equalsIgnoreCase("off"))) {
+                    settings.setDebug(args[1].equalsIgnoreCase("on"));
+                }
+                sender.sendMessage("JadeBridge debug logging is " + (settings.isDebug() ? "on" : "off")
+                        + ". Use /jadebridge debug <on|off>.");
+            }
+            default -> sender.sendMessage("Usage: /jadebridge <status|providers|reload|update|debug [on|off]>");
+        }
+        return true;
     }
 
     @EventHandler

@@ -81,13 +81,24 @@ The exact Java major version is validated from the launched executable and recor
 
 No server mapping or adapter-loading failures were observed in this run, so no runtime fix was needed. These startup/lifecycle tests do not exercise a Jade client. No Jade handshake, request/response, or visible tooltip result is claimed.
 
-## Jade client handshake and data requests (manual; not automated here)
+## Manual Jade client handshake, request, and tooltip procedure
 
-The 26.4 and 1.21.1 protocol paths require separate matching Paper/client setups; do not use a result from one version as evidence for the other. For the 26.4 adapter, use Minecraft 26.4 with a Jade client release that identifies itself as protocol 9 for 26.4. For the 1.21.1 adapter, use Minecraft 1.21.1 with the matching Jade 15.11.1 client protocol. Join the corresponding test Paper server with an account that can run `/jadebridge` (the experimental bootstrap command has the `jadebridge.admin` permission and defaults to operators). Keep the server console log open.
+The real-server smoke does not include a Minecraft client. Run each client profile separately against the same final combined JAR and matching Paper server version; never transfer a result between versions. Use a client/Jade version pair matching the exact table below:
 
-1. On 26.4, confirm the console logs `Jade handshake with <player> (protocol 9)` after join. On 1.21.1, confirm the client registers `jade:server_ping_v1` and the server logs `Sent Jade 15.11.1 server_ping_v1 to <player>`.
-2. On both targets, hover an ordinary in-range block with Jade visible and confirm the tooltip plus version-specific request/response logs. On 26.4, also hover an in-range living entity and confirm its Jade entity tooltip and entity-request log.
-3. On 1.21.1, hover a renamed chest or other named block entity and confirm Jade shows its custom name from `jade:object_name`. Then target a baby animal with a matching Mob Growth tooltip (or a tadpole if available) and confirm the `jade:request_entity` path returns the remaining growth duration. With a controlled test client, also send malformed block/entity payloads and test per-player rate limits, out-of-reach targets, removed entities, and unloaded chunks; confirm invalid requests are rejected without loading chunks. Ender-dragon part requests are intentionally rejected by this adapter for now.
-4. Run `/jadebridge` to verify the bootstrap reports the selected Minecraft version/platform. Disconnect and check that the normal shutdown path still completes when the server is stopped.
+| Paper Minecraft | Jade client release line | Wire contract implemented in this artifact |
+| --- | --- | --- |
+| 1.21.1 | 15.11.1 | `jade:server_ping_v1`, custom block name, mob growth, visible potion effects |
+| 1.21.3 | 16.0.4 | `jade:server_ping_v1`, custom block name, mob growth, visible potion effects |
+| 26.1.2 | matching 26.1.x Jade build | protocol 9, target-specific nested Paper payload |
+| 26.2 | matching 26.2.x Jade build | protocol 9, target-specific nested Paper payload |
+| 26.3 | matching 26.3.x Jade build | protocol 9, target-specific nested Paper payload |
+| 26.4 | matching 26.4.x Jade build | protocol 9, direct Paper adapter |
 
-These markers are debug-only request-validation logs and record that the request decoded and was accepted into the handler. They are not substitutes for observing the client tooltip and resulting data. Save the complete client/server versions, exact Jade file/version, server build, Java version, and logs with any test report. No automated Jade client is included, and no real client handshake or block/entity request has been verified in this repository session. There is also no Folia run or Folia thread-ownership evidence from this procedure.
+Use the exact Jade build compatible with the Minecraft client; the line alone is not a substitute for recording the mod file/version. Join the matching Paper test server, keep the server log open, and run `/jadebridge status` and `/jadebridge providers` with an operator account. Record the server build, Java feature version, exact combined-plugin SHA-256, client version, Jade file name/hash, and full client/server logs.
+
+1. **Handshake/ping:** on 1.21.1 and 1.21.3, confirm the client registers `jade:server_ping_v1` and the server logs the matching `Sent Jade 15.11.1` or `Sent Jade 16.0.4 server_ping_v1` line. On 26.x, confirm the client completes protocol 9 and the server logs the handshake. A server `Done` or adapter activation line is not handshake evidence.
+2. **Block request and visible tooltip:** hover an ordinary in-range block. On the legacy targets, also place a chest, rename it in an anvil, and hover it; Jade should show the custom name supplied by `jade:object_name`. Compare the visible text with the server-side custom name.
+3. **Entity request and visible tooltip:** summon a baby cow near the player (for example, `/summon minecraft:cow ~ ~ ~ {Age:-1200}`) and hover it; the mob-growth tooltip should show the remaining time, approximately one minute. Apply a visible effect to a nearby living entity (for example, `/effect give @e[type=minecraft:cow,sort=nearest,limit=1] minecraft:speed 30 0 false`) and verify Jade displays the effect and duration. On 1.21.1/1.21.3 these exercise the advertised `minecraft:mob_growth` and `minecraft:potion_effects` providers; on 26.x they exercise the target's normal provider registry.
+4. **Security/lifecycle:** repeat with a second client, move out of range, disconnect during repeated hovers, then stop the server normally. For malformed payload, unknown provider, and rate-limit cases, use a controlled test client that can send plugin-message bytes; do not infer those cases from ordinary UI behavior. Confirm no unloaded chunk is forced and no server exception or off-thread access is logged.
+
+Capture the actual visible tooltips (screenshots or screen recording) alongside exact versions and hashes. If a compatible licensed client is not available, mark handshake/request/tooltip as **not tested**. The repository's protocol and provider fixtures are not substitutes for this manual client evidence. Folia movement/region ownership and non-Paper server families remain separate, unqualified tests.

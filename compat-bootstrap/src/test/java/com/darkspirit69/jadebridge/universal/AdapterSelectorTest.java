@@ -16,6 +16,21 @@ import org.junit.jupiter.api.Test;
 
 class AdapterSelectorTest {
     @Test
+    void selectsIsolatedExactTargetPayloadsFor26x121AndPreservesDirect264Adapter() {
+        for (String version : List.of("26.1.2", "26.2", "26.3")) {
+            var selection = AdapterSelector.select(version, "Paper", "Paper " + version, 25);
+            assertTrue(selection.isPresent(), version);
+            assertEquals(version, selection.get().minecraftVersion());
+            assertEquals(25, selection.get().minimumJava());
+            assertEquals(AdapterSelector.MINECRAFT_26X_PAYLOAD_ADAPTER,
+                    selection.get().implementationClass());
+            assertFalse(AdapterSelector.select(version, "Paper", "Paper " + version, 21).isPresent());
+        }
+        assertFalse(AdapterSelector.select("26.1", "Paper", "Paper 26.1", 25).isPresent());
+        assertFalse(AdapterSelector.select("26.1.1", "Paper", "Paper 26.1.1", 25).isPresent());
+    }
+
+    @Test
     void selectsOnlyExactPaper264OnJava25() {
         var selected = AdapterSelector.select("26.4", "Paper", "Paper 26.4-58", 25);
         assertTrue(selected.isPresent());
@@ -35,6 +50,19 @@ class AdapterSelectorTest {
             assertEquals(21, selected.get().minimumJava());
             assertEquals(AdapterSelector.MINECRAFT_1211_ADAPTER, selected.get().implementationClass());
         }
+    }
+
+    @Test
+    void selectsJade16AdapterOnlyForExactPaper1213AndJava21OrNewer() {
+        for (int javaFeature : List.of(21, 25)) {
+            var selected = AdapterSelector.select("1.21.3", "Paper", "Paper 1.21.3", javaFeature);
+            assertTrue(selected.isPresent(), "Java " + javaFeature);
+            assertEquals("1.21.3", selected.get().minecraftVersion());
+            assertEquals(21, selected.get().minimumJava());
+            assertEquals(AdapterSelector.MINECRAFT_1213_ADAPTER, selected.get().implementationClass());
+        }
+        assertFalse(AdapterSelector.select("1.21.3", "Purpur", "Purpur 1.21.3", 21).isPresent());
+        assertFalse(AdapterSelector.select("1.21.3", "Paper", "Paper 1.21.3", 20).isPresent());
     }
 
     @Test
@@ -70,10 +98,10 @@ class AdapterSelectorTest {
     @Test
     void rejectsPatchAndOtherVersionSubstitutions() {
         assertFalse(AdapterSelector.select("26.4.1", "Paper", "Paper 26.4.1", 25).isPresent());
-        assertFalse(AdapterSelector.select("1.21.3", "Paper", "Paper 1.21.3", 21).isPresent());
+        assertTrue(AdapterSelector.select("1.21.3", "Paper", "Paper 1.21.3", 21).isPresent());
         assertFalse(AdapterSelector.select("26.3", "Paper", "Paper 26.3", 25).isPresent());
-        String reason = AdapterSelector.unsupportedReason("1.21.3", "Paper", 21);
-        assertTrue(reason.contains("startup/selection/shutdown smoke only"));
+        String reason = AdapterSelector.unsupportedReason("1.21.4", "Paper", 21);
+        assertTrue(reason.contains("1.21.3 Paper/Java 21+"));
         assertTrue(reason.contains("Jade client handshakes, requests, and tooltips remain unverified"));
     }
 

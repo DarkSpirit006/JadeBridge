@@ -347,17 +347,63 @@ buildableTargets.each { target ->
     }
 }
 
+// Keep each API/NMS-bound 26.x implementation behind its own Paper plugin classloader.
+// The nested payloads are resources, not top-level class entries, so the universal bootstrap
+// and Paper's outer-jar remapper cannot eagerly scan incompatible target bytecode.
+def embedded26Targets = buildableTargets.findAll { it.id in ['mc26_1_2', 'mc26_2', 'mc26_3'] }
+def embeddedTargetJars = embedded26Targets.collectEntries { target ->
+    def targetProject = project(":targets:${target.id}")
+    def capId = target.id.split('_').collect { it.capitalize() }.join('')
+    def descriptorFile = layout.buildDirectory.file("embedded-target-descriptors/${target.id}/plugin.yml")
+    def descriptorTask = tasks.register("generateEmbeddedDescriptor${capId}") {
+        group = 'build'
+        outputs.file(descriptorFile)
+        doLast {
+            def descriptor = """name: JadeBridgeRuntime
+version: '${rootProject.version}'
+main: com.darkspirit69.jadebridge.JadeBridge
+api-version: '${target.paperApiVersion}'
+description: JadeBridge exact Paper ${target.minecraftVersion} runtime payload
+folia-supported: false
+permissions:
+  jadebridge.admin:
+    description: Allows JadeBridge administration
+    default: op
+"""
+            def file = descriptorFile.get().asFile
+            file.parentFile.mkdirs()
+            file.setText(descriptor, 'UTF-8')
+        }
+    }
+    def payloadJar = tasks.register("packageEmbedded${capId}Runtime", Jar) {
+        group = 'build'
+        description = "Packages the exact ${target.minecraftVersion} plugin behind a nested plugin classloader."
+        archiveFileName = "${target.id}.jar"
+        destinationDirectory = layout.buildDirectory.dir('embedded-targets')
+        dependsOn(targetProject.tasks.named('shadowJar'), descriptorTask)
+        from({ zipTree(targetProject.tasks.named('shadowJar').get().archiveFile.get().asFile) }) {
+            exclude 'META-INF/MANIFEST.MF'
+            exclude 'paper-plugin.yml'
+            exclude 'plugin.yml'
+        }
+        from(descriptorFile)
+    }
+    [(target.id): payloadJar]
+}
+
 def bootstrapJar = project(':compat-bootstrap').tasks.named('jar')
 def mc264TargetJar = project(':targets:mc26_4').tasks.named('shadowJar')
 def mc264UniversalClasses = project(':targets:mc26_4').tasks.named('compileExperimentalUniversalClassesJava21')
 def mc264AdapterClass = project(':targets:mc26_4').tasks.named('compileExperimentalPaper264Adapter')
 def mc1211AdapterClasses = project(':compat-mc1_21_1').tasks.named('compileJava')
+def mc1213AdapterClasses = project(':compat-mc1_21_3').tasks.named('compileJava')
 def experimentalUniversalJar = tasks.register('experimentalUniversalJar', Jar) {
     group = 'build'
-    description = 'Builds the experimental Java 21 Bukkit bootstrap plus lazy Paper 1.21.1 and 26.4 adapters.'
+    description = 'Builds the experimental Java 21 Bukkit bootstrap plus exact Paper 1.21.1, 1.21.3, and 26.4 adapters.'
     archiveFileName = 'JadeBridge-experimental-universal.jar'
     destinationDirectory = layout.buildDirectory.dir('experimental')
-    dependsOn(bootstrapJar, mc264TargetJar, mc264UniversalClasses, mc264AdapterClass, mc1211AdapterClasses)
+    dependsOn(bootstrapJar, mc264TargetJar, mc264UniversalClasses, mc264AdapterClass,
+            mc1211AdapterClasses, mc1213AdapterClasses, embeddedTargetJars.values())
     from({ zipTree(bootstrapJar.get().archiveFile.get().asFile) }) {
         exclude 'META-INF/MANIFEST.MF'
     }
@@ -375,8 +421,15 @@ def experimentalUniversalJar = tasks.register('experimentalUniversalJar', Jar) {
     }
     from({ mc264UniversalClasses.get().destinationDirectory.get().asFile })
     from({ mc264AdapterClass.get().destinationDirectory.get().asFile })
-    // Java 21 Paper 1.21.1 adapter and its isolated protocol/policy helpers.
+    // Java 21 Paper 1.21.1 and 1.21.3 adapters plus their isolated protocol/policy helpers.
     from({ mc1211AdapterClasses.get().destinationDirectory.get().asFile })
+    from({ mc1213AdapterClasses.get().destinationDirectory.get().asFile })
+    embeddedTargetJars.each { targetId, targetJar ->
+        from(targetJar) {
+            into 'META-INF/jadebridge/targets'
+            rename { "${targetId}.jar" }
+        }
+    }
 }
 
 def verifyExperimentalUniversalJar = tasks.register('verifyExperimentalUniversalJar') {
@@ -413,26 +466,54 @@ def verifyExperimentalUniversalJar = tasks.register('verifyExperimentalUniversal
             if (archive.getEntry('plugin.yml') == null || archive.getEntry('paper-plugin.yml') != null) {
                 throw new GradleException('Experimental JAR must contain plugin.yml only, not a Paper plugin descriptor.')
             }
-            def java21AdapterRoot = project(':compat-mc1_21_1').layout.buildDirectory
-                    .dir('classes/java/main').get().asFile
-            fileTree(java21AdapterRoot).matching { include '**/*.class' }.files.each { classFile ->
-                def relativePath = java21AdapterRoot.toPath().relativize(classFile.toPath()).toString()
-                        .replace(java.io.File.separator, '/')
-                def entryName = relativePath
-                def entry = archive.getEntry(entryName)
-                if (entry == null) {
-                    throw new GradleException("Missing isolated Java 21 adapter helper ${entryName} in experimental JAR")
+            embedded26Targets.each { target ->
+                def payloadEntryName = "META-INF/jadebridge/targets/${target.id}.jar"
+                def payloadEntry = archive.getEntry(payloadEntryName)
+                if (payloadEntry == null || payloadEntry.size <= 0) {
+                    throw new GradleException("Missing embedded ${target.minecraftVersion} runtime payload ${payloadEntryName}")
                 }
-                def actualMajor = new java.io.DataInputStream(archive.getInputStream(entry)).withCloseable {
-                    it.readInt(); it.readUnsignedShort(); it.readUnsignedShort()
+                def nested = new java.util.zip.ZipInputStream(archive.getInputStream(payloadEntry))
+                def nestedNames = [] as Set
+                def hasLegacyDescriptor = false
+                def hasMainClass = false
+                try {
+                    def nestedEntry
+                    while ((nestedEntry = nested.nextEntry) != null) {
+                        nestedNames << nestedEntry.name
+                        if (nestedEntry.name == 'plugin.yml') hasLegacyDescriptor = true
+                        if (nestedEntry.name == 'paper-plugin.yml') {
+                            throw new GradleException("Embedded ${target.minecraftVersion} payload must use plugin.yml, not paper-plugin.yml")
+                        }
+                        if (nestedEntry.name == 'com/darkspirit69/jadebridge/JadeBridge.class') hasMainClass = true
+                    }
+                } finally {
+                    nested.close()
                 }
-                if (actualMajor != 65) {
-                    throw new GradleException("${entryName}: 1.21.1 adapter classes must be Java 21 classfile 65, got ${actualMajor}")
+                if (!hasLegacyDescriptor || !hasMainClass) {
+                    throw new GradleException("Embedded ${target.minecraftVersion} runtime payload is missing its descriptor or entry point")
+                }
+            }
+            [':compat-mc1_21_1', ':compat-mc1_21_3'].each { projectPath ->
+                def adapterRoot = project(projectPath).layout.buildDirectory.dir('classes/java/main').get().asFile
+                fileTree(adapterRoot).matching { include '**/*.class' }.files.each { classFile ->
+                    def entryName = adapterRoot.toPath().relativize(classFile.toPath()).toString()
+                            .replace(java.io.File.separator, '/')
+                    def entry = archive.getEntry(entryName)
+                    if (entry == null) {
+                        throw new GradleException("Missing isolated Java 21 adapter helper ${entryName} in experimental JAR")
+                    }
+                    def actualMajor = new java.io.DataInputStream(archive.getInputStream(entry)).withCloseable {
+                        it.readInt(); it.readUnsignedShort(); it.readUnsignedShort()
+                    }
+                    if (actualMajor != 65) {
+                        throw new GradleException("${entryName}: legacy adapter classes must be Java 21 classfile 65, got ${actualMajor}")
+                    }
                 }
             }
             [
                 'com/darkspirit69/jadebridge/universal/JadeBridgeUniversalPlugin.class': 65,
                 'com/darkspirit69/jadebridge/adapter/mc1_21_1/Paper1211LegacyAdapter.class': 65,
+                'com/darkspirit69/jadebridge/adapter/mc1_21_3/Paper1213LegacyAdapter.class': 65,
                 'com/darkspirit69/jadebridge/adapter/mc26_4/Paper264Adapter.class': 65,
             ].each { entryName, expectedMajor ->
                 def entry = archive.getEntry(entryName)
