@@ -2,7 +2,7 @@ package com.darkspirit69.jadebridge.universal;
 
 import java.util.Optional;
 
-/** Experimental exact allow-list. Entries select only their named adapter; runtime behavior remains unverified. */
+/** Experimental exact allow-list. Entries select only their named adapter; Jade client behavior remains unverified. */
 public final class AdapterSelector {
     public static final String MINECRAFT_1211_ADAPTER =
             "com.darkspirit69.jadebridge.adapter.mc1_21_1.Paper1211LegacyAdapter";
@@ -46,6 +46,7 @@ public final class AdapterSelector {
         }
         return "No experimental JadeBridge adapter for Minecraft " + minecraftVersion + " on "
                 + platform + ". Only 1.21.1 Paper/Java 21+ and 26.4 Paper/Java 25+ are selectable; "
-                + "neither path is runtime-verified.";
+                + "those combinations have passed CI startup/selection/shutdown smoke only. Jade client "
+                + "handshakes, requests, and tooltips remain unverified.";
     }
 }
