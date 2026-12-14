@@ -21,11 +21,11 @@ class Jade15_1_5ShearableBlockCollectorTest {
     }
 
     @Test
-    void excludesBlocksAlreadyRecognizedByJadesShearsToolHandler() {
+    void mirrorsJadesDefaultShearsToolRulesBeforeLootTableCollection() {
         var shears = Items.SHEARS.getDefaultInstance();
         assertTrue(Jade15_1_5ShearableBlockCollector.isShearableWithoutLootTable(
                 Blocks.TRIPWIRE.defaultBlockState(), shears));
-        assertTrue(Jade15_1_5ShearableBlockCollector.isShearableWithoutLootTable(
+        assertFalse(Jade15_1_5ShearableBlockCollector.isShearableWithoutLootTable(
                 Blocks.OAK_LEAVES.defaultBlockState(), shears));
         assertFalse(Jade15_1_5ShearableBlockCollector.isShearableWithoutLootTable(
                 Blocks.WHITE_WOOL.defaultBlockState(), shears));
