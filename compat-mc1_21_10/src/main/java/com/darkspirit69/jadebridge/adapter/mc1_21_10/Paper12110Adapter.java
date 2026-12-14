@@ -19,6 +19,7 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.ComponentSerialization;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Nameable;
 import net.minecraft.world.MenuProvider;
@@ -147,7 +148,7 @@ public final class Paper12110Adapter implements JadeAdapter, Listener, PluginMes
         try {
             ServerPlayer serverPlayer = ((CraftPlayer) player).getHandle();
             Jade20BlockRequestCodec.Request request = Jade20BlockRequestCodec.decode(
-                    bytes, serverPlayer.serverLevel().registryAccess());
+                    bytes, serverLevel(serverPlayer).registryAccess());
             respondWithBlockData(serverPlayer, request);
         } catch (Exception e) {
             logRejected("block", player, e);
@@ -156,24 +157,24 @@ public final class Paper12110Adapter implements JadeAdapter, Listener, PluginMes
 
     private void respondWithBlockData(ServerPlayer player, Jade20BlockRequestCodec.Request request) {
         BlockPos pos = request.hit().getBlockPos();
-        boolean loaded = player.serverLevel().hasChunkAt(pos);
+        boolean loaded = serverLevel(player).hasChunkAt(pos);
         if (!LegacyRequestPolicy.canReadBlock(pos.distToCenterSqr(player.position()),
                 player.blockInteractionRange(), loaded)) {
             return;
         }
-        BlockState state = player.serverLevel().getBlockState(pos);
+        BlockState state = serverLevel(player).getBlockState(pos);
         if (state.isAir()) {
             return;
         }
 
         byte[] encodedObjectName = null;
-        BlockEntity blockEntity = player.serverLevel().getBlockEntity(pos);
+        BlockEntity blockEntity = serverLevel(player).getBlockEntity(pos);
         if (blockEntity instanceof Nameable nameable
                 && request.providerIndices().contains(Jade20BlockRequestCodec.OBJECT_NAME_PROVIDER_INDEX)) {
             // Jade's server object-name provider streams the server-authoritative display component.
             net.minecraft.network.chat.Component component = null;
             if (nameable instanceof ChestBlockEntity && state.getBlock() instanceof ChestBlock) {
-                MenuProvider menu = state.getMenuProvider(player.serverLevel(), pos);
+                MenuProvider menu = state.getMenuProvider(serverLevel(player), pos);
                 if (menu != null) {
                     component = menu.getDisplayName();
                 }
@@ -182,7 +183,7 @@ public final class Paper12110Adapter implements JadeAdapter, Listener, PluginMes
             }
             if (component != null) {
                 RegistryFriendlyByteBuf componentBuf = new RegistryFriendlyByteBuf(
-                        Unpooled.buffer(), player.serverLevel().registryAccess());
+                        Unpooled.buffer(), serverLevel(player).registryAccess());
                 try {
                     net.minecraft.network.chat.ComponentSerialization.STREAM_CODEC.encode(componentBuf, component);
                     encodedObjectName = new byte[componentBuf.readableBytes()];
@@ -193,7 +194,7 @@ public final class Paper12110Adapter implements JadeAdapter, Listener, PluginMes
             }
         }
 
-        byte[] response = Jade20BlockResponseCodec.encode(player.serverLevel().registryAccess(), pos,
+        byte[] response = Jade20BlockResponseCodec.encode(serverLevel(player).registryAccess(), pos,
                 BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(), encodedObjectName);
         player.getBukkitEntity().sendPluginMessage(plugin, RECEIVE_DATA, response);
     }
@@ -207,13 +208,13 @@ public final class Paper12110Adapter implements JadeAdapter, Listener, PluginMes
         try {
             ServerPlayer serverPlayer = ((CraftPlayer) player).getHandle();
             Jade20EntityRequestCodec.Request request = Jade20EntityRequestCodec.decode(
-                    bytes, serverPlayer.serverLevel().registryAccess());
-            Entity target = serverPlayer.serverLevel().getEntity(request.entityId());
+                    bytes, serverLevel(serverPlayer).registryAccess());
+            Entity target = serverLevel(serverPlayer).getEntity(request.entityId());
             if (target == null) {
                 return;
             }
             boolean targetable = target != serverPlayer && canBeTarget(target, serverPlayer);
-            boolean loaded = serverPlayer.serverLevel().hasChunkAt(target.blockPosition());
+            boolean loaded = serverLevel(serverPlayer).hasChunkAt(target.blockPosition());
             if (!LegacyRequestPolicy.canReadEntity(serverPlayer.distanceToSqr(target),
                     serverPlayer.entityInteractionRange(), loaded, target.isRemoved(), targetable)) {
                 return;
@@ -233,7 +234,7 @@ public final class Paper12110Adapter implements JadeAdapter, Listener, PluginMes
                     && target instanceof LivingEntity living) {
                 visibleEffects = living.getActiveEffects().stream().filter(MobEffectInstance::isVisible).toList();
             }
-            RegistryAccess registryAccess = serverPlayer.serverLevel().registryAccess();
+            RegistryAccess registryAccess = serverLevel(serverPlayer).registryAccess();
             byte[] response = Jade20EntityResponseCodec.encode(registryAccess, target.getId(), growthTicks, visibleEffects);
             serverPlayer.getBukkitEntity().sendPluginMessage(plugin, RECEIVE_DATA, response);
         } catch (Exception e) {
@@ -247,6 +248,10 @@ public final class Paper12110Adapter implements JadeAdapter, Listener, PluginMes
             active.getLogger().log(Level.FINE,
                     "Rejected malformed Jade 20.1.0 " + kind + " request from " + player.getName(), e);
         }
+    }
+
+    private static ServerLevel serverLevel(ServerPlayer player) {
+        return (ServerLevel) player.level();
     }
 
     private static boolean canBeTarget(Entity target, ServerPlayer player) {
