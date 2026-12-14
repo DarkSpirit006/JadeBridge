@@ -136,8 +136,18 @@ jobs:
             EXPECT_ADAPTER="$expectation" \
             SMOKE_OUTPUT_DIR="$GITHUB_WORKSPACE/build/smoke/$name" \
               ./scripts/smoke-experimental-paper.sh
-            grep -F "plugin_jar_sha256=$EXPECTED_PLUGIN_SHA256" \
-              "$GITHUB_WORKSPACE/build/smoke/$name/test-metadata.txt"
+            smoke_dir="$GITHUB_WORKSPACE/build/smoke/$name"
+            grep -F "plugin_jar_sha256=$EXPECTED_PLUGIN_SHA256" "$smoke_dir/test-metadata.txt"
+            {
+              echo "### Real Paper smoke: $name — PASS"
+              echo '```text'
+              echo 'smoke_result=PASS'
+              cat "$smoke_dir/test-metadata.txt"
+              grep -E 'Starting minecraft server version|This server is running|MC: |Done \(|Experimental JadeBridge adapter active|Experimental Paper 1.21.1|Paper 26.4 Jade adapter registered|No experimental JadeBridge adapter|Could not load the selected JadeBridge adapter|Paper 26.4 Jade adapter stopped|Paper 1.21.1 legacy adapter stopped|Experimental JadeBridge adapter shutdown completed|Stopping server' \
+                "$smoke_dir/server.log" || true
+              echo 'jade_client_handshake=not tested'
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
           }
 
           run_smoke paper-1.21.1 paper-1.21.1-133.jar mojang_1.21.1.jar 1.21.1 21 \
