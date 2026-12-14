@@ -4,7 +4,7 @@
 
 The CI run on PR #6 at `1ce4449` compiled/tests the protocol adapters and performed Paper startup/activation/shutdown smoke tests on the 15 targets below. It did **not** run a Jade client. Therefore, for every target, build and Paper lifecycle are evidence-backed, while client handshake, live block request, live entity request, and visible tooltip remain **not tested**. Unit tests for byte layouts and request policy are not client interoperability evidence.
 
-The current Paper smoke artifacts all use one combined JAR, SHA-256 `32ed96efc07f793175ebc54b11c0e20261ef703caa69bb26f4e5f4cd0ab7f55f`. Keep that exact hash in any client test report; if the JAR changes, rerun the entire selected matrix with the replacement hash.
+The latest Paper smoke artifact (PR Build 49316646429, commit `ebdf387`) has SHA-256 `12120beaf4a45029c3259d10b1208fe46f885bfe6e15c1ba9e96de935407a626`. Keep the exact hash for the artifact used in any client test report; if the JAR changes, rerun the entire selected matrix with the replacement hash.
 
 ## Automated test coverage in the repository
 

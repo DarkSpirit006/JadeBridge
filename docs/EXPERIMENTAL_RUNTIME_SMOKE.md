@@ -1,6 +1,6 @@
 # Experimental combined-JAR runtime smoke procedure
 
-This document contains the smoke procedure and historical CI runtime results. The current PR #6 head `1ce4449` passed the same-JAR Paper lifecycle matrix for 1.21.0, 1.21.1, 1.21.3–1.21.11, and 26.1.2–26.4; see the current-results section below. These are loader/lifecycle results only—not Jade-client handshake, provider-request, or tooltip evidence. The smoke script does not fetch binaries itself; CI obtains pinned Paper and Mojang inputs only from the operator-supplied GitHub repository.
+This document contains the smoke procedure and historical CI runtime results. PR #6 commit `ebdf387` passed the same-JAR Paper lifecycle matrix for 1.21.0, 1.21.1, 1.21.3–1.21.11, and 26.1.2–26.4; see the current-results section below. These are loader/lifecycle results only—not Jade-client handshake, provider-request, or tooltip evidence. The smoke script does not fetch binaries itself; CI obtains pinned Paper and Mojang inputs only from the operator-supplied GitHub repository.
 
 ## Real Paper startup, selection, remapping, and shutdown
 
@@ -56,7 +56,7 @@ The script fails if the supplied server JAR is not the expected Minecraft versio
 
 ## Current 15-target CI results
 
-PR Build [49306321497](https://github.com/DarkSpirit006/JadeBridge/actions/runs/49306321497) and workflow-dispatch Build [49306325235](https://github.com/DarkSpirit006/JadeBridge/actions/runs/49306325235), both on `1ce4449`, passed build/tests and the sequential 15-target same-JAR Paper smoke. Each smoke script requires expected adapter activation/registration, normal server stop, and target adapter shutdown. The exact combined JAR SHA-256 is `32ed96efc07f793175ebc54b11c0e20261ef703caa69bb26f4e5f4cd0ab7f55f`.
+PR Build [49316646429](https://github.com/DarkSpirit006/JadeBridge/actions/runs/49316646429) on `ebdf387` passed build/tests and the sequential 15-target same-JAR Paper smoke. Each smoke script requires expected adapter activation/registration, normal server stop, and target adapter shutdown. The exact combined JAR SHA-256 is `12120beaf4a45029c3259d10b1208fe46f885bfe6e15c1ba9e96de935407a626`. The earlier commit `08b4606` failed tests because the experimental adapter unit-test runtime did not include the bootstrap dependency; `6ba6822` added it to all 11 adapter test classpaths, and the subsequent full build/smoke passed.
 
 | Target | Java | Build/tests | Startup/activation | Shutdown | Jade client handshake / block request / entity request / visible tooltip |
 |---|---:|---|---|---|---|
