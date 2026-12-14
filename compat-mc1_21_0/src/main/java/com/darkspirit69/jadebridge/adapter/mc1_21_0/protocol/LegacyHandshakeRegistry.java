@@ -9,7 +9,12 @@ public final class LegacyHandshakeRegistry {
     public static final String SERVER_PING_CHANNEL = "jade:server_ping_v1";
     private final Set<UUID> handshaken = ConcurrentHashMap.newKeySet();
 
-    /** Returns true exactly once when the client has registered the server-ping channel. */
+    /** Returns true once per player session, after the adapter has emitted its server ping. */
+    public boolean onHandshakeSent(UUID playerId) {
+        return playerId != null && handshaken.add(playerId);
+    }
+
+    /** Compatibility helper for callers that need to validate a legacy channel registration. */
     public boolean onChannelRegistered(UUID playerId, String channel, boolean channelIsListening) {
         if (!SERVER_PING_CHANNEL.equals(channel) || !channelIsListening) {
             return false;

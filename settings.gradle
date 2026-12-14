@@ -12,6 +12,30 @@ project(':compat-mc1_21_1').projectDir = file('compat-mc1_21_1')
 include ':compat-mc1_21_3'
 project(':compat-mc1_21_3').projectDir = file('compat-mc1_21_3')
 
+include ':compat-mc1_21_4'
+project(':compat-mc1_21_4').projectDir = file('compat-mc1_21_4')
+
+include ':compat-mc1_21_5'
+project(':compat-mc1_21_5').projectDir = file('compat-mc1_21_5')
+
+include ':compat-mc1_21_6'
+project(':compat-mc1_21_6').projectDir = file('compat-mc1_21_6')
+
+include ':compat-mc1_21_7'
+project(':compat-mc1_21_7').projectDir = file('compat-mc1_21_7')
+
+include ':compat-mc1_21_8'
+project(':compat-mc1_21_8').projectDir = file('compat-mc1_21_8')
+
+include ':compat-mc1_21_9'
+project(':compat-mc1_21_9').projectDir = file('compat-mc1_21_9')
+
+include ':compat-mc1_21_10'
+project(':compat-mc1_21_10').projectDir = file('compat-mc1_21_10')
+
+include ':compat-mc1_21_11'
+project(':compat-mc1_21_11').projectDir = file('compat-mc1_21_11')
+
 apply from: file('gradle/targets.gradle')
 
 settings.ext.buildableMinecraftTargets.each { target ->

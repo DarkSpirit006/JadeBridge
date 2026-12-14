@@ -4,8 +4,10 @@ import com.darkspirit69.jadebridge.adapter.mc1_21_0.protocol.Jade15_1_5BlockRequ
 import com.darkspirit69.jadebridge.adapter.mc1_21_0.protocol.Jade15_1_5EntityRequestCodec;
 import com.darkspirit69.jadebridge.adapter.mc1_21_0.protocol.LegacyHandshakeRegistry;
 import com.darkspirit69.jadebridge.adapter.mc1_21_0.protocol.LegacyRequestPolicy;
+import com.darkspirit69.jadebridge.adapter.mc1_21_0.protocol.Jade15_1_5ShearableBlockCollector;
 import com.darkspirit69.jadebridge.legacy.Jade15_1_5ServerPingCodec;
 import com.darkspirit69.jadebridge.universal.JadeAdapter;
+import io.papermc.paper.event.server.ServerResourcesReloadedEvent;
 import io.netty.buffer.Unpooled;
 import java.util.Collection;
 import java.lang.reflect.Method;
@@ -13,6 +15,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.logging.Level;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
@@ -54,6 +57,7 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
 
     private final LegacyHandshakeRegistry handshakes = new LegacyHandshakeRegistry();
     private final LegacyRequestPolicy requestPolicy = new LegacyRequestPolicy();
+    private volatile List<Integer> shearableBlockRegistryIds;
     private JavaPlugin plugin;
 
     @Override
@@ -81,11 +85,20 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
         org.bukkit.event.HandlerList.unregisterAll(this);
         handshakes.clear();
         requestPolicy.clear();
+        shearableBlockRegistryIds = null;
         plugin = null;
         active.getLogger().info("Paper 1.21.0 Jade 15.1.5 adapter stopped.");
     }
 
-    @EventHandler public void onJoin(PlayerJoinEvent event) { sendPingIfReady(event.getPlayer()); }
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        sendPingIfReady(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onResourcesReloaded(ServerResourcesReloadedEvent event) {
+        shearableBlockRegistryIds = null;
+    }
 
     @EventHandler
     public void onChannelRegistered(PlayerRegisterChannelEvent event) {
@@ -100,15 +113,33 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
     }
 
     private void sendPingIfReady(Player player) {
-        if (plugin == null || !handshakes.onChannelRegistered(player.getUniqueId(), SERVER_PING,
-                player.getListeningPluginChannels().contains(SERVER_PING))) return;
-        // Jade 15.1.5 has only JSON config + shearable block IDs. No provider-id lists exist in this wire era.
-        // The old ping supports a shearable-block list, but the adapter intentionally sends an empty
-        // list until a server-resource-aware loot scan is implemented and independently tested.
-        byte[] ping = Jade15_1_5ServerPingCodec.encode(
-                new Jade15_1_5ServerPingCodec.ServerPing("", List.of()));
+        if (plugin == null || !handshakes.onHandshakeSent(player.getUniqueId())) return;
+        ServerPlayer serverPlayer = ((CraftPlayer) player).getHandle();
+        byte[] ping = Jade15_1_5ServerPingCodec.encode(new Jade15_1_5ServerPingCodec.ServerPing(
+                "", shearableBlockIds(serverPlayer.serverLevel().registryAccess())));
         player.sendPluginMessage(plugin, SERVER_PING, ping);
         plugin.getLogger().info("Sent Jade 15.1.5 server_ping_v1 to " + player.getName());
+    }
+
+    private List<Integer> shearableBlockIds(RegistryAccess registryAccess) {
+        List<Integer> cached = shearableBlockRegistryIds;
+        if (cached != null) {
+            return cached;
+        }
+        synchronized (this) {
+            cached = shearableBlockRegistryIds;
+            if (cached == null) {
+                cached = Jade15_1_5ShearableBlockCollector.collect(registryAccess).stream()
+                        .map(BuiltInRegistries.BLOCK::getId)
+                        .toList();
+                shearableBlockRegistryIds = cached;
+                if (plugin != null) {
+                    plugin.getLogger().info("Collected " + cached.size()
+                            + " Jade 15.1.5 shearable blocks from active loot tables.");
+                }
+            }
+        }
+        return cached;
     }
 
     @Override
@@ -130,11 +161,10 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
     private boolean admit(Player player, byte[] bytes, boolean entity) {
         UUID id = player.getUniqueId();
         boolean handshaken = handshakes.isHandshaken(id);
-        boolean receiveReady = player.getListeningPluginChannels().contains(RECEIVE_DATA);
         long now = System.currentTimeMillis();
         return plugin != null && (entity
-                ? requestPolicy.admitEntity(id, bytes.length, handshaken, receiveReady, now)
-                : requestPolicy.admit(id, bytes.length, handshaken, receiveReady, now));
+                ? requestPolicy.admitEntity(id, bytes.length, handshaken, true, now)
+                : requestPolicy.admit(id, bytes.length, handshaken, true, now));
     }
 
     private void handleBlock(Player bukkitPlayer, byte[] bytes) {

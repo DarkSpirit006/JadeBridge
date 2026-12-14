@@ -13,7 +13,7 @@ Usage:
   ./scripts/smoke-experimental-paper.sh
 
 EXPECT_ADAPTER is either 'active' (26.1.2/26.2/26.3/26.4 Paper / Java 25+,
-or 1.21/1.21.1/1.21.3 Paper / Java 21+) or 'unsupported' (the plugin must log a fail-closed diagnostic
+or 1.21/1.21.1/1.21.3-1.21.11 Paper / Java 21+) or 'unsupported' (the plugin must log a fail-closed diagnostic
 and never load an adapter). Set SMOKE_OUTPUT_DIR to preserve server files/logs.
 EOF
 }
@@ -191,6 +191,16 @@ if [[ $EXPECT_ADAPTER == active ]]; then
     grep -Fq 'Paper 1.21.3 Jade 16.0.4 adapter registered;' "$server_log" || {
       echo 'Paper 1.21.3 adapter registration marker absent (possible mapping/classloading failure)' >&2; tail -n 100 "$server_log" >&2; exit 1;
     }
+  elif [[ $EXPECTED_MINECRAFT == 1.21.4 || $EXPECTED_MINECRAFT == 1.21.5 || \
+      $EXPECTED_MINECRAFT == 1.21.6 || $EXPECTED_MINECRAFT == 1.21.7 || \
+      $EXPECTED_MINECRAFT == 1.21.8 || $EXPECTED_MINECRAFT == 1.21.9 || \
+      $EXPECTED_MINECRAFT == 1.21.10 || $EXPECTED_MINECRAFT == 1.21.11 ]]; then
+    grep -Fq "Paper $EXPECTED_MINECRAFT Jade " "$server_log" && \
+      grep -Fq 'adapter registered;' "$server_log" || {
+        echo "Paper $EXPECTED_MINECRAFT adapter registration marker absent (possible mapping/classloading failure)" >&2
+        tail -n 100 "$server_log" >&2
+        exit 1
+      }
   else
     echo "No active smoke expectation implemented for Minecraft $EXPECTED_MINECRAFT" >&2
     exit 2
@@ -230,6 +240,16 @@ if [[ $EXPECT_ADAPTER == active ]]; then
     grep -Fq 'Paper 1.21.3 Jade 16.0.4 adapter stopped; channels and listeners unregistered.' "$server_log" || {
       echo 'Paper 1.21.3 adapter cleanup marker absent on shutdown' >&2; tail -n 100 "$server_log" >&2; exit 1;
     }
+  elif [[ $EXPECTED_MINECRAFT == 1.21.4 || $EXPECTED_MINECRAFT == 1.21.5 || \
+      $EXPECTED_MINECRAFT == 1.21.6 || $EXPECTED_MINECRAFT == 1.21.7 || \
+      $EXPECTED_MINECRAFT == 1.21.8 || $EXPECTED_MINECRAFT == 1.21.9 || \
+      $EXPECTED_MINECRAFT == 1.21.10 || $EXPECTED_MINECRAFT == 1.21.11 ]]; then
+    grep -Fq "Paper $EXPECTED_MINECRAFT Jade " "$server_log" && \
+      grep -Fq 'adapter stopped; channels and listeners unregistered.' "$server_log" || {
+        echo "Paper $EXPECTED_MINECRAFT adapter cleanup marker absent on shutdown" >&2
+        tail -n 100 "$server_log" >&2
+        exit 1
+      }
   fi
   grep -Fq 'Experimental JadeBridge adapter shutdown completed.' "$server_log" || {
     echo 'Bootstrap shutdown completion marker absent' >&2; tail -n 100 "$server_log" >&2; exit 1;

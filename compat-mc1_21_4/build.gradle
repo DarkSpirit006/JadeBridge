@@ -1,0 +1,71 @@
+plugins {
+    id 'java'
+    id 'io.papermc.paperweight.userdev'
+}
+
+group = rootProject.group
+version = rootProject.version
+
+description = 'Jade 17.2.2 Paper 1.21.4 adapter and protocol fixtures for the experimental universal artifact'
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+paperweight.reobfArtifactConfiguration =
+        io.papermc.paperweight.userdev.ReobfArtifactConfiguration.getMOJANG_PRODUCTION()
+
+repositories {
+    maven {
+        name = 'PaperPublic'
+        url = uri('https://repo.papermc.io/repository/maven-public/')
+    }
+    mavenCentral()
+}
+
+dependencies {
+    paperweight.paperDevBundle('1.21.4-R0.1-SNAPSHOT')
+    compileOnly project(':compat-bootstrap')
+    testImplementation platform('org.junit:junit-bom:6.1.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
+    testLogging {
+        events 'failed', 'skipped'
+        exceptionFormat 'full'
+    }
+}
+
+def verifyLegacyAdapterBytecode = tasks.register('verifyLegacyAdapterBytecode') {
+    group = 'verification'
+    description = 'Verifies the Paper 1.21.4 Jade17 adapter and helpers target Java 21 bytecode.'
+    dependsOn(tasks.named('compileJava'))
+    doLast {
+        def mainClasses = layout.buildDirectory.dir('classes/java/main').get().asFile
+        def adapterClass = new File(mainClasses,
+                'com/darkspirit69/jadebridge/adapter/mc1_21_4/Paper1214Adapter.class')
+        if (!adapterClass.isFile()) {
+            throw new GradleException("Missing compiled Paper 1.21.4 Jade adapter: ${adapterClass}")
+        }
+        fileTree(mainClasses).matching { include '**/*.class' }.files.each { classFile ->
+            def major = new java.io.DataInputStream(new java.io.FileInputStream(classFile)).withCloseable {
+                it.readInt(); it.readUnsignedShort(); it.readUnsignedShort()
+            }
+            if (major != 65) {
+                throw new GradleException("${classFile} must target Java 21 (classfile 65), found ${major}")
+            }
+        }
+    }
+}
+
+tasks.named('check') {
+    dependsOn(verifyLegacyAdapterBytecode)
+}

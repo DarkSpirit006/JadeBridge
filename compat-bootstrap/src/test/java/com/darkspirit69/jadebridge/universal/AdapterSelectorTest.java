@@ -74,6 +74,20 @@ class AdapterSelectorTest {
     }
 
     @Test
+    void selectsEachExactPaper1214Through12111TargetAndRejects1212() {
+        for (int minor = 4; minor <= 11; minor++) {
+            String version = "1.21." + minor;
+            var selection = AdapterSelector.select(version, "Paper", "Paper " + version, 21).orElseThrow();
+            assertEquals(version, selection.minecraftVersion());
+            assertEquals(ServerPlatform.PAPER, selection.platform());
+            assertEquals(21, selection.minimumJava());
+            assertTrue(selection.implementationClass().contains("mc1_21_" + minor));
+            assertFalse(AdapterSelector.select(version, "Paper", "Paper " + version, 20).isPresent());
+        }
+        assertFalse(AdapterSelector.select("1.21.2", "Paper", "Paper 1.21.2", 21).isPresent());
+    }
+
+    @Test
     void combinedJarSelectionNeverRequestsTheJava25AdapterOnJava21() {
         var selection = AdapterSelector.select("1.21.1", "Paper", "Paper 1.21.1", 21);
         List<String> requests = new ArrayList<>();
@@ -110,7 +124,7 @@ class AdapterSelectorTest {
         assertEquals(AdapterSelector.MINECRAFT_26X_PAYLOAD_ADAPTER,
                 AdapterSelector.select("26.3", "Paper", "Paper 26.3", 25).orElseThrow().implementationClass());
         String reason = AdapterSelector.unsupportedReason("1.21.4", "Paper", 21);
-        assertTrue(reason.contains("1.21, 1.21.1, and 1.21.3 Paper/Java 21+"));
+        assertTrue(reason.contains("1.21, 1.21.1, and 1.21.3 through 1.21.11 Paper/Java 21+"));
         assertTrue(reason.contains("Jade client handshakes, requests, and tooltips remain unverified"));
     }
 

@@ -1,0 +1,45 @@
+package com.darkspirit69.jadebridge.adapter.mc1_21_7.protocol;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import io.netty.buffer.Unpooled;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.nbt.CompoundTag;
+import org.junit.jupiter.api.Test;
+
+class Jade19BlockResponseCodecTest {
+    @Test
+    void encodesJadeReceiveDataCoordinatesBlockIdAndObjectNameStream() {
+        byte[] componentBytes = new byte[] { 1, 2, 3, 4 };
+        byte[] encoded = Jade19BlockResponseCodec.encode(
+                RegistryAccess.EMPTY, new BlockPos(4, 65, -8), "minecraft:chest", componentBytes);
+        RegistryFriendlyByteBuf input = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(encoded), RegistryAccess.EMPTY);
+        try {
+            CompoundTag tag = ByteBufCodecs.COMPOUND_TAG.decode(input);
+            assertEquals(4, tag.getInt("x"));
+            assertEquals(65, tag.getInt("y"));
+            assertEquals(-8, tag.getInt("z"));
+            assertEquals("minecraft:chest", tag.getString("BlockId"));
+            assertArrayEquals(componentBytes, tag.getByteArray(Jade19BlockResponseCodec.OBJECT_NAME_PROVIDER_ID));
+        } finally {
+            input.release();
+        }
+    }
+
+    @Test
+    void omitsObjectNameWhenProviderHasNoData() {
+        byte[] encoded = Jade19BlockResponseCodec.encode(
+                RegistryAccess.EMPTY, new BlockPos(0, 0, 0), "minecraft:stone", null);
+        RegistryFriendlyByteBuf input = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(encoded), RegistryAccess.EMPTY);
+        try {
+            CompoundTag tag = ByteBufCodecs.COMPOUND_TAG.decode(input);
+            org.junit.jupiter.api.Assertions.assertFalse(tag.contains(Jade19BlockResponseCodec.OBJECT_NAME_PROVIDER_ID));
+        } finally {
+            input.release();
+        }
+    }
+}
