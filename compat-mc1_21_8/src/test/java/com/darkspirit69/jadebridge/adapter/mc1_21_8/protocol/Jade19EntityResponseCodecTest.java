@@ -52,9 +52,10 @@ class Jade19EntityResponseCodecTest {
     }
 
     @Test
-    void encodesVisibleEffectsWithThePinnedJade1904ListCodec() {
+    void encodesVisibleEffectsWithJade192EffectAndTimestampTriples() {
         MobEffectInstance effect = new MobEffectInstance(MobEffects.SPEED, 1200, 1);
-        CompoundTag response = decode(Jade19EntityResponseCodec.encode(registryAccess, 47, null, List.of(effect)));
+        Jade19EntityResponseCodec.Effect jadeEffect = new Jade19EntityResponseCodec.Effect(effect, 1_234L, 56_789L);
+        CompoundTag response = decode(Jade19EntityResponseCodec.encode(registryAccess, 47, null, List.of(jadeEffect)));
         assertEquals(47, response.getInt("EntityId").orElseThrow());
         assertTrue(response.get(Jade19EntityResponseCodec.STATUS_EFFECTS_PROVIDER_ID) instanceof ByteArrayTag);
 
@@ -63,13 +64,13 @@ class Jade19EntityResponseCodecTest {
         RegistryFriendlyByteBuf providerData = new RegistryFriendlyByteBuf(
                 Unpooled.wrappedBuffer(providerBytes), registryAccess);
         try {
-            List<MobEffectInstance> decoded = ByteBufCodecs
-                    .<RegistryFriendlyByteBuf, MobEffectInstance>list()
-                    .apply(MobEffectInstance.STREAM_CODEC)
-                    .decode(providerData);
+            List<Jade19EntityResponseCodec.Effect> decoded =
+                    Jade19EntityResponseCodec.EFFECTS_CODEC.decode(providerData);
             assertEquals(1, decoded.size());
-            assertEquals(1200, decoded.get(0).getDuration());
-            assertEquals(1, decoded.get(0).getAmplifier());
+            assertEquals(1200, decoded.getFirst().effect().getDuration());
+            assertEquals(1, decoded.getFirst().effect().getAmplifier());
+            assertEquals(1_234L, decoded.getFirst().updateTime());
+            assertEquals(56_789L, decoded.getFirst().addTime());
             assertFalse(providerData.isReadable());
         } finally {
             providerData.release();
@@ -93,7 +94,10 @@ class Jade19EntityResponseCodecTest {
         assertThrows(IllegalArgumentException.class,
                 () -> Jade19EntityResponseCodec.encode(registryAccess, 1, null,
                         java.util.Collections.nCopies(Jade19EntityResponseCodec.MAX_EFFECTS + 1,
-                                new MobEffectInstance(MobEffects.SPEED, 1))));
+                                new Jade19EntityResponseCodec.Effect(
+                                        new MobEffectInstance(MobEffects.SPEED, 1), 1, 1))));
+        assertThrows(IllegalArgumentException.class,
+                () -> new Jade19EntityResponseCodec.Effect(new MobEffectInstance(MobEffects.SPEED, 1), -1, 1));
     }
 
     private static CompoundTag decode(byte[] bytes) {

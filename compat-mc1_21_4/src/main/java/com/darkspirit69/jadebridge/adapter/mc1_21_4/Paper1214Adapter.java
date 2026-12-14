@@ -100,8 +100,9 @@ public final class Paper1214Adapter implements JadeAdapter, Listener, PluginMess
 
     @EventHandler
     public void onChannelRegistered(PlayerRegisterChannelEvent event) {
-        if (SERVER_HANDSHAKE.equals(event.getChannel())) {
-            sendServerHandshakeIfReady(event.getPlayer());
+        Player player = event.getPlayer();
+        if (plugin != null && handshakes.onChannelRegistered(player.getUniqueId(), event.getChannel())) {
+            sendServerHandshake(player);
         }
     }
 
@@ -112,9 +113,14 @@ public final class Paper1214Adapter implements JadeAdapter, Listener, PluginMess
     }
 
     private void sendServerHandshakeIfReady(Player player) {
-        if (plugin == null || !handshakes.onHandshakeSent(player.getUniqueId())) {
+        if (plugin == null || !handshakes.onJoin(player.getUniqueId(),
+                player.getListeningPluginChannels().contains(SERVER_HANDSHAKE))) {
             return;
         }
+        sendServerHandshake(player);
+    }
+
+    private void sendServerHandshake(Player player) {
         Jade17ServerHandshakeCodec.ServerHandshake ping = new Jade17ServerHandshakeCodec.ServerHandshake(
                 Map.of(), List.of(), BLOCK_PROVIDERS, ENTITY_PROVIDERS);
         player.sendPluginMessage(plugin, SERVER_HANDSHAKE, Jade17ServerHandshakeCodec.encode(ping));
@@ -141,7 +147,8 @@ public final class Paper1214Adapter implements JadeAdapter, Listener, PluginMess
     private void handleBlockRequest(Player player, byte[] bytes) {
         UUID playerId = player.getUniqueId();
         if (plugin == null || !requestPolicy.admit(playerId, bytes.length,
-                handshakes.isHandshaken(playerId), true, System.currentTimeMillis())) {
+                handshakes.isHandshaken(playerId),
+                player.getListeningPluginChannels().contains(RECEIVE_DATA), System.currentTimeMillis())) {
             return;
         }
         try {
@@ -201,7 +208,8 @@ public final class Paper1214Adapter implements JadeAdapter, Listener, PluginMess
     private void handleEntityRequest(Player player, byte[] bytes) {
         UUID playerId = player.getUniqueId();
         if (plugin == null || !requestPolicy.admitEntity(playerId, bytes.length,
-                handshakes.isHandshaken(playerId), true, System.currentTimeMillis())) {
+                handshakes.isHandshaken(playerId),
+                player.getListeningPluginChannels().contains(RECEIVE_DATA), System.currentTimeMillis())) {
             return;
         }
         try {

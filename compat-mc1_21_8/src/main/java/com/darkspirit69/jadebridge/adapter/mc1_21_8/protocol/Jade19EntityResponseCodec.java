@@ -10,13 +10,21 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.effect.MobEffectInstance;
 
-/** Encodes Jade 19.3.2 ReceiveDataPacket data for the implemented entity providers. */
+/** Encodes the Jade 19.3.2 ReceiveDataPacket contract for the implemented entity providers. */
 public final class Jade19EntityResponseCodec {
     public static final String MOB_GROWTH_PROVIDER_ID = "minecraft:mob_growth";
     public static final String STATUS_EFFECTS_PROVIDER_ID = "minecraft:potion_effects";
     public static final int MAX_EFFECTS = 256;
-    private static final StreamCodec<RegistryFriendlyByteBuf, List<MobEffectInstance>> EFFECTS_CODEC =
-            ByteBufCodecs.<RegistryFriendlyByteBuf, MobEffectInstance>list().apply(MobEffectInstance.STREAM_CODEC);
+    private static final StreamCodec<RegistryFriendlyByteBuf, Effect> EFFECT_CODEC = StreamCodec.composite(
+            MobEffectInstance.STREAM_CODEC,
+            Effect::effect,
+            ByteBufCodecs.LONG,
+            Effect::updateTime,
+            ByteBufCodecs.LONG,
+            Effect::addTime,
+            Effect::new);
+    static final StreamCodec<RegistryFriendlyByteBuf, List<Effect>> EFFECTS_CODEC =
+            ByteBufCodecs.<RegistryFriendlyByteBuf, Effect>list().apply(EFFECT_CODEC);
 
     private Jade19EntityResponseCodec() {
     }
@@ -28,9 +36,9 @@ public final class Jade19EntityResponseCodec {
         return encode(registryAccess, entityId, mobGrowthTicks, List.of());
     }
 
-    /** Encodes the raw stream-provider bytes used by Jade 19.3.2. */
+    /** Encodes each Jade 19.2+ effect as its instance followed by updateTime and addTime longs. */
     public static byte[] encode(RegistryAccess registryAccess, int entityId, Integer mobGrowthTicks,
-                                List<MobEffectInstance> visibleEffects) {
+                                List<Effect> visibleEffects) {
         if (entityId < 0) {
             throw new IllegalArgumentException("Negative server entity id: " + entityId);
         }
@@ -46,7 +54,6 @@ public final class Jade19EntityResponseCodec {
         if (mobGrowthTicks != null) {
             RegistryFriendlyByteBuf providerData = new RegistryFriendlyByteBuf(Unpooled.buffer(), registryAccess);
             try {
-                // MobGrowthProvider uses VAR_INT and StreamServerDataProvider stores it as a byte-array tag.
                 ByteBufCodecs.VAR_INT.encode(providerData, mobGrowthTicks);
                 byte[] encoded = new byte[providerData.readableBytes()];
                 providerData.readBytes(encoded);
@@ -58,7 +65,6 @@ public final class Jade19EntityResponseCodec {
         if (!visibleEffects.isEmpty()) {
             RegistryFriendlyByteBuf providerData = new RegistryFriendlyByteBuf(Unpooled.buffer(), registryAccess);
             try {
-                // Jade 19.3.2 StatusEffectsProvider writes List<MobEffectInstance> with this codec.
                 EFFECTS_CODEC.encode(providerData, List.copyOf(visibleEffects));
                 byte[] encoded = new byte[providerData.readableBytes()];
                 providerData.readBytes(encoded);
@@ -76,6 +82,14 @@ public final class Jade19EntityResponseCodec {
             return bytes;
         } finally {
             output.release();
+        }
+    }
+
+    public record Effect(MobEffectInstance effect, long updateTime, long addTime) {
+        public Effect {
+            if (effect == null || updateTime < 0 || addTime < 0) {
+                throw new IllegalArgumentException("Invalid Jade 19.x effect value");
+            }
         }
     }
 }

@@ -1,5 +1,7 @@
 # Single-JAR compatibility audit (PR #6)
 
+> **Evidence freshness:** This audit includes the last fully successful historical CI evidence (Build `49274858675`, commit `9418c12`). A later run (Build `49280223252`, commit `f29e526`) passed build/artifact steps but failed the real-Paper smoke step; its logs and smoke artifact were unavailable for diagnosis. Adapter, tracker, handshake, and documentation edits made locally after `f29e526` have not been built, tested, or smoke-tested. Historical pass cells do not validate the current working tree.
+
 ## Outcome
 
 PR #6 is **not complete** as a 1.2.0 single-artifact release. The four normal
@@ -107,7 +109,7 @@ fork with different mappings or lifecycle behavior.
 | 1.21.4 | 21 | `1.21.4-R0.1-SNAPSHOT` | Jade 17.2.2 / handshake 7 | experimental combined JAR selected/started/stopped on Paper 232 / Java 21 | target compile/tests and combined-JAR package checks passed | Paper lifecycle smoke passed; client behavior untested | untested | untested | untested; no remapped artifact |
 | 1.21.5 | 21 | `1.21.5-R0.1-SNAPSHOT` | Jade 18.2.0 / handshake 7 | experimental combined JAR selected/started/stopped on Paper 114 / Java 21 | target compile/tests and combined-JAR package checks passed | Paper lifecycle smoke passed; client behavior untested | untested | untested | untested; no remapped artifact |
 | 1.21.6 | 21 | `1.21.6-R0.1-SNAPSHOT` | Jade 19.0.1 / handshake 8 | experimental combined JAR selected/started/stopped on Paper 48 / Java 21 | target compile/tests and combined-JAR package checks passed | Paper lifecycle smoke passed; client behavior untested | untested | untested | untested; no remapped artifact |
-| 1.21.7 | 21 | `1.21.7-R0.1-SNAPSHOT` | Jade 19.x / handshake 8 | experimental combined JAR selected/started/stopped on Paper 32 / Java 21 | target compile/tests and combined-JAR package checks passed | Paper lifecycle smoke passed; client behavior untested | untested | untested | untested; no remapped artifact |
+| 1.21.7 | 21 | `1.21.7-R0.1-SNAPSHOT` | Jade 19.1.1 / handshake 8 | experimental combined JAR selected/started/stopped on Paper 32 / Java 21 | target compile/tests and combined-JAR package checks passed | Paper lifecycle smoke passed; client behavior untested | untested | untested | untested; no remapped artifact |
 | 1.21.8 | 21 | `1.21.8-R0.1-SNAPSHOT` | Jade 19.3.2 / handshake 8 | experimental combined JAR selected/started/stopped on Paper 60 / Java 21 | target compile/tests and combined-JAR package checks passed | Paper lifecycle smoke passed; client behavior untested | untested | untested | untested; no remapped artifact |
 | 1.21.9 | 21 | `1.21.9-R0.1-SNAPSHOT` | Jade 20.1.0 / handshake 9 | experimental combined JAR selected/started/stopped on Paper 59 / Java 21 | target compile/tests and combined-JAR package checks passed | Paper lifecycle smoke passed; client behavior untested | untested | untested | untested; no remapped artifact |
 | 1.21.10 | 21 | `1.21.10-R0.1-SNAPSHOT` | Jade 20.x / handshake 9 | experimental combined JAR selected/started/stopped on Paper 130 / Java 21 | target compile/tests and combined-JAR package checks passed | Paper lifecycle smoke passed; client behavior untested | untested | untested | untested; no remapped artifact |

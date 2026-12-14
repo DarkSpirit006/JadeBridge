@@ -7,33 +7,82 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class LegacyHandshakeRegistryTest {
-    @Test
-    void entityRequestsRequireThePingSessionAndAreClearedOnQuit() {
-        LegacyHandshakeRegistry sessions = new LegacyHandshakeRegistry();
-        LegacyRequestPolicy requests = new LegacyRequestPolicy();
-        UUID player = UUID.fromString("f5b201c5-6fe2-431c-bbc0-d1fb8ca79a53");
+    private static final UUID PLAYER = UUID.fromString("f5b201c5-6fe2-431c-bbc0-d1fb8ca79a53");
+    private static final String CHANNEL = LegacyHandshakeRegistry.SERVER_HANDSHAKE_CHANNEL;
 
-        assertFalse(requests.admitEntity(player, 4, sessions.isHandshaken(player), true, 1_000));
-        assertTrue(sessions.onChannelRegistered(
-                player, LegacyHandshakeRegistry.SERVER_HANDSHAKE_CHANNEL, true));
-        assertTrue(requests.admitEntity(player, 4, sessions.isHandshaken(player), true, 1_001));
-        sessions.onQuit(player);
-        requests.onQuit(player);
-        assertFalse(requests.admitEntity(player, 4, sessions.isHandshaken(player), true, 1_002));
+    @Test
+    void joinBeforeChannelRegistrationQueuesAndSendsExactlyOnceWhenRegistrationArrives() {
+        LegacyHandshakeRegistry state = new LegacyHandshakeRegistry();
+        assertFalse(state.onJoin(PLAYER, false));
+        assertTrue(state.isPending(PLAYER));
+        assertFalse(state.isHandshaken(PLAYER));
+
+        // The registration event, not a potentially stale channel snapshot, releases the pending reply.
+        assertTrue(state.onChannelRegistered(PLAYER, CHANNEL));
+        assertFalse(state.isPending(PLAYER));
+        assertTrue(state.isHandshaken(PLAYER));
+        assertFalse(state.onChannelRegistered(PLAYER, CHANNEL));
     }
 
     @Test
-    void sendsOneHandshakePerPlayerSessionWithoutARegisterPayload() {
+    void channelRegisteredBeforeJoinDoesNotLoseOrDuplicateTheHandshake() {
         LegacyHandshakeRegistry state = new LegacyHandshakeRegistry();
-        UUID player = UUID.fromString("f5b201c5-6fe2-431c-bbc0-d1fb8ca79a53");
+        // A registration event before the join handler is ignored; join's current channel
+        // snapshot supplies the same proof and sends the one reply.
+        assertFalse(state.onChannelRegistered(PLAYER, CHANNEL));
+        assertTrue(state.onJoin(PLAYER, true));
+        assertFalse(state.isPending(PLAYER));
+        assertFalse(state.onChannelRegistered(PLAYER, CHANNEL));
+        assertTrue(state.isHandshaken(PLAYER));
+    }
 
-        assertFalse(state.onHandshakeSent(null));
-        assertTrue(state.onHandshakeSent(player));
-        assertTrue(state.isHandshaken(player));
-        assertFalse(state.onHandshakeSent(player));
+    @Test
+    void disconnectClearsPendingResponseAndReconnectCanRegisterAgain() {
+        LegacyHandshakeRegistry state = new LegacyHandshakeRegistry();
+        assertFalse(state.onJoin(PLAYER, false));
+        assertTrue(state.isPending(PLAYER));
 
-        state.onQuit(player);
-        assertFalse(state.isHandshaken(player));
-        assertTrue(state.onHandshakeSent(player));
+        state.onQuit(PLAYER);
+        assertFalse(state.isPending(PLAYER));
+        assertFalse(state.isHandshaken(PLAYER));
+        assertFalse(state.onChannelRegistered(PLAYER, CHANNEL)); // stale event after disconnect
+
+        assertFalse(state.onJoin(PLAYER, false));
+        assertTrue(state.isPending(PLAYER));
+        assertTrue(state.onChannelRegistered(PLAYER, CHANNEL));
+        assertFalse(state.isPending(PLAYER));
+        assertTrue(state.isHandshaken(PLAYER));
+    }
+
+    @Test
+    void ignoresInvalidRegistrationEventsAndClearDropsBothStates() {
+        LegacyHandshakeRegistry state = new LegacyHandshakeRegistry();
+        assertFalse(state.onChannelRegistered(null, CHANNEL));
+        assertFalse(state.onChannelRegistered(PLAYER, "minecraft:brand"));
+        assertFalse(state.onJoin(null, false));
+        assertFalse(state.isPending(PLAYER));
+
+        state.onJoin(PLAYER, false);
+        assertTrue(state.isPending(PLAYER));
+        state.clear();
+        assertFalse(state.isPending(PLAYER));
+        assertFalse(state.isHandshaken(PLAYER));
+    }
+
+    @Test
+    void requestsRequireHandshakeAndListeningReceiveChannelAndAreClearedOnQuit() {
+        LegacyHandshakeRegistry state = new LegacyHandshakeRegistry();
+        LegacyRequestPolicy requests = new LegacyRequestPolicy();
+        assertFalse(requests.admitEntity(PLAYER, 4, state.isHandshaken(PLAYER), true, 1_000));
+
+        assertFalse(state.onJoin(PLAYER, false));
+        assertTrue(state.onChannelRegistered(PLAYER, CHANNEL));
+        assertFalse(requests.admitEntity(PLAYER, 4, state.isHandshaken(PLAYER), false, 1_001));
+        assertTrue(requests.admitEntity(PLAYER, 4, state.isHandshaken(PLAYER), true, 1_002));
+
+        state.onQuit(PLAYER);
+        requests.onQuit(PLAYER);
+        assertFalse(state.isPending(PLAYER));
+        assertFalse(requests.admitEntity(PLAYER, 4, state.isHandshaken(PLAYER), true, 1_003));
     }
 }

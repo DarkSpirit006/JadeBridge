@@ -151,8 +151,31 @@ jobs:
           actual_plugin_sha=$(sha256sum "$plugin" | awk '{print $1}')
           [[ "$actual_plugin_sha" == "$EXPECTED_PLUGIN_SHA256" ]]
 
+          report_smoke_failure() {
+            local name="$1" smoke_dir="$GITHUB_WORKSPACE/build/smoke/$1" status="$2"
+            echo "::group::Failed Paper smoke diagnostics: $name (exit $status)"
+            if [[ -f "$smoke_dir/test-metadata.txt" ]]; then
+              cat "$smoke_dir/test-metadata.txt"
+            fi
+            if [[ -f "$smoke_dir/server.log" ]]; then
+              echo "--- server.log tail: $name ---"
+              tail -n 160 "$smoke_dir/server.log"
+            else
+              echo "No server.log was created for $name"
+            fi
+            echo '::endgroup::'
+            {
+              echo "### Real Paper smoke: $name — FAIL (exit $status)"
+              echo '```text'
+              if [[ -f "$smoke_dir/test-metadata.txt" ]]; then cat "$smoke_dir/test-metadata.txt"; fi
+              if [[ -f "$smoke_dir/server.log" ]]; then tail -n 160 "$smoke_dir/server.log"; else echo 'server.log missing'; fi
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          }
+
           run_smoke() {
             local name="$1" paper="$2" mojang="$3" minecraft="$4" java_version="$5" java_bin="$6" expectation="$7"
+            local smoke_dir="$GITHUB_WORKSPACE/build/smoke/$name" smoke_status=0
             EULA_ACCEPTED=yes \
             JAVA_BIN="$java_bin" \
             PAPER_SERVER_JAR="$repo_dir/$paper" \
@@ -161,10 +184,16 @@ jobs:
             EXPECTED_MINECRAFT="$minecraft" \
             EXPECTED_JAVA="$java_version" \
             EXPECT_ADAPTER="$expectation" \
-            SMOKE_OUTPUT_DIR="$GITHUB_WORKSPACE/build/smoke/$name" \
-              ./scripts/smoke-experimental-paper.sh
-            smoke_dir="$GITHUB_WORKSPACE/build/smoke/$name"
-            grep -F "plugin_jar_sha256=$EXPECTED_PLUGIN_SHA256" "$smoke_dir/test-metadata.txt"
+            SMOKE_OUTPUT_DIR="$smoke_dir" \
+              ./scripts/smoke-experimental-paper.sh || smoke_status=$?
+            if [[ $smoke_status -ne 0 ]]; then
+              report_smoke_failure "$name" "$smoke_status"
+              return "$smoke_status"
+            fi
+            if ! grep -Fq "plugin_jar_sha256=$EXPECTED_PLUGIN_SHA256" "$smoke_dir/test-metadata.txt"; then
+              report_smoke_failure "$name" 1
+              return 1
+            fi
             {
               echo "### Real Paper smoke: $name — PASS"
               echo '```text'

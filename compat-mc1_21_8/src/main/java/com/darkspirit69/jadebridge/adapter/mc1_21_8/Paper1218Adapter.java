@@ -4,6 +4,7 @@ import com.darkspirit69.jadebridge.adapter.mc1_21_8.protocol.Jade19BlockRequestC
 import com.darkspirit69.jadebridge.adapter.mc1_21_8.protocol.Jade19BlockResponseCodec;
 import com.darkspirit69.jadebridge.adapter.mc1_21_8.protocol.Jade19EntityRequestCodec;
 import com.darkspirit69.jadebridge.adapter.mc1_21_8.protocol.Jade19EntityResponseCodec;
+import com.darkspirit69.jadebridge.legacy.JadeEffectTimeTracker;
 import com.darkspirit69.jadebridge.adapter.mc1_21_8.protocol.LegacyEntityProviderPolicy;
 import com.darkspirit69.jadebridge.adapter.mc1_21_8.protocol.LegacyHandshakeRegistry;
 import com.darkspirit69.jadebridge.adapter.mc1_21_8.protocol.LegacyRequestPolicy;
@@ -59,6 +60,7 @@ public final class Paper1218Adapter implements JadeAdapter, Listener, PluginMess
 
     private final LegacyHandshakeRegistry handshakes = new LegacyHandshakeRegistry();
     private final LegacyRequestPolicy requestPolicy = new LegacyRequestPolicy();
+    private final JadeEffectTimeTracker<String, MobEffectInstance> effectTimes = new JadeEffectTimeTracker<>();
     private JavaPlugin plugin;
 
     @Override
@@ -90,6 +92,7 @@ public final class Paper1218Adapter implements JadeAdapter, Listener, PluginMess
         org.bukkit.event.HandlerList.unregisterAll(this);
         handshakes.clear();
         requestPolicy.clear();
+        effectTimes.clear();
         plugin = null;
         active.getLogger().info("Paper 1.21.8 Jade 19.3.2 adapter stopped; channels and listeners unregistered.");
     }
@@ -101,21 +104,29 @@ public final class Paper1218Adapter implements JadeAdapter, Listener, PluginMess
 
     @EventHandler
     public void onChannelRegistered(PlayerRegisterChannelEvent event) {
-        if (SERVER_HANDSHAKE.equals(event.getChannel())) {
-            sendServerHandshakeIfReady(event.getPlayer());
+        Player player = event.getPlayer();
+        if (plugin != null && handshakes.onChannelRegistered(player.getUniqueId(), event.getChannel())) {
+            sendServerHandshake(player);
         }
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        handshakes.onQuit(event.getPlayer().getUniqueId());
-        requestPolicy.onQuit(event.getPlayer().getUniqueId());
+        UUID playerId = event.getPlayer().getUniqueId();
+        handshakes.onQuit(playerId);
+        requestPolicy.onQuit(playerId);
+        effectTimes.clearEntity(playerId);
     }
 
     private void sendServerHandshakeIfReady(Player player) {
-        if (plugin == null || !handshakes.onHandshakeSent(player.getUniqueId())) {
+        if (plugin == null || !handshakes.onJoin(player.getUniqueId(),
+                player.getListeningPluginChannels().contains(SERVER_HANDSHAKE))) {
             return;
         }
+        sendServerHandshake(player);
+    }
+
+    private void sendServerHandshake(Player player) {
         Jade19ServerHandshakeCodec.ServerHandshake ping = new Jade19ServerHandshakeCodec.ServerHandshake(
                 Map.of(), List.of(), BLOCK_PROVIDERS, ENTITY_PROVIDERS);
         player.sendPluginMessage(plugin, SERVER_HANDSHAKE, Jade19ServerHandshakeCodec.encode(ping));
@@ -142,7 +153,8 @@ public final class Paper1218Adapter implements JadeAdapter, Listener, PluginMess
     private void handleBlockRequest(Player player, byte[] bytes) {
         UUID playerId = player.getUniqueId();
         if (plugin == null || !requestPolicy.admit(playerId, bytes.length,
-                handshakes.isHandshaken(playerId), true, System.currentTimeMillis())) {
+                handshakes.isHandshaken(playerId),
+                player.getListeningPluginChannels().contains(RECEIVE_DATA), System.currentTimeMillis())) {
             return;
         }
         try {
@@ -202,7 +214,8 @@ public final class Paper1218Adapter implements JadeAdapter, Listener, PluginMess
     private void handleEntityRequest(Player player, byte[] bytes) {
         UUID playerId = player.getUniqueId();
         if (plugin == null || !requestPolicy.admitEntity(playerId, bytes.length,
-                handshakes.isHandshaken(playerId), true, System.currentTimeMillis())) {
+                handshakes.isHandshaken(playerId),
+                player.getListeningPluginChannels().contains(RECEIVE_DATA), System.currentTimeMillis())) {
             return;
         }
         try {
@@ -221,7 +234,7 @@ public final class Paper1218Adapter implements JadeAdapter, Listener, PluginMess
             }
 
             Integer growthTicks = null;
-            List<MobEffectInstance> visibleEffects = List.of();
+            List<Jade19EntityResponseCodec.Effect> visibleEffects = List.of();
             if (request.providerIndices().contains(Jade19EntityRequestCodec.MOB_GROWTH_PROVIDER_INDEX)) {
                 if (target instanceof AgeableMob ageable) {
                     growthTicks = LegacyEntityProviderPolicy.mobGrowthTicksFromAge(ageable.getAge());
@@ -232,7 +245,18 @@ public final class Paper1218Adapter implements JadeAdapter, Listener, PluginMess
             }
             if (request.providerIndices().contains(Jade19EntityRequestCodec.STATUS_EFFECTS_PROVIDER_INDEX)
                     && target instanceof LivingEntity living) {
-                visibleEffects = living.getActiveEffects().stream().filter(MobEffectInstance::isVisible).toList();
+                long currentTimeMillis = System.currentTimeMillis();
+                List<JadeEffectTimeTracker.Observation<String, MobEffectInstance>> observations =
+                        living.getActiveEffects().stream()
+                                .filter(MobEffectInstance::isVisible)
+                                .map(effect -> new JadeEffectTimeTracker.Observation<>(
+                                        BuiltInRegistries.MOB_EFFECT.getKey(effect.getEffect().value()).toString(),
+                                        effect.getDuration(), effect.getAmplifier(), effect.isAmbient(), effect))
+                                .toList();
+                visibleEffects = effectTimes.update(target.getUUID(), observations, currentTimeMillis).stream()
+                        .map(timed -> new Jade19EntityResponseCodec.Effect(
+                                timed.value(), timed.updateTime(), timed.addTime()))
+                        .toList();
             }
             RegistryAccess registryAccess = serverLevel(serverPlayer).registryAccess();
             byte[] response = Jade19EntityResponseCodec.encode(registryAccess, target.getId(), growthTicks, visibleEffects);

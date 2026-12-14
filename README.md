@@ -50,7 +50,7 @@ or tooltip has been verified. The experimental artifact is not a release/install
 | `mc1_21_4` | `1.21.4` | `paper-1.21.4-232.jar` | Jade 17.2.2, handshake 7 | 21 |
 | `mc1_21_5` | `1.21.5` | `paper-1.21.5-114.jar` | Jade 18.2.0, handshake 7 | 21 |
 | `mc1_21_6` | `1.21.6` | `paper-1.21.6-48.jar` | Jade 19.0.1, handshake 8 | 21 |
-| `mc1_21_7` | `1.21.7` | `paper-1.21.7-32.jar` | Jade 19.x, handshake 8 | 21 |
+| `mc1_21_7` | `1.21.7` | `paper-1.21.7-32.jar` | Jade 19.1.1, handshake 8 | 21 |
 | `mc1_21_8` | `1.21.8` | `paper-1.21.8-60.jar` | Jade 19.3.2, handshake 8 | 21 |
 | `mc1_21_9` | `1.21.9` | `paper-1.21.9-59.jar` | Jade 20.1.0, handshake 9 | 21 |
 | `mc1_21_10` | `1.21.10` | `paper-1.21.10-130.jar` | Jade 20.x, handshake 9 | 21 |
