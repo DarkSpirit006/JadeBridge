@@ -35,7 +35,7 @@ class Jade21EntityResponseCodecTest {
     @Test
     void encodesEntityIdAndJadeMobGrowthStreamDataUnderTheProviderUid() {
         CompoundTag response = decode(Jade21EntityResponseCodec.encode(registryAccess, 47, 700));
-        assertEquals(47, response.getInt("EntityId"));
+        assertEquals(47, response.getInt("EntityId").orElseThrow());
         assertTrue(response.get(Jade21EntityResponseCodec.MOB_GROWTH_PROVIDER_ID) instanceof ByteArrayTag);
 
         byte[] providerBytes = ((ByteArrayTag) response.get(Jade21EntityResponseCodec.MOB_GROWTH_PROVIDER_ID))
@@ -55,7 +55,7 @@ class Jade21EntityResponseCodecTest {
     void encodesVisibleEffectsWithThePinnedJade2104ListCodec() {
         MobEffectInstance effect = new MobEffectInstance(MobEffects.SPEED, 1200, 1);
         CompoundTag response = decode(Jade21EntityResponseCodec.encode(registryAccess, 47, null, List.of(effect)));
-        assertEquals(47, response.getInt("EntityId"));
+        assertEquals(47, response.getInt("EntityId").orElseThrow());
         assertTrue(response.get(Jade21EntityResponseCodec.STATUS_EFFECTS_PROVIDER_ID) instanceof ByteArrayTag);
 
         byte[] providerBytes = ((ByteArrayTag) response.get(Jade21EntityResponseCodec.STATUS_EFFECTS_PROVIDER_ID))
@@ -79,7 +79,7 @@ class Jade21EntityResponseCodecTest {
     @Test
     void emitsOnlyTheEntityIdWhenNoProviderValueExists() {
         CompoundTag response = decode(Jade21EntityResponseCodec.encode(registryAccess, 47, null));
-        assertEquals(47, response.getInt("EntityId"));
+        assertEquals(47, response.getInt("EntityId").orElseThrow());
         assertFalse(response.contains(Jade21EntityResponseCodec.MOB_GROWTH_PROVIDER_ID));
         assertFalse(response.contains(Jade21EntityResponseCodec.STATUS_EFFECTS_PROVIDER_ID));
     }
