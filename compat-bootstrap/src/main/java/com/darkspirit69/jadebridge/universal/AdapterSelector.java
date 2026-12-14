@@ -78,7 +78,7 @@ public final class AdapterSelector {
             int javaFeature) {
         ServerPlatform platform = ServerPlatform.detect(serverName, "");
         if (("1.21".equals(minecraftVersion) || "1.21.1".equals(minecraftVersion)
-                || "1.21.3".equals(minecraftVersion) || MINECRAFT_1214_TO_12111_ADAPTER.containsKey(minecraftVersion))
+                || "1.21.3".equals(minecraftVersion) || MINECRAFT_1214_TO_12111_ADAPTERS.containsKey(minecraftVersion))
                 && platform == ServerPlatform.PAPER && javaFeature < 21) {
             return "The experimental Minecraft " + minecraftVersion
                     + " Paper adapter requires Java 21 or newer (found Java "
