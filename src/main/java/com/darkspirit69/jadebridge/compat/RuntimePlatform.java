@@ -28,7 +28,7 @@ public enum RuntimePlatform {
         if (identity.contains("purpur")) {
             return PURPUR;
         }
-        if (identity.contains("paper")) {
+        if (serverName != null && "paper".equalsIgnoreCase(serverName.trim())) {
             return PAPER;
         }
         if (identity.contains("spigot")) {
@@ -40,12 +40,9 @@ public enum RuntimePlatform {
         return UNKNOWN;
     }
 
-    /**
-     * The current plugin descriptor and implementation are Paper-family only.
-     * Spigot/CraftBukkit support requires separate mapping and lifecycle work.
-     */
+    /** Only exact Paper server identity is qualified; forks remain fail-closed until tested. */
     public boolean isSupportedByCurrentPlugin() {
-        return this == PAPER || this == PURPUR || this == FOLIA;
+        return this == PAPER;
     }
 
     /** Exact target comparison; deliberately does not treat minor or patch families as interchangeable. */

@@ -32,10 +32,10 @@ class RuntimePlatformTest {
     }
 
     @Test
-    void onlyPaperFamilyIsAllowedByCurrentDescriptor() {
+    void onlyExactPaperIdentityIsAllowedByCurrentDescriptor() {
         assertTrue(RuntimePlatform.PAPER.isSupportedByCurrentPlugin());
-        assertTrue(RuntimePlatform.PURPUR.isSupportedByCurrentPlugin());
-        assertTrue(RuntimePlatform.FOLIA.isSupportedByCurrentPlugin());
+        assertFalse(RuntimePlatform.PURPUR.isSupportedByCurrentPlugin());
+        assertFalse(RuntimePlatform.FOLIA.isSupportedByCurrentPlugin());
         assertFalse(RuntimePlatform.UNKNOWN.isSupportedByCurrentPlugin());
     }
 
@@ -43,6 +43,7 @@ class RuntimePlatformTest {
     void handlesMissingMetadataWithoutThrowing() {
         assertEquals(RuntimePlatform.UNKNOWN, RuntimePlatform.detect(null, null));
         assertEquals(RuntimePlatform.UNKNOWN, RuntimePlatform.detect("ExampleServer", "unknown build"));
+        assertEquals(RuntimePlatform.UNKNOWN, RuntimePlatform.detect("Paper fork", "Paper-based implementation"));
     }
 
     @Test

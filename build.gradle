@@ -313,7 +313,7 @@ def generateModrinthReleaseManifest = tasks.register('generateModrinthReleaseMan
                 version_number  : "${pluginVersion}+mc${mc}",
                 version_type    : 'release',
                 game_versions   : [mc],
-                loaders         : ['paper', 'purpur', 'folia'],
+                loaders         : ['paper'],
                 featured        : true,
                 primary_file    : jarName,
                 artifact_path   : "build/libs/${jarName}",

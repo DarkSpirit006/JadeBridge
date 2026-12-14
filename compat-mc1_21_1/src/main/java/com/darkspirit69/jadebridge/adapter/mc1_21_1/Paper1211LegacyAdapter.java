@@ -41,10 +41,10 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.plugin.messaging.Messenger;
 
 /**
- * Experimental Paper 1.21.1 / Java 21 adapter. It is reflectively selectable only for
- * that exact Paper/Java combination, but is not release-ready until runtime mappings
- * and Jade client behavior are tested. Implements Jade 15.11.1 server_ping_v1,
- * jade:object_name block data, and the public minecraft:mob_growth entity provider.
+ * Experimental Paper 1.21.1 adapter, reflectively selectable for exact Paper 1.21.1 / Java 21+.
+ * Loader/lifecycle smoke passed, but Jade client behavior remains unverified. Implements Jade
+ * 15.11.1 server_ping_v1, jade:object_name block data, and public minecraft:mob_growth and
+ * minecraft:potion_effects entity providers.
  */
 public final class Paper1211LegacyAdapter implements JadeAdapter, Listener, PluginMessageListener {
     private static final String SERVER_PING = LegacyHandshakeRegistry.SERVER_PING_CHANNEL;

@@ -4,10 +4,11 @@
 
 # JadeBridge
 
-Server-side support for the [Jade](https://github.com/Snownee/Jade) client mod. The current
-implementation is Paperweight-based and builds separate target JARs for Minecraft 26.1.2–26.4.
-The 1.21-era versions are researched in the compatibility catalogue but are not implemented or
-release-ready. This project does not currently provide a universal single JAR.
+Server-side support for the [Jade](https://github.com/Snownee/Jade) client mod. The four normal
+release outputs remain separate Paperweight target JARs for Minecraft 26.1.2–26.4. CI also builds
+one **experimental** combined JAR with Paper paths for 1.21.1, 1.21.3, and 26.1.2–26.4. Its real
+server tests verify startup, exact selection, adapter/payload loading, and shutdown—not Jade client
+handshakes or tooltip behavior. It is not a release recommendation or a claim of complete support.
 
 [![Build][build-badge]][build-link]
 [![Code Quality][codefactor-badge]][codefactor-link]
@@ -33,15 +34,17 @@ JadeBridge uses bStats to collect anonymous, aggregate plugin usage statistics. 
 
 ## Compatibility
 
-Only the four 26.x target implementations are currently in the Gradle build graph. Each is a
-separate Paperweight target JAR. The 1.21 rows below are protocol research metadata only and are
-not built, published, or supported by current artifacts.
+The four 26.x target implementations remain separate normal build/release JARs. The experimental
+combined artifact embeds exact 26.1.2, 26.2, and 26.3 plugin payloads as nested resources and keeps
+26.4's existing direct adapter; it also packages Java 21 adapters for 1.21.1 and 1.21.3. Only these
+six exact Paper/Java combinations have CI startup/selection/loading/shutdown evidence. The remaining
+unimplemented 1.21 rows are research-only and fail closed. Jade-client behavior is not yet verified.
 
 | Target ID | Minecraft | Artifact / status | Jade client protocol era | Java |
 | --- | --- | --- | --- | --- |
 | `mc1_21` | `1.21` | `catalogue only — not built` | legacy ping v1 | 21 |
-| `mc1_21_1` | `1.21.1` | `catalogue only — not built` | legacy ping v1 | 21 |
-| `mc1_21_3` | `1.21.3` | `catalogue only — not built` | legacy ping v1 | 21 |
+| `mc1_21_1` | `1.21.1` | experimental combined JAR; Paper 133 / Java 21 startup-lifecycle tested, Jade client untested | legacy ping v1 | 21 |
+| `mc1_21_3` | `1.21.3` | experimental combined JAR; Paper 83 / Java 21 startup-lifecycle tested, Jade client untested | legacy ping v1 | 21 |
 | `mc1_21_4` | `1.21.4` | `catalogue only — not built` | Jade protocol 7 | 21 |
 | `mc1_21_5` | `1.21.5` | `catalogue only — not built` | Jade protocol 7 | 21 |
 | `mc1_21_6` | `1.21.6` | `catalogue only — not built` | Jade protocol 8 | 21 |
@@ -50,33 +53,18 @@ not built, published, or supported by current artifacts.
 | `mc1_21_9` | `1.21.9` | `catalogue only — not built` | Jade protocol 9 | 21 |
 | `mc1_21_10` | `1.21.10` | `catalogue only — not built` | Jade protocol 9 | 21 |
 | `mc1_21_11` | `1.21.11` | `catalogue only — not built` | Jade protocol 9 | 21 |
-| `mc26_1_2` | `26.1.2` | `JadeBridge-<version>-mc26.1.2.jar` | Jade protocol 9 | 25 |
-| `mc26_2` | `26.2` | `JadeBridge-<version>-mc26.2.jar` | Jade protocol 9 | 25 |
-| `mc26_3` | `26.3` | `JadeBridge-<version>-mc26.3.jar` | Jade protocol 9 | 25 |
-| `mc26_4` | `26.4` | `JadeBridge-<version>-mc26.4.jar` | Jade protocol 9 | 25 |
+| `mc26_1_2` | `26.1.2` | target JAR; also nested in experimental combined JAR; Paper 74 / Java 25 startup-lifecycle tested | Jade protocol 9 | 25 |
+| `mc26_2` | `26.2` | target JAR; also nested in experimental combined JAR; Paper 135 / Java 25 startup-lifecycle tested | Jade protocol 9 | 25 |
+| `mc26_3` | `26.3` | target JAR; also nested in experimental combined JAR; Paper 277 / Java 25 startup-lifecycle tested | Jade protocol 9 | 25 |
+| `mc26_4` | `26.4` | target JAR; direct experimental adapter; Paper 67 / Java 25 startup-lifecycle tested | Jade protocol 9 | 25 |
 
-The normal PR CI build and test workflow passes for the four configured 26.x target JARs. A separate
-CI smoke now also runs the **experimental** combined JAR on Paper 1.21.1 and 26.4, verifying adapter
-startup/selection and clean shutdown, and on Paper 1.21.3, verifying fail-closed rejection and shutdown.
-These tests do not exercise a Jade client. The 1.21.1 path currently implements Jade 15.11.1 legacy
-ping, custom block names, and the public `minecraft:mob_growth` and `minecraft:potion_effects` entity
-providers; it does not provide full 15.x provider parity. Neither adapter has completed Jade client interaction testing. This experimental artifact
-is not a release/install recommendation. Spigot/CraftBukkit/Purpur/Folia compatibility for any version
-remains unverified. See [the audit](docs/SINGLE_JAR_AUDIT.md) and
-[the staged compatibility roadmap](docs/COMPATIBILITY_ROADMAP.md) for evidence and remaining gates.
-Do not install a version outside the four normal build targets unless explicitly conducting the
-experimental Paper smoke procedure.
+Build run [49252327265](https://github.com/DarkSpirit006/JadeBridge/actions/runs/49252327265) passed the build/unit tests, package checks, and real startup/loading/shutdown smoke for all six Paper targets in the table, using the same experimental combined JAR. The 1.21.1/1.21.3 adapters implement legacy ping and selected block/entity providers; the 26.x payloads retain the normal target implementations in isolated nested plugin JARs. None of these runs used a Jade client, so handshake, block/entity requests, and visible tooltips remain unverified. The experimental artifact is not a release/install recommendation; the four normal outputs remain unchanged.
 
-The existing descriptor advertises Folia support, but no Folia runtime compatibility is claimed in this audit.
-At startup, JadeBridge verifies `Bukkit.getServer().getMinecraftVersion()` against its compiled target
-and disables itself cleanly if the wrong target JAR was installed.
+At startup, each target implementation validates the exact Minecraft version. The experimental bootstrap only selects Paper. The normal Paper descriptor now sets `folia-supported: false`, and the shared implementation fails closed on Purpur, Folia, Spigot, CraftBukkit, and unknown servers until those exact families are qualified.
 
-### Folia
+### Other server families
 
-The current descriptor declares `folia-supported: true` and the implementation calls Folia-aware
-scheduler/ownership APIs. This is not a substitute for testing: no Folia server was started for this
-compatibility audit, and Folia runtime support is not verified. The same caution applies to Purpur,
-Spigot, and CraftBukkit.
+Purpur, Folia, Spigot, and CraftBukkit are not verified or advertised as supported. Folia scheduler calls in the implementation are not evidence of correct region ownership; no multi-region/concurrency run has been performed. These families need exact server builds, mapping/lifecycle work where required, and runtime/client tests.
 
 ## Installation
 
@@ -93,7 +81,7 @@ On first startup, JadeBridge creates `plugins/JadeBridge/config.yml`.
 - **Plugin version (`paper-plugin.yml`)**: plain `MAJOR.MINOR.PATCH` (for example `1.1.0`).
 - **GitHub Releases**: one tag `v<PLUGIN_VERSION>` attaching all target JARs (`JadeBridge-<PLUGIN_VERSION>-mc<MINECRAFT_VERSION>.jar`).
 - **Modrinth Releases**: one release entry per target JAR with `version_number` `<PLUGIN_VERSION>+mc<MINECRAFT_VERSION>`
-  (for example `1.1.0+mc26.3`), `version_type: "release"`, exact `game_versions` (`["26.3"]`), and loaders `["paper", "purpur", "folia"]`.
+  (for example `1.1.0+mc26.3`), `version_type: "release"`, exact `game_versions` (`["26.3"]`), and loader `["paper"]`; unverified forks are not declared.
 - **Compatibility-aware `/jadebridge update`**: queries Modrinth for the server's exact `Bukkit.getServer().getMinecraftVersion()`,
   validates `version_type == "release"`, exact `game_versions` membership, and SemVer precedence (ignoring `+mc...` build metadata while
   still accepting legacy `X.Y.Z` releases with matching `game_versions`). A newer plugin release published only for another Minecraft

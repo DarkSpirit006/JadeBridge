@@ -39,7 +39,7 @@ public final class JadeBridge extends JavaPlugin implements Listener {
         String runningVersion = getServer().getMinecraftVersion();
         RuntimePlatform runtimePlatform = RuntimePlatform.detect(getServer().getName(), getServer().getVersion());
         if (!runtimePlatform.isSupportedByCurrentPlugin()) {
-            getLogger().severe("This JadeBridge artifact requires Paper, Purpur, or Folia; detected "
+            getLogger().severe("This JadeBridge artifact currently requires a qualified Paper server; detected "
                     + runtimePlatform + " (" + getServer().getName() + "). NMS initialization was not attempted.");
             getServer().getPluginManager().disablePlugin(this);
             return;

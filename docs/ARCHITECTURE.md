@@ -27,14 +27,15 @@ targets/
 
 Only targets marked `buildable: true` in `gradle/targets.gradle` are included as normal target Gradle projects.
 The four 26.x targets compile the shared `src/main/java` tree plus their target-specific
-`PlatformCompat` classes against separate Paperweight Userdev bundles and produce separate JARs.
-The 1.21 catalogue rows are not normal release targets. Separately, the experimental combined artifact
-contains a Java 21 bootstrap, a narrow Paper 1.21.1/Jade 15.11.1 adapter (block names plus the
-public `minecraft:mob_growth` entity provider), and a Paper 26.4 adapter reusing the modern provider
-core. That artifact does not implement all catalogue targets
-or server families, and neither adapter has completed real server/client validation. This is deliberately
-not described as a universal release JAR. See [SINGLE_JAR_AUDIT.md](SINGLE_JAR_AUDIT.md) and
-[COMPATIBILITY_ROADMAP.md](COMPATIBILITY_ROADMAP.md) for constraints, evidence, and remaining gates.
+`PlatformCompat` classes against separate Paperweight Userdev bundles and produce separate normal
+release JARs. Separately, the experimental combined artifact has a Java 21 bootstrap, direct legacy
+adapters for Paper 1.21.1/Jade 15.11.1 and Paper 1.21.3/Jade 16.0.4, nested isolated target plugin
+payloads for Paper 26.1.2/26.2/26.3, and a direct Paper 26.4 adapter. Same-artifact real-Paper
+startup/selection/payload-load/clean-shutdown smoke passed for those six exact builds. Jade client
+handshake, request/response, tooltip behavior, other 1.21 versions, and non-Paper families remain
+unverified. This remains experimental and is not a finished universal release JAR. See
+[SINGLE_JAR_AUDIT.md](SINGLE_JAR_AUDIT.md) and [COMPATIBILITY_ROADMAP.md](COMPATIBILITY_ROADMAP.md)
+for evidence and remaining gates.
 
 The NMS surface is deliberately narrow: the request handlers touch
 `ServerPlayer`/`ServerLevel`, providers read block entities and entities, and
@@ -77,7 +78,7 @@ is locally validated for:
 
 - `version_type == "release"`,
 - exact membership of the server's Minecraft version in `game_versions` (never prefix/minor matching),
-- compatible server loader (`paper`, `purpur`, or `folia`),
+- compatible server loader (`paper` only; unverified forks are excluded),
 - valid `MAJOR.MINOR.PATCH` or `MAJOR.MINOR.PATCH+mc<exact_mc>` `version_number` (`VersionComparator`
   ignores `+mc...` build metadata for SemVer precedence and rejects prerelease or mismatched suffixes),
 - safe Modrinth version ID and HTTPS primary JAR URL on Modrinth's CDN.
@@ -97,16 +98,17 @@ server's order during the handshake, they only need to be deterministic.
 `VanillaProviders.create()` registers the vanilla set in the same order Jade's
 plugins do.
 
-## Threading (Paper and Folia)
+## Threading (Paper; Folia not qualified)
 
-The descriptor declares `folia-supported: true` and the current implementation calls region-aware
-Paper/Folia APIs. This is an implementation intention, not a verified compatibility claim: no Folia,
-Purpur, Spigot, or CraftBukkit runtime tests are reported for this checkout. The code also contains
-Paper-only descriptor/bootstrap, command, logger, reload-event, and scheduling dependencies.
+The normal Paper descriptor declares `folia-supported: false`, and startup rejects Folia, Purpur,
+Spigot, CraftBukkit, and unknown server identities. The implementation uses Paper APIs and has not
+been validated for Folia region ownership. No Folia, Purpur, Spigot, or CraftBukkit runtime tests are
+reported for this checkout.
 
 The current plugin-message handler assumes callbacks occur on a thread allowed to read the player;
-block/entity target reads have explicit region ownership checks. This needs real Folia and multi-region
-tests before it can be treated as a guarantee; no statement here substitutes for those tests.
+block/entity target reads have explicit region ownership checks. Those checks do not qualify Folia.
+Multi-region, movement, disconnect, reload, concurrency, and shutdown tests remain required before
+Folia can be advertised.
 
 ## Security model
 
