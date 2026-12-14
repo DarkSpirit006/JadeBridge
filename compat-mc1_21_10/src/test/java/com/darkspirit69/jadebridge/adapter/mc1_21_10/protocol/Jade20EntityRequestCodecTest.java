@@ -24,7 +24,8 @@ class Jade20EntityRequestCodecTest {
 
     @Test
     void decodesThePinnedUpstreamFieldOrderAndProviderIndex() {
-        assertArrayEquals(UPSTREAM_REQUEST_FIXTURE, fixture(47, -1, 0));
+        assertArrayEquals(UPSTREAM_REQUEST_FIXTURE, fixture(47, -1, 0),
+                "actual fixture=" + HexFormat.of().formatHex(fixture(47, -1, 0)));
         Jade20EntityRequestCodec.Request request = Jade20EntityRequestCodec.decode(
                 UPSTREAM_REQUEST_FIXTURE, RegistryAccess.EMPTY);
 
