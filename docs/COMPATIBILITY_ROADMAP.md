@@ -24,7 +24,7 @@ The PR base (`bb43f6e`) README claimed the same target JARs supported Paper, Pur
 - The selector is deliberately Paper-only. 1.21 adapters target Java 21; 26.1.2–26.4 target Java 25. The experimental classfile cap is Java 21 (major 65) for older Paper remappers. The 1.21.0 legacy ping now computes the shearable block list from live loot-table registry data; this remains unverified against a real Jade client.
 - The Jade 16.0.4 `server_ping_v1` adapter and all Paper 1.21.4–1.21.11 handshake-era adapters have bounded codecs/policies and provider subset implementations with unit coverage. CI verifies build/test and lifecycle; it does not test client channel negotiation, requests, or tooltip output.
 - The supplied Purpur 26.4 / Java 25 log shows server boot and plugin discovery, then fail-closed selection on platform `PURPUR` and plugin disable. It is not an adapter-startup failure and does not test the Paper 26.4 adapter on Purpur.
-- Latest PR-head run is Build `49274858675` on commit `9418c12`; Gradle build/tests, experimental JAR packaging, and all 15 real Paper lifecycle/selection/load/shutdown smoke cases passed. The Actions run uploaded the experimental JAR and per-server logs/metadata. This is startup/lifecycle evidence, not Jade-client or tooltip evidence.
+- Latest verified PR-head runs are Build `49306321497` and workflow-dispatch `49306325235` on commit `1ce4449`; Gradle build/tests, experimental JAR packaging, and all 15 real Paper lifecycle/selection/load/shutdown smoke cases passed on the same combined JAR. This is startup/lifecycle evidence only, not Jade-client or tooltip evidence. See `JADE_CLIENT_VALIDATION.md` for the distinct unverified stages and manual procedure.
 - The local workspace has no `java` executable, so local Gradle/server runs are unavailable. GitHub Actions supplied Java 21/25. No Jade client interaction was tested.
 - Protocol era summary: 1.21.0 uses Jade 15.1.5 legacy ping; 1.21.1 uses Jade 15.x legacy ping; 1.21.3 uses 16.0.4 legacy ping; 1.21.4–1.21.5 use protocol 7; 1.21.6–1.21.8 use protocol 8; 1.21.9–1.21.10 use protocol 9; 1.21.11 and later 26.x have further provider/NMS differences. Full cutoffs and pinned upstream references are in `EXPERIMENTAL_PAPER_121_PROTOCOL_MATRIX.md`, `SINGLE_JAR_AUDIT.md`, and `JADE_PROTOCOL.md`.
 
@@ -41,6 +41,19 @@ The matrix is the cross product of each *buildable catalogue target* and a serve
 | Spigot/CraftBukkit | Start with one exact target only if mapping/API path is viable | Add Bukkit-only descriptor/bootstrap/commands or isolate Paper APIs; produce proper Spigot-mapped/reobfuscated artifacts; resolve CraftBukkit/NMS signatures independently; verify distribution/build-tool availability and licensing | Build against exact Spigot/CraftBukkit mapping and actual server; startup, shutdown and Jade behavior verified. Paperweight Mojang mapping is not sufficient evidence. |
 
 For a version or family not in the catalogue, first add a researched target record (Java floor, server API/dependency coordinates, Jade reference/protocol, mappings, artifact source/license) before creating an adapter. Do not infer that a stable server artifact exists from a version number.
+
+## Exact server artifacts needed for non-Paper qualification
+
+The current Paper control matrix uses these pinned fixtures (and matching Paperclip Mojang inputs) from `.github/workflows/build.yml`: `paper-1.21-130.jar`, `paper-1.21.1-133.jar`, `paper-1.21.3-83.jar`, `paper-1.21.4-232.jar`, `paper-1.21.5-114.jar`, `paper-1.21.6-48.jar`, `paper-1.21.7-32.jar`, `paper-1.21.8-60.jar`, `paper-1.21.9-59.jar`, `paper-1.21.10-130.jar`, `paper-1.21.11-133.jar`, `paper-26.1.2-74.jar`, `paper-26.2-135.jar`, `paper-26.3-277.jar`, and `paper-26.4-67.jar`. Existing workflow also pins the matching `mojang_<version>.jar` inputs.
+
+No non-Paper JAR is present in this workspace or current smoke workflow. The complete version grid that would need a separate JAR for each of Purpur, Folia, Spigot, and CraftBukkit is **1.21.0, 1.21.1, 1.21.3, 1.21.4, 1.21.5, 1.21.6, 1.21.7, 1.21.8, 1.21.9, 1.21.10, 1.21.11, 26.1.2, 26.2, 26.3, 26.4** (Java 21 for 1.21.x, Java 25 for 26.x). That is 60 exact distribution/version cells if every build exists. To start an incremental platform pilot without extrapolating results, provide one exact server JAR for each of these eight endpoint cells:
+
+| Minecraft target | Purpur JAR needed | Folia JAR needed | Spigot JAR needed | CraftBukkit JAR needed | Java |
+|---|---|---|---|---|---:|
+| 1.21.11 | exact Purpur 1.21.11 build | exact Folia 1.21.11 build | exact Spigot 1.21.11 build | exact CraftBukkit 1.21.11 build | 21 |
+| 26.4 | exact Purpur 26.4 build | exact Folia 26.4 build | exact Spigot 26.4 build | exact CraftBukkit 26.4 build | 25 |
+
+For each cell attach/provide the actual JAR plus its exact distribution version/build identifier and SHA-256. For Spigot/CraftBukkit, include the exact BuildTools-generated server artifact and BuildTools/mapping revision used; for Paperclip-based distributions include the matching declared Mojang input. I am not inventing fork build IDs or assuming those exact builds exist. Keep all server binaries outside Git. If either endpoint is unavailable, report that cell as unavailable and continue the ones supplied. These two endpoints are a pilot only; to claim support across the current 15-version catalogue, the same four-family set is required at every catalogue version (up to 60 non-Paper JARs, with unavailable builds explicitly excluded rather than inferred).
 
 ## Ordered stages and exit criteria
 

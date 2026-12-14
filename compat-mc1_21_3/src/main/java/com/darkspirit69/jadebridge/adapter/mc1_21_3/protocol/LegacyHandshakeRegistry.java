@@ -1,31 +1,26 @@
 package com.darkspirit69.jadebridge.adapter.mc1_21_3.protocol;
 
-import java.util.Set;
+import com.darkspirit69.jadebridge.legacy.RegisteredChannelHandshakeState;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
-/** Tracks players for whom the legacy Jade server ping was actually sent. */
+/** Jade server_ping_v1 channel gate; shared state mechanics, version-local wire channel. */
 public final class LegacyHandshakeRegistry {
     public static final String SERVER_PING_CHANNEL = "jade:server_ping_v1";
-    private final Set<UUID> handshaken = ConcurrentHashMap.newKeySet();
+    private final RegisteredChannelHandshakeState state = new RegisteredChannelHandshakeState();
 
-    /** Returns true exactly once when the client has registered the server-ping channel. */
     public boolean onChannelRegistered(UUID playerId, String channel, boolean channelIsListening) {
-        if (!SERVER_PING_CHANNEL.equals(channel) || !channelIsListening) {
-            return false;
-        }
-        return handshaken.add(playerId);
+        return state.onChannelRegistered(playerId, channel, SERVER_PING_CHANNEL, channelIsListening);
     }
 
     public boolean isHandshaken(UUID playerId) {
-        return handshaken.contains(playerId);
+        return state.isHandshaken(playerId);
     }
 
     public void onQuit(UUID playerId) {
-        handshaken.remove(playerId);
+        state.onQuit(playerId);
     }
 
     public void clear() {
-        handshaken.clear();
+        state.clear();
     }
 }

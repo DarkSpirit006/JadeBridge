@@ -2,6 +2,7 @@ package com.darkspirit69.jadebridge.provider.entity;
 
 import com.darkspirit69.jadebridge.provider.EntityContext;
 import com.darkspirit69.jadebridge.provider.EntityDataProvider;
+import com.darkspirit69.jadebridge.provider.ProviderPermissionPolicy;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.permissions.Permissions;
 
@@ -24,7 +25,8 @@ public final class EntityLootTableProvider implements EntityDataProvider {
 
     @Override
     public void appendServerData(EntityContext context) {
-        if (!context.player().permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
+        if (!ProviderPermissionPolicy.hasGamemasterPermission(
+                () -> context.player().permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))) {
             return;
         }
         context.entity().getLootTable().ifPresent(key -> context.put(ID, Identifier.STREAM_CODEC, key.identifier()));

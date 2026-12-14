@@ -1,10 +1,7 @@
 # Feature matrix
 
-The 26.x provider semantics below describe the current code and were compared with Jade's `26.1-fabric`,
-`26.2-fabric`, `26.3-fabric` and `26.4-fabric` sources. The earlier 1.21-era
-provider changes are summarized at the end; this matrix does not claim those
-providers are implemented by the shared source tree yet. "Wire id" is the uid
-Jade's client registers the provider under.
+The 26.x provider semantics below describe the shared provider implementations and were compared with Jade's `26.1-fabric`,
+`26.2-fabric`, `26.3-fabric` and `26.4-fabric` sources. The experimental 1.21 adapters are separate, hand-written compatibility implementations; they currently advertise only the provider subsets listed in the historical-adapter table below, not the complete shared 26.x provider catalog. Build and Paper lifecycle evidence does not establish client-visible behavior. "Wire id" is the uid Jade's client registers the provider under.
 
 ## Block data providers (13 in the 26.x target set)
 
@@ -74,12 +71,30 @@ provide it and neither does JadeBridge.
   classtweaker: done via reflection instead (`Nms`, `ShearableBlocks`,
   `PlatformCompat`), failing soft if a member moves.
 
+## Experimental 1.21 adapter provider subset
+
+These are the providers actually advertised by the Paper-only 1.21 adapters in this branch. Other Jade providers are unsupported by those adapters, even when vanilla Jade can render related client-side/block-state information. The 1.21.0 adapter has no provider-ID list and emits the listed legacy top-level fields; later rows advertise only these three UIDs.
+
+| Paper target | Jade anchor | Block providers | Entity providers | Known limits |
+| --- | --- | --- | --- | --- |
+| 1.21.0 | 15.1.5 | legacy `given_name` custom name | legacy `GrowingTime`, visible `mob_effects` | no server-provider IDs; no storage/brewing/beehive/other provider response |
+| 1.21.1 | 15.11.1 | `jade:object_name` | `minecraft:mob_growth`, `minecraft:potion_effects` | no other server providers |
+| 1.21.3 | 16.0.4 | `jade:object_name` | `minecraft:mob_growth`, `minecraft:potion_effects` | no other server providers |
+| 1.21.4 | 17.2.2 | `jade:object_name` | `minecraft:mob_growth`, `minecraft:potion_effects` | no other server providers |
+| 1.21.5 | 18.2.0 | `jade:object_name` | `minecraft:mob_growth`, `minecraft:potion_effects` | no other server providers |
+| 1.21.6 | 19.0.1 | `jade:object_name` | `minecraft:mob_growth`, `minecraft:potion_effects` | effects use `MobEffectInstance` list |
+| 1.21.7 | 19.1.1 | `jade:object_name` | `minecraft:mob_growth`, `minecraft:potion_effects` | effects use `MobEffectInstance` list |
+| 1.21.8 | 19.3.2 | `jade:object_name` | `minecraft:mob_growth`, `minecraft:potion_effects` | effect timestamps are inferred from request observations |
+| 1.21.9–1.21.10 | 20.1.0 / 20.x | `jade:object_name` | `minecraft:mob_growth`, `minecraft:potion_effects` | modern request NBT envelope; no other server providers |
+| 1.21.11 | 21.1.6 | `jade:object_name` | `minecraft:mob_growth`, `minecraft:potion_effects` | Redstone provider not advertised |
+
+No row in this table has Jade-client handshake, request, decode, or visible-tooltip evidence. See [`JADE_CLIENT_VALIDATION.md`](JADE_CLIENT_VALIDATION.md) for exact manual profiles and steps.
+
 ## 1.21-era protocol/provider cutoffs (reference matrix)
 
-This table records the target client contracts that version-specific provider
-source layers must honor. It is intentionally explicit about wire cutoffs; the
-26.x tables above describe the implementation baseline, not proof that the
-historical NMS variants currently compile.
+This table records the target client contracts that version-specific adapters
+must honor. It is intentionally explicit about wire cutoffs; it does not claim
+that every Jade provider is implemented by the historical adapter subset.
 
 | Minecraft/Jade range | Provider contract changes |
 | --- | --- |

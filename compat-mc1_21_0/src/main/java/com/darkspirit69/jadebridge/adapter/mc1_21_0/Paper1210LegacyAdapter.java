@@ -2,23 +2,21 @@ package com.darkspirit69.jadebridge.adapter.mc1_21_0;
 
 import com.darkspirit69.jadebridge.adapter.mc1_21_0.protocol.Jade15_1_5BlockRequestCodec;
 import com.darkspirit69.jadebridge.adapter.mc1_21_0.protocol.Jade15_1_5EntityRequestCodec;
+import com.darkspirit69.jadebridge.adapter.mc1_21_0.protocol.Jade15_1_5ResponseCodec;
+import com.darkspirit69.jadebridge.adapter.mc1_21_0.protocol.Jade15_1_5ShearableBlockCollector;
 import com.darkspirit69.jadebridge.adapter.mc1_21_0.protocol.LegacyHandshakeRegistry;
 import com.darkspirit69.jadebridge.adapter.mc1_21_0.protocol.LegacyRequestPolicy;
-import com.darkspirit69.jadebridge.adapter.mc1_21_0.protocol.Jade15_1_5ShearableBlockCollector;
 import com.darkspirit69.jadebridge.legacy.Jade15_1_5ServerPingCodec;
 import com.darkspirit69.jadebridge.universal.JadeAdapter;
 import io.papermc.paper.event.server.ServerResourcesReloadedEvent;
-import io.netty.buffer.Unpooled;
-import java.util.Collection;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.UUID;
 import java.util.logging.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
-import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.resources.RegistryOps;
@@ -210,11 +208,7 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
                     player.blockInteractionRange(), loaded)) return;
             BlockState state = player.serverLevel().getBlockState(pos);
             if (state.isAir()) return;
-            CompoundTag data = new CompoundTag();
-            data.putInt("x", pos.getX());
-            data.putInt("y", pos.getY());
-            data.putInt("z", pos.getZ());
-            data.putString("BlockId", BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
+            Tag givenName = null;
             BlockEntity blockEntity = player.serverLevel().getBlockEntity(pos);
             if (blockEntity instanceof Nameable nameable) {
                 Component name = null;
@@ -224,11 +218,16 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
                 } else if (nameable.hasCustomName()) {
                     name = nameable.getDisplayName();
                 }
-                if (name != null) ComponentSerialization.CODEC.encodeStart(
-                        RegistryOps.create(NbtOps.INSTANCE, player.serverLevel().registryAccess()), name)
-                        .result().ifPresent(encoded -> data.put("given_name", encoded));
+                if (name != null) {
+                    givenName = ComponentSerialization.CODEC.encodeStart(
+                            RegistryOps.create(NbtOps.INSTANCE, player.serverLevel().registryAccess()), name)
+                            .result().orElse(null);
+                }
             }
-            sendData(bukkitPlayer, data);
+            byte[] response = Jade15_1_5ResponseCodec.encode(player.serverLevel().registryAccess(),
+                    Jade15_1_5ResponseCodec.blockData(pos,
+                            BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(), givenName));
+            sendData(bukkitPlayer, response);
         } catch (Exception e) {
             logRejected("block", bukkitPlayer, e);
         }
@@ -250,39 +249,34 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
             boolean targetable = entity != player && canBeTarget(entity, player);
             if (!LegacyRequestPolicy.canReadEntity(entity.distanceToSqr(player), player.entityInteractionRange(),
                     loaded, entity.isRemoved(), targetable)) return;
-            CompoundTag data = new CompoundTag();
-            data.putInt("EntityId", entity.getId());
+            Integer growingTime = null;
             if (entity instanceof AgeableMob ageable && ageable.getAge() < 0
                     && ageable.getAge() != Integer.MIN_VALUE) {
-                data.putInt("GrowingTime", -ageable.getAge());
+                growingTime = -ageable.getAge();
             } else {
                 int left = tadpoleTicksLeft(entity);
-                if (left > 0) data.putInt("GrowingTime", left);
+                if (left > 0) growingTime = left;
             }
+            Tag mobEffects = null;
             if (entity instanceof LivingEntity living) {
-                Collection<MobEffectInstance> effects = living.getActiveEffects();
-                List<MobEffectInstance> visible = effects.stream().filter(MobEffectInstance::isVisible).toList();
-                if (!visible.isEmpty()) MobEffectInstance.CODEC.listOf().encodeStart(
-                        RegistryOps.create(NbtOps.INSTANCE, player.serverLevel().registryAccess()), visible)
-                        .result().ifPresent(encoded -> data.put("mob_effects", encoded));
+                List<MobEffectInstance> visible = living.getActiveEffects().stream()
+                        .filter(MobEffectInstance::isVisible).toList();
+                if (!visible.isEmpty()) {
+                    mobEffects = MobEffectInstance.CODEC.listOf().encodeStart(
+                            RegistryOps.create(NbtOps.INSTANCE, player.serverLevel().registryAccess()), visible)
+                            .result().orElse(null);
+                }
             }
-            sendData(bukkitPlayer, data);
+            byte[] response = Jade15_1_5ResponseCodec.encode(player.serverLevel().registryAccess(),
+                    Jade15_1_5ResponseCodec.entityData(entity.getId(), growingTime, mobEffects));
+            sendData(bukkitPlayer, response);
         } catch (Exception e) {
             logRejected("entity", bukkitPlayer, e);
         }
     }
 
-    private void sendData(Player player, CompoundTag data) {
-        RegistryFriendlyByteBuf out = new RegistryFriendlyByteBuf(Unpooled.buffer(),
-                ((CraftPlayer) player).getHandle().serverLevel().registryAccess());
-        try {
-            net.minecraft.network.codec.ByteBufCodecs.COMPOUND_TAG.encode(out, data);
-            byte[] payload = new byte[out.readableBytes()];
-            out.readBytes(payload);
-            player.sendPluginMessage(plugin, RECEIVE_DATA, payload);
-        } finally {
-            out.release();
-        }
+    private void sendData(Player player, byte[] payload) {
+        player.sendPluginMessage(plugin, RECEIVE_DATA, payload);
     }
 
     /** Mirrors the server-side visibility gate before exposing entity tooltip data. */

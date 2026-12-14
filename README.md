@@ -40,7 +40,7 @@ combined artifact embeds exact 26.1.2, 26.2, and 26.3 plugin payloads as nested 
 1.21.3, and 1.21.4–1.21.11. Minecraft 1.21.2 remains excluded. All 15 exact Paper cells in this
 matrix passed the current CI build/tests and startup/selection/loading/shutdown smoke on one
 experimental JAR. This is lifecycle evidence only: no Jade client handshake, request, provider decode,
-or tooltip has been verified. The experimental artifact is not a release/install recommendation.
+or tooltip has been verified. The experimental artifact is not a release/install recommendation. See [`JADE_CLIENT_VALIDATION.md`](docs/JADE_CLIENT_VALIDATION.md) for the manual client protocol/tooltip procedure and [`COMPATIBILITY_ROADMAP.md`](docs/COMPATIBILITY_ROADMAP.md) for exact non-Paper artifact requirements.
 
 | Target ID | Minecraft | Exact Paper smoke fixture | Jade protocol era | Java |
 | --- | --- | --- | --- | --- |

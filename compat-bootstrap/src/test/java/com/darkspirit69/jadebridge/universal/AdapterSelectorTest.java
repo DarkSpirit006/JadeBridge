@@ -129,6 +129,22 @@ class AdapterSelectorTest {
     }
 
     @Test
+    void everyNonPaperPlatformFailsClosedAcrossTheCurrentTargetCatalogue() {
+        List<String> versions = List.of(
+                "1.21", "1.21.1", "1.21.3", "1.21.4", "1.21.5", "1.21.6", "1.21.7",
+                "1.21.8", "1.21.9", "1.21.10", "1.21.11", "26.1.2", "26.2", "26.3", "26.4");
+        List<String> platforms = List.of("Purpur", "Folia", "Spigot", "CraftBukkit", "Paper fork");
+        for (String version : versions) {
+            int javaFeature = version.startsWith("26.") ? 25 : 21;
+            for (String platform : platforms) {
+                assertFalse(AdapterSelector.select(version, platform,
+                        platform + " (MC: " + version + ")", javaFeature).isPresent(),
+                        platform + " must remain unsupported for Minecraft " + version);
+            }
+        }
+    }
+
+    @Test
     void rejectsUnverifiedPlatformsAndJavaLevelsBeforeAdapterLoad() {
         assertFalse(AdapterSelector.select("26.4", "Spigot", "Spigot 26.4", 25).isPresent());
         assertFalse(AdapterSelector.select("26.4", "Purpur", "Purpur 26.4", 25).isPresent());

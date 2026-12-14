@@ -1,6 +1,6 @@
 # Experimental combined-JAR runtime smoke procedure
 
-This document contains the smoke procedure and latest CI runtime results. The same experimental combined JAR completed real Paper startup, target-adapter load/selection, and clean shutdown on Paper 1.21.1, 1.21.3, 26.1.2, 26.2, 26.3, and 26.4 using the matching Java major versions. These are loader/lifecycle results only—not Jade client handshake, provider request, or tooltip evidence. The smoke script does not fetch binaries itself; CI obtains pinned Paper and Mojang inputs only from the operator-supplied GitHub repository.
+This document contains the smoke procedure and historical CI runtime results. The current PR #6 head `1ce4449` passed the same-JAR Paper lifecycle matrix for 1.21.0, 1.21.1, 1.21.3–1.21.11, and 26.1.2–26.4; see the current-results section below. These are loader/lifecycle results only—not Jade-client handshake, provider-request, or tooltip evidence. The smoke script does not fetch binaries itself; CI obtains pinned Paper and Mojang inputs only from the operator-supplied GitHub repository.
 
 ## Real Paper startup, selection, remapping, and shutdown
 
@@ -54,6 +54,30 @@ That run should reach server readiness, log the fail-closed unsupported-combinat
 
 The script fails if the supplied server JAR is not the expected Minecraft version, if Java's feature version differs from the specified version, if the plugin fails to enable/disable as expected, or if the server does not stop normally. It deliberately leaves logs and world data in the chosen output directory. Use a new directory for each run and manually remove old test data only after reviewing it. The `server.properties` uses port 25565; ensure it is free.
 
+## Current 15-target CI results
+
+PR Build [49306321497](https://github.com/DarkSpirit006/JadeBridge/actions/runs/49306321497) and workflow-dispatch Build [49306325235](https://github.com/DarkSpirit006/JadeBridge/actions/runs/49306325235), both on `1ce4449`, passed build/tests and the sequential 15-target same-JAR Paper smoke. Each smoke script requires expected adapter activation/registration, normal server stop, and target adapter shutdown. The exact combined JAR SHA-256 is `32ed96efc07f793175ebc54b11c0e20261ef703caa69bb26f4e5f4cd0ab7f55f`.
+
+| Target | Java | Build/tests | Startup/activation | Shutdown | Jade client handshake / block request / entity request / visible tooltip |
+|---|---:|---|---|---|---|
+| 1.21.0 | 21 | Pass | Pass | Pass | Not tested |
+| 1.21.1 | 21 | Pass | Pass | Pass | Not tested |
+| 1.21.3 | 21 | Pass | Pass | Pass | Not tested |
+| 1.21.4 | 21 | Pass | Pass | Pass | Not tested |
+| 1.21.5 | 21 | Pass | Pass | Pass | Not tested |
+| 1.21.6 | 21 | Pass | Pass | Pass | Not tested |
+| 1.21.7 | 21 | Pass | Pass | Pass | Not tested |
+| 1.21.8 | 21 | Pass | Pass | Pass | Not tested |
+| 1.21.9 | 21 | Pass | Pass | Pass | Not tested |
+| 1.21.10 | 21 | Pass | Pass | Pass | Not tested |
+| 1.21.11 | 21 | Pass | Pass | Pass | Not tested |
+| 26.1.2 | 25 | Pass | Pass | Pass | Not tested |
+| 26.2 | 25 | Pass | Pass | Pass | Not tested |
+| 26.3 | 25 | Pass | Pass | Pass | Not tested |
+| 26.4 | 25 | Pass | Pass | Pass | Not tested |
+
+The Actions smoke step runs each target sequentially and exits on the first failed target. A successful step therefore means all 15 scripted cases passed; it is not client protocol evidence. CI log retrieval through `gh run view --log` may return `EOF`; the failure path prints target identity, metadata, and a 160-line server-log tail to the step output and job summary.
+
 ## Historical operator observations (superseded by the CI run below)
 
 The following earlier outcomes were reported from Windows server logs. The plugin JAR SHA-256 was not included, so these observations cannot be tied cryptographically to a particular CI artifact; they are retained only as historical context.
@@ -65,9 +89,9 @@ The following earlier outcomes were reported from Windows server logs. The plugi
 
 The supplied `pr.6` log predates the selector correction allowing Java 25 and is not the basis for the current runtime conclusions. The latest full CI run recorded below uses the same locally built artifact across all six exact Paper targets. Keep the historical configuration-version warning in mind: use a fresh server directory for every Minecraft version.
 
-## Latest CI smoke results
+## Earlier six-target CI evidence (historical)
 
-Latest full run: [Build 49253985296](https://github.com/DarkSpirit006/JadeBridge/actions/runs/49253985296), commit `5015404`. Gradle build/unit tests, artifact checks, six real Paper startup/adapter/shutdown smokes, and log upload all passed. The exact same outer plugin JAR was used for every case: SHA-256 `b3164c2ab75b85fa8a267ec0d3dca8f6000191fa38a5a8b20fbb9293869e1750` (`build/experimental/JadeBridge-experimental-universal.jar` in the CI workspace).
+Run [Build 49253985296](https://github.com/DarkSpirit006/JadeBridge/actions/runs/49253985296), commit `5015404`, passed Gradle build/unit tests, artifact checks, six real Paper startup/adapter/shutdown smokes, and log upload. The exact same outer plugin JAR was used for every case: SHA-256 `b3164c2ab75b85fa8a267ec0d3dca8f6000191fa38a5a8b20fbb9293869e1750` (`build/experimental/JadeBridge-experimental-universal.jar` in the CI workspace). This is historical and superseded by the current 15-target run below.
 
 | Paper JAR / build | Minecraft | Java | Paper JAR SHA-256 | Matching Mojang JAR SHA-256 (Paperclip-verified and staged) | Runtime evidence |
 | --- | --- | ---: | --- | --- | --- |
@@ -84,22 +108,4 @@ These runs provide Paper remapping/plugin-loader evidence for the six exact buil
 
 ## Manual Jade client handshake, request, and tooltip procedure
 
-The real-server smoke does not include a Minecraft client. Run each client profile separately against the same final combined JAR and matching Paper server version; never transfer a result between versions. Use a client/Jade version pair matching the exact table below:
-
-| Paper Minecraft | Jade client release line | Wire contract implemented in this artifact |
-| --- | --- | --- |
-| 1.21.1 | 15.11.1 | `jade:server_ping_v1`, custom block name, mob growth, visible potion effects |
-| 1.21.3 | 16.0.4 | `jade:server_ping_v1`, custom block name, mob growth, visible potion effects |
-| 26.1.2 | matching 26.1.x Jade build | protocol 9, target-specific nested Paper payload |
-| 26.2 | matching 26.2.x Jade build | protocol 9, target-specific nested Paper payload |
-| 26.3 | matching 26.3.x Jade build | protocol 9, target-specific nested Paper payload |
-| 26.4 | matching 26.4.x Jade build | protocol 9, direct Paper adapter |
-
-Use the exact Jade build compatible with the Minecraft client; the line alone is not a substitute for recording the mod file/version. Join the matching Paper test server, keep the server log open, and run `/jadebridge status` and `/jadebridge providers` with an operator account. Record the server build, Java feature version, exact combined-plugin SHA-256, client version, Jade file name/hash, and full client/server logs.
-
-1. **Handshake/ping:** on 1.21.1 and 1.21.3, confirm the client registers `jade:server_ping_v1` and the server logs the matching `Sent Jade 15.11.1` or `Sent Jade 16.0.4 server_ping_v1` line. On 26.x, confirm the client completes protocol 9 and the server logs the handshake. A server `Done` or adapter activation line is not handshake evidence.
-2. **Block request and visible tooltip:** hover an ordinary in-range block. On the legacy targets, also place a chest, rename it in an anvil, and hover it; Jade should show the custom name supplied by `jade:object_name`. Compare the visible text with the server-side custom name.
-3. **Entity request and visible tooltip:** summon a baby cow near the player (for example, `/summon minecraft:cow ~ ~ ~ {Age:-1200}`) and hover it; the mob-growth tooltip should show the remaining time, approximately one minute. Apply a visible effect to a nearby living entity (for example, `/effect give @e[type=minecraft:cow,sort=nearest,limit=1] minecraft:speed 30 0 false`) and verify Jade displays the effect and duration. On 1.21.1/1.21.3 these exercise the advertised `minecraft:mob_growth` and `minecraft:potion_effects` providers; on 26.x they exercise the target's normal provider registry.
-4. **Security/lifecycle:** repeat with a second client, move out of range, disconnect during repeated hovers, then stop the server normally. For malformed payload, unknown provider, and rate-limit cases, use a controlled test client that can send plugin-message bytes; do not infer those cases from ordinary UI behavior. Confirm no unloaded chunk is forced and no server exception or off-thread access is logged.
-
-Capture the actual visible tooltips (screenshots or screen recording) alongside exact versions and hashes. If a compatible licensed client is not available, mark handshake/request/tooltip as **not tested**. The repository's protocol and provider fixtures are not substitutes for this manual client evidence. Folia movement/region ownership and non-Paper server families remain separate, unqualified tests.
+The reproducible, version-by-version manual profile table, provider expectations, server commands, and report template are maintained in [`JADE_CLIENT_VALIDATION.md`](JADE_CLIENT_VALIDATION.md). The run must use a Jade client matching the exact target, retain the JAR hashes and logs, and record handshake, block request, entity request, and visible tooltip separately. None of those client-visible stages has passed yet.
