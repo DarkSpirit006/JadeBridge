@@ -24,7 +24,7 @@ class Jade20BlockResponseCodecTest {
             assertEquals(65, tag.getInt("y"));
             assertEquals(-8, tag.getInt("z"));
             assertEquals("minecraft:chest", tag.getString("BlockId"));
-            assertArrayEquals(componentBytes, tag.getByteArray(Jade20BlockResponseCodec.OBJECT_NAME_PROVIDER_ID));
+            assertArrayEquals(componentBytes, tag.getByteArray(Jade20BlockResponseCodec.OBJECT_NAME_PROVIDER_ID).orElseThrow());
         } finally {
             input.release();
         }
