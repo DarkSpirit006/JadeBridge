@@ -38,6 +38,7 @@ public final class Jade15_1_5ShearableBlockCollector {
     private static final Field TABLE_POOLS = field(LootTable.class, "pools");
     private static final Field POOL_ENTRIES = field(LootPool.class, "entries");
     private static final Field ENTRY_CONDITIONS = field(LootPoolEntryContainer.class, "conditions");
+    private static final Field ALTERNATIVE_CHILDREN = field(AlternativesEntry.class.getSuperclass(), "children");
     private static final Field NESTED_CONTENTS = field(NestedLootTable.class, "contents");
     private static final Field ANY_OF_TERMS = field(AnyOfCondition.class.getSuperclass(), "terms");
 
@@ -78,8 +79,8 @@ public final class Jade15_1_5ShearableBlockCollector {
             return false;
         }
         try {
-            for (LootPool pool : values(TABLE_POOLS, table)) {
-                for (LootPoolEntryContainer entry : values(POOL_ENTRIES, pool)) {
+            for (LootPool pool : Jade15_1_5ShearableBlockCollector.<LootPool>values(TABLE_POOLS, table)) {
+                for (LootPoolEntryContainer entry : Jade15_1_5ShearableBlockCollector.<LootPoolEntryContainer>values(POOL_ENTRIES, pool)) {
                     if (matches(entry, registry, tool, depth, active)) {
                         return true;
                     }
@@ -94,7 +95,7 @@ public final class Jade15_1_5ShearableBlockCollector {
     private static boolean matches(LootPoolEntryContainer entry, Registry<LootTable> registry,
                                    ItemStack tool, int depth, Set<LootTable> active) {
         if (entry instanceof AlternativesEntry alternatives) {
-            for (LootPoolEntryContainer child : alternatives.children) {
+            for (LootPoolEntryContainer child : Jade15_1_5ShearableBlockCollector.<LootPoolEntryContainer>values(ALTERNATIVE_CHILDREN, alternatives)) {
                 if (matches(child, registry, tool, depth, active)) {
                     return true;
                 }
@@ -134,7 +135,7 @@ public final class Jade15_1_5ShearableBlockCollector {
             return predicate != null && predicate.test(tool);
         }
         if (condition instanceof AnyOfCondition anyOf) {
-            for (LootItemCondition child : values(ANY_OF_TERMS, anyOf)) {
+            for (LootItemCondition child : Jade15_1_5ShearableBlockCollector.<LootItemCondition>values(ANY_OF_TERMS, anyOf)) {
                 if (isCorrectConditions(List.of(child), tool)) {
                     return true;
                 }
