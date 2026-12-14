@@ -32,9 +32,9 @@ class Jade21EntityRequestCodecTest {
         assertEquals(47, request.entityId());
         assertEquals(-1, request.partIndex());
         assertTrue(request.syncData().isEmpty());
-        assertEquals(1.25f, request.hitVector().x);
-        assertEquals(64.5f, request.hitVector().y);
-        assertEquals(-3.75f, request.hitVector().z);
+        assertEquals(1.25f, request.hitVector().x());
+        assertEquals(64.5f, request.hitVector().y());
+        assertEquals(-3.75f, request.hitVector().z());
         assertEquals(java.util.List.of(Jade21EntityRequestCodec.MOB_GROWTH_PROVIDER_INDEX),
                 request.providerIndices());
     }

@@ -7,7 +7,7 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
-import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /** Decoder for Jade 21.1.6 EntityAccessorImpl.SyncData and RequestEntityPacket.CODEC at commit 31563859c116507babfe2824fe34979a597cab5b. */
 public final class Jade21EntityRequestCodec {
@@ -30,7 +30,7 @@ public final class Jade21EntityRequestCodec {
             boolean showDetails = ByteBufCodecs.BOOL.decode(input);
             int entityId = ByteBufCodecs.VAR_INT.decode(input);
             int partIndex = ByteBufCodecs.VAR_INT.decode(input);
-            Vector3f hitVector = ByteBufCodecs.VECTOR3F.decode(input);
+            Vector3fc hitVector = ByteBufCodecs.VECTOR3F.decode(input);
             CompoundTag syncData = ByteBufCodecs.COMPOUND_TAG.decode(input);
             if (entityId < 0) {
                 throw new IllegalArgumentException("Negative Jade entity id: " + entityId);
@@ -40,7 +40,7 @@ public final class Jade21EntityRequestCodec {
             if (partIndex != -1) {
                 throw new IllegalArgumentException("Unsupported Jade entity part index: " + partIndex);
             }
-            if (!Float.isFinite(hitVector.x) || !Float.isFinite(hitVector.y) || !Float.isFinite(hitVector.z)) {
+            if (!Float.isFinite(hitVector.x()) || !Float.isFinite(hitVector.y()) || !Float.isFinite(hitVector.z())) {
                 throw new IllegalArgumentException("Non-finite Jade entity hit vector");
             }
             int count = input.readVarInt();
@@ -78,7 +78,7 @@ public final class Jade21EntityRequestCodec {
             boolean showDetails,
             int entityId,
             int partIndex,
-            Vector3f hitVector,
+            Vector3fc hitVector,
             CompoundTag syncData,
             List<Integer> providerIndices) {
     }
