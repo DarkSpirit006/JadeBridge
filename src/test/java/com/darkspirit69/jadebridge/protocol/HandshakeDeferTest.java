@@ -8,6 +8,7 @@ import com.darkspirit69.jadebridge.Settings;
 import com.darkspirit69.jadebridge.TestEnv;
 import com.darkspirit69.jadebridge.provider.ProviderRegistry;
 import com.darkspirit69.jadebridge.session.SessionManager;
+import com.darkspirit69.jadebridge.shearable.ShearableState;
 import io.netty.buffer.Unpooled;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
@@ -86,9 +87,32 @@ class HandshakeDeferTest {
         assertTrue(sent.isEmpty(), "a reply held for a player who left must never be sent");
     }
 
+    @Test
+    void invalidShearableSnapshotDoesNotEstablishASessionOrQueueAnEmptyReply() {
+        Set<String> channels = new HashSet<>(Set.of(JadeProtocol.CHANNEL_SERVER_HANDSHAKE));
+        List<Sent> sent = new ArrayList<>();
+        Player player = player(channels, sent);
+        SessionManager sessions = new SessionManager();
+        ShearableState shearables = new ShearableState();
+        HandshakeHandler handler = new HandshakeHandler(
+                plugin(), new Settings(), new ProviderRegistry(), sessions, shearables);
+
+        handler.handle(player, utf8("9"));
+        assertEquals(0, sessions.activeSessions());
+        assertTrue(sent.isEmpty());
+        handler.flushPendingReply(player);
+        assertTrue(sent.isEmpty(), "an invalid handshake must not leave a queued empty reply");
+
+        shearables.replace(List.of(1));
+        handler.handle(player, utf8("9"));
+        assertEquals(1, sessions.activeSessions());
+        assertEquals(1, sent.size());
+    }
+
     private static HandshakeHandler handler() {
-        return new HandshakeHandler(plugin(), new Settings(), new ProviderRegistry(), new SessionManager(),
-                new com.darkspirit69.jadebridge.shearable.ShearableState());
+        ShearableState shearables = new ShearableState();
+        shearables.replace(List.of(1));
+        return new HandshakeHandler(plugin(), new Settings(), new ProviderRegistry(), new SessionManager(), shearables);
     }
 
     static byte[] utf8(String value) {

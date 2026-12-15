@@ -3,6 +3,7 @@ package com.darkspirit69.jadebridge.util;
 import com.darkspirit69.jadebridge.ResourceId;
 import com.darkspirit69.jadebridge.effect.EffectClock;
 import java.util.Objects;
+import java.util.UUID;
 import org.bukkit.NamespacedKey;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -24,18 +25,20 @@ public final class EffectTimes implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPotionEffect(EntityPotionEffectEvent event) {
-        if (event.getAction() == EntityPotionEffectEvent.Action.CHANGED && !event.isOverride()) {
+        apply(event.getAction(), event.isOverride(), event.getEntity().getUniqueId(),
+                effectId(event.getModifiedType()), System.currentTimeMillis());
+    }
+
+    void apply(EntityPotionEffectEvent.Action action, boolean override, UUID entityId,
+            @Nullable ResourceId effect, long nowMillis) {
+        if ((action == EntityPotionEffectEvent.Action.CHANGED && !override) || effect == null) {
             return;
         }
-        ResourceId effect = effectId(event.getModifiedType());
-        if (effect == null) {
-            return;
-        }
-        var entityId = event.getEntity().getUniqueId();
-        long now = System.currentTimeMillis();
-        switch (event.getAction()) {
-            case ADDED -> clock.added(entityId, effect, now);
-            case CHANGED -> clock.changed(entityId, effect, now);
+        switch (action) {
+            case ADDED -> clock.added(entityId, effect, nowMillis);
+            case CHANGED -> clock.changed(entityId, effect, nowMillis);
+            // Paper/Spigot fire CLEARED once per old effect. Removing only that key
+            // preserves clocks for other effects whose clear event was cancelled.
             case REMOVED, CLEARED -> clock.removed(entityId, effect);
             default -> {
             }

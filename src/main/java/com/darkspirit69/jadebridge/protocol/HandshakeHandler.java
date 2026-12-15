@@ -69,10 +69,21 @@ public final class HandshakeHandler {
             return;
         }
 
+        ShearableState.Snapshot shearableSnapshot = shearables.snapshot();
+        if (!shearableSnapshot.valid()) {
+            // Never turn an unfinished/failed registry collection into a valid empty
+            // shearable list: Jade sends its handshake once and would keep that state.
+            if (settings.isDebug()) {
+                plugin.getLogger().warning("Rejected Jade handshake from " + player.getName()
+                        + ": shearable registry snapshot is not ready");
+            }
+            return;
+        }
+
         sessions.establish(player.getUniqueId(), version, settings);
         byte[] body = ServerHandshake.encode(
                 settings.configOverrides(),
-                shearables.snapshot().blockIds(),
+                shearableSnapshot.blockIds(),
                 providers.blockProviderIds(),
                 providers.entityProviderIds());
         if (player.getListeningPluginChannels().contains(JadeProtocol.CHANNEL_SERVER_HANDSHAKE)) {

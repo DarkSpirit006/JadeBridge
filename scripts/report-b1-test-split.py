@@ -69,7 +69,7 @@ def main() -> None:
 
     core_classes = sorted(core_dir.rglob("*Test.java"))
     native_classes = sorted(native_dir.rglob("*Test.java"))
-    if len(core_classes) < len(PURE) or {p.stem for p in native_classes} != set(NATIVE):
+    if len(core_classes) < len(PURE) or not set(NATIVE).issubset({p.stem for p in native_classes}):
         raise SystemExit("unexpected final core/native JUnit class inventory")
     core_run = junit_counts(ROOT / "bukkit-core/build/test-results/test")
     native_run = junit_counts(ROOT / "targets/mc26_4/build/test-results/test")

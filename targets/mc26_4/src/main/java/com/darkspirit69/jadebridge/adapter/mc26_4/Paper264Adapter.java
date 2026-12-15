@@ -73,6 +73,8 @@ public final class Paper264Adapter implements JadeAdapter, Listener {
         manager.registerEvents(effectTimes, plugin);
 
         enabled = true;
+        // Nested/experimental plugins can enable after ServerLoadEvent has fired.
+        recomputeShearableBlocks();
         plugin.getLogger().info("Paper 26.4 Jade adapter registered: " + providers.blockProviderCount()
                 + " block and " + providers.entityProviderCount() + " entity providers, Jade protocol "
                 + JadeProtocol.protocolVersion());
@@ -145,7 +147,7 @@ public final class Paper264Adapter implements JadeAdapter, Listener {
                     + " shearable blocks for the Jade handshake");
         } catch (Exception e) {
             plugin.getLogger().log(Level.WARNING,
-                    "Could not collect shearable blocks; the handshake will carry an empty list", e);
+                    "Could not collect shearable blocks; Jade handshakes will be rejected until a valid snapshot is collected", e);
         }
     }
 }

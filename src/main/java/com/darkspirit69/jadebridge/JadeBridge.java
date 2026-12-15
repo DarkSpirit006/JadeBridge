@@ -296,7 +296,7 @@ public final class JadeBridge extends JavaPlugin implements Listener {
             shearables.replace(collected);
             getSLF4JLogger().info("Collected " + collected.size() + " shearable blocks for the Jade handshake");
         } catch (Exception e) {
-            getSLF4JLogger().warn("Could not collect shearable blocks; the handshake will carry an empty list", e);
+            getSLF4JLogger().warn("Could not collect shearable blocks; Jade handshakes will be rejected until a valid snapshot is collected", e);
         }
     }
 
