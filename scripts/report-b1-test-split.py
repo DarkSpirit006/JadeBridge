@@ -65,6 +65,29 @@ def junit_suites(directory: Path) -> dict[str, ET.Element]:
     return suites
 
 
+def verify_era26_4_suite(forbidden: tuple[str, ...]) -> tuple[list[Path], tuple[int, int, int, int]]:
+    era_source_dir = ROOT / "bukkit-plugin/src/era26_4/java/com/darkspirit69/jadebridge/bukkit/era26_4"
+    era_test_dir = ROOT / "bukkit-plugin/src/era26_4Test/java/com/darkspirit69/jadebridge/bukkit/era26_4"
+    era_classes = sorted(era_test_dir.rglob("*Test.java"))
+    if {path.stem for path in era_classes} != set(B2A_ROWS):
+        raise SystemExit("B2a era JUnit inventory does not match the eight rows plus manifest suite")
+    for source_root in (era_source_dir, era_test_dir):
+        for source in source_root.rglob("*.java"):
+            text = source.read_text(encoding="utf-8")
+            if any(token in text for token in forbidden):
+                raise SystemExit(f"B2a era source leaked a native dependency: {source}")
+    era_xml_dir = ROOT / "bukkit-plugin/build/test-results/era26_4Test"
+    era_run = junit_counts(era_xml_dir)
+    expected_suites = {f"com.darkspirit69.jadebridge.bukkit.era26_4.{name}" for name in B2A_ROWS}
+    era_suites = junit_suites(era_xml_dir)
+    if set(era_suites) != expected_suites:
+        raise SystemExit(f"B2a XML suites {sorted(era_suites)} do not match source inventory")
+    for name, suite in era_suites.items():
+        if int(suite.attrib.get("tests", "0")) < 1:
+            raise SystemExit(f"B2a per-row suite executed zero tests: {name}")
+    return era_classes, era_run
+
+
 def main() -> None:
     core_dir = ROOT / "bukkit-core/src/test/java/com/darkspirit69/jadebridge"
     native_dir = ROOT / "src/test/java/com/darkspirit69/jadebridge"
@@ -98,25 +121,7 @@ def main() -> None:
     core_run = junit_counts(ROOT / "bukkit-core/build/test-results/test")
     native_run = junit_counts(ROOT / "targets/mc26_4/build/test-results/test")
     plugin_run = junit_counts(ROOT / "bukkit-plugin/build/test-results/test")
-    era_source_dir = ROOT / "bukkit-plugin/src/era26_4/java/com/darkspirit69/jadebridge/bukkit/era26_4"
-    era_test_dir = ROOT / "bukkit-plugin/src/era26_4Test/java/com/darkspirit69/jadebridge/bukkit/era26_4"
-    era_classes = sorted(era_test_dir.rglob("*Test.java"))
-    if {path.stem for path in era_classes} != set(B2A_ROWS):
-        raise SystemExit("B2a era JUnit inventory does not match the eight rows plus manifest suite")
-    for source_root in (era_source_dir, era_test_dir):
-        for source in source_root.rglob("*.java"):
-            text = source.read_text(encoding="utf-8")
-            if any(token in text for token in forbidden):
-                raise SystemExit(f"B2a era source leaked a native dependency: {source}")
-    era_xml_dir = ROOT / "bukkit-plugin/build/test-results/era26_4Test"
-    era_run = junit_counts(era_xml_dir)
-    expected_suites = {f"com.darkspirit69.jadebridge.bukkit.era26_4.{name}" for name in B2A_ROWS}
-    era_suites = junit_suites(era_xml_dir)
-    if set(era_suites) != expected_suites:
-        raise SystemExit(f"B2a XML suites {sorted(era_suites)} do not match source inventory")
-    for name, suite in era_suites.items():
-        if int(suite.attrib.get("tests", "0")) < 1:
-            raise SystemExit(f"B2a per-row suite executed zero tests: {name}")
+    era_classes, era_run = verify_era26_4_suite(forbidden)
     lines.extend([
         "NATIVE TestEnv: Paper/NMS bootstrap fixture helper (not a JUnit class)",
         f"Original disposition: {len(PURE)} pure JUnit + {len(NATIVE)} native JUnit + 1 native TestEnv = 19 files",

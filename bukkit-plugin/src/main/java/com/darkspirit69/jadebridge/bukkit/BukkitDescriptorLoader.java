@@ -69,7 +69,8 @@ public final class BukkitDescriptorLoader {
         }
     }
 
-    private static void requireRuntimeMatch(AdapterCoordinate selected, ObservedCoordinate observed) {
+    private static void requireRuntimeMatch(AdapterCoordinate selected, ObservedCoordinate observed)
+            throws DescriptorException {
         if (observed.artifactKind() != selected.artifactKind()
                 || observed.family() != selected.family()
                 || !observed.minecraftVersion().equals(selected.minecraftVersion())
