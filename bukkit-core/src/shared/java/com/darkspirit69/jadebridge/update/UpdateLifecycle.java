@@ -64,39 +64,45 @@ public final class UpdateLifecycle {
             if (closed || generation != requestGeneration) {
                 return;
             }
-            long now = clock.getAsLong();
-            CacheEntry cached = cacheByMinecraftVersion.get(minecraftVersion);
-            if (cached != null && now - cached.cachedAtMillis() < cacheLifetimeMillis(cached.result())) {
-                check = CompletableFuture.completedFuture(cached.result());
-            } else {
-                CompletableFuture<UpdateResult> existing = inFlightByMinecraftVersion.get(minecraftVersion);
-                if (existing != null && !existing.isDone()) {
-                    check = existing;
-                } else {
-                    CompletableFuture<UpdateResult> started = CompletableFuture.supplyAsync(
-                            () -> fetcher.apply(minecraftVersion), asyncExecutor);
-                    inFlightByMinecraftVersion.put(minecraftVersion, started);
-                    started.whenComplete((result, throwable) -> {
-                        UpdateResult toCache = (throwable != null || result == null)
-                                ? UpdateResult.checkFailed(minecraftVersion) : result;
-                        synchronized (UpdateLifecycle.this) {
-                            inFlightByMinecraftVersion.remove(minecraftVersion, started);
-                            if (!closed && generation == requestGeneration) {
-                                cacheByMinecraftVersion.put(
-                                        minecraftVersion, new CacheEntry(toCache, clock.getAsLong()));
-                            }
-                        }
-                    });
-                    check = started;
-                }
-            }
+            check = cachedOrStartFetch(minecraftVersion, requestGeneration);
         }
-
         check.whenComplete((result, throwable) -> {
-            UpdateResult delivered = (throwable != null || result == null)
-                    ? UpdateResult.checkFailed(minecraftVersion) : result;
+            UpdateResult delivered = resultOrFailure(minecraftVersion, result, throwable);
             dispatch(requestGeneration, () -> callback.accept(delivered));
         });
+    }
+
+    /** Caller holds this instance's monitor and has validated the request generation. */
+    private CompletableFuture<UpdateResult> cachedOrStartFetch(String minecraftVersion, long requestGeneration) {
+        CacheEntry cached = cacheByMinecraftVersion.get(minecraftVersion);
+        if (isFresh(cached, clock.getAsLong())) {
+            return CompletableFuture.completedFuture(cached.result());
+        }
+        CompletableFuture<UpdateResult> existing = inFlightByMinecraftVersion.get(minecraftVersion);
+        if (existing != null && !existing.isDone()) {
+            return existing;
+        }
+        return startFetch(minecraftVersion, requestGeneration);
+    }
+
+    /** Caller holds this instance's monitor. */
+    private CompletableFuture<UpdateResult> startFetch(String minecraftVersion, long requestGeneration) {
+        CompletableFuture<UpdateResult> started = CompletableFuture.supplyAsync(
+                () -> fetcher.apply(minecraftVersion), asyncExecutor);
+        inFlightByMinecraftVersion.put(minecraftVersion, started);
+        started.whenComplete((result, throwable) -> recordCompletion(
+                minecraftVersion, requestGeneration, started, resultOrFailure(minecraftVersion, result, throwable)));
+        return started;
+    }
+
+    private void recordCompletion(String minecraftVersion, long requestGeneration,
+            CompletableFuture<UpdateResult> started, UpdateResult result) {
+        synchronized (this) {
+            inFlightByMinecraftVersion.remove(minecraftVersion, started);
+            if (!closed && generation == requestGeneration) {
+                cacheByMinecraftVersion.put(minecraftVersion, new CacheEntry(result, clock.getAsLong()));
+            }
+        }
     }
 
     private void dispatch(long expectedGeneration, Runnable delivery) {
@@ -121,6 +127,14 @@ public final class UpdateLifecycle {
             closed = true;
             clear();
         }
+    }
+
+    private static boolean isFresh(CacheEntry cached, long now) {
+        return cached != null && now - cached.cachedAtMillis() < cacheLifetimeMillis(cached.result());
+    }
+
+    private static UpdateResult resultOrFailure(String minecraftVersion, UpdateResult result, Throwable throwable) {
+        return throwable != null || result == null ? UpdateResult.checkFailed(minecraftVersion) : result;
     }
 
     private static long cacheLifetimeMillis(UpdateResult result) {

@@ -84,14 +84,23 @@ class BukkitBootstrapTest {
         @Override public String bukkitVersion() { return identity.bukkitVersion(); }
         @Override public String pluginVersion() { return "test"; }
         @Override public Logger logger() {
-            logger.setFilter(record -> { errors.add(record.getMessage()); return false; });
+            logger.setFilter(record -> {
+                errors.add(record.getMessage());
+                return false;
+            });
             return logger;
         }
         @Override public boolean isPluginInstalled(String name) { return installed.contains(name); }
         @Override public void disableSelf() { disabled = true; }
         @Override public boolean isPrimaryThread() { return true; }
-        @Override public void runSync(Runnable task) { syncTasks++; task.run(); }
-        @Override public void runAsync(Runnable task) { asyncTasks++; task.run(); }
+        @Override public void runSync(Runnable task) {
+            syncTasks++;
+            task.run();
+        }
+        @Override public void runAsync(Runnable task) {
+            asyncTasks++;
+            task.run();
+        }
         @Override public boolean hasPermission(CommandSender sender, String permission) { return true; }
         @Override public void sendPlain(CommandSender sender, String message) { plainMessages.add(message); }
     }

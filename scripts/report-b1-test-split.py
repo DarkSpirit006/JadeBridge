@@ -2,7 +2,8 @@
 """Verify and report Phase B1's audited root-test split from source and JUnit XML."""
 from pathlib import Path
 import sys
-import xml.etree.ElementTree as ET
+# Only Gradle-generated reports inside this build workspace are parsed; no external XML is accepted.
+import xml.etree.ElementTree as ET  # nosec B405
 
 ROOT = Path(__file__).resolve().parents[1]
 PURE = {
@@ -35,7 +36,8 @@ def junit_counts(directory: Path) -> tuple[int, int, int, int]:
         raise SystemExit(f"missing JUnit XML reports in {directory}")
     totals = [0, 0, 0, 0]
     for report in reports:
-        suite = ET.parse(report).getroot()
+        # Reports are generated locally by this Gradle build, never accepted as external input.
+        suite = ET.parse(report).getroot()  # nosec B314
         for index, key in enumerate(("tests", "failures", "errors", "skipped")):
             totals[index] += int(suite.attrib.get(key, "0"))
     return tuple(totals)  # type: ignore[return-value]
