@@ -68,7 +68,7 @@ jobs:
           test_reports.extend(Path('.').glob('compat-mc1_21_*/build/test-results/test/TEST-*.xml'))
           test_reports.extend(Path('compat-bootstrap').glob('build/test-results/test/TEST-*.xml'))
           test_reports.extend(Path('bukkit-core').glob('build/test-results/test/TEST-*.xml'))
-          test_reports.extend(Path('bukkit-plugin').glob('build/test-results/test/TEST-*.xml'))
+          test_reports.extend(Path('bukkit-plugin').glob('build/test-results/*/TEST-*.xml'))
           for report in test_reports:
               try:
                   suite = ET.parse(report).getroot()
@@ -109,15 +109,28 @@ jobs:
           echo "Verified operator-supplied fixture SHA-256: $actual" >> "$GITHUB_STEP_SUMMARY"
           echo "Verified optional operator-supplied fixture source; no non-Paper smoke cell was run."
 
-      - name: Compute experimental JAR checksum
+      - name: Verify reproducible experimental Paper JAR checksum
         id: experimental-hash
         shell: bash
+        env:
+          BUILD_VERSION: ${{ github.event_name == 'pull_request' && format('pr.{0}', github.event.pull_request.number) || '' }}
         run: |
+          set -euo pipefail
           jar=build/experimental/JadeBridge-experimental-universal.jar
           test -s "$jar"
-          digest=$(sha256sum "$jar" | awk '{print $1}')
-          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
-          echo "Experimental universal JAR SHA-256: $digest" >> "$GITHUB_STEP_SUMMARY"
+          first=$(sha256sum "$jar" | awk '{print $1}')
+          gradle_args=(--no-build-cache)
+          if [ -n "$BUILD_VERSION" ]; then
+            gradle_args+=("-Pversion=$BUILD_VERSION")
+          fi
+          rm -f "$jar"
+          bash ./gradlew :experimentalUniversalJar "${gradle_args[@]}"
+          second=$(sha256sum "$jar" | awk '{print $1}')
+          test "$first" = "$second"
+          mkdir -p build/reports
+          printf '%s  %s\n' "$second" "$(basename "$jar")" > build/reports/experimental-universal.sha256
+          echo "sha256=$second" >> "$GITHUB_OUTPUT"
+          echo "Experimental universal Paper JAR SHA-256 (reproducible rebuild verified): $second" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Report B1 pure-core / native test split
         shell: bash
@@ -128,9 +141,9 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           lines = Path('build/reports/b1-test-split.txt').read_text(encoding='utf-8').splitlines()
-          message = '\n'.join(lines[-6:])
+          message = '\n'.join(lines[-8:])
           escaped = message.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
-          print(f'::notice title=Phase B1 XML test counts::{escaped}')
+          print(f'::notice title=Phase B1/B2a XML test counts::{escaped}')
           PY
 
       - name: Verify reproducible Bukkit B1 skeleton and JVM-only probes
@@ -164,6 +177,56 @@ jobs:
           echo "Experimental Bukkit B1 skeleton SHA-256 (reproducible rebuild verified): $second" >> "$GITHUB_STEP_SUMMARY"
           echo 'Bukkit evidence is JVM-only packaging/parser/conflict proof; no non-Paper server or client was run.' >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Validate non-Paper harness inputs and JVM-only Bukkit disabled paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n scripts/smoke-experimental-platform.sh
+          expect_reject() {
+            local expected="$1"
+            shift
+            local log="$RUNNER_TEMP/harness-negative.log"
+            if env "$@" >"$log" 2>&1; then
+              echo "Harness input unexpectedly accepted; expected: $expected" >&2
+              exit 1
+            fi
+            grep -Fq "$expected" "$log" || { cat "$log" >&2; exit 1; }
+            printf 'PASS harness rejection: %s\n' "$expected"
+          }
+          base=(EXPECTED_MINECRAFT=26.4 EXPECTED_JAVA=25 EXPECT_ADAPTER=disabled)
+          expect_reject 'Paperclip is only valid for SERVER_PLATFORM=paper' \
+            SERVER_PLATFORM=spigot SERVER_BOOTSTRAP_KIND=paperclip "${base[@]}" \
+            scripts/smoke-experimental-platform.sh --jvm-dry-run
+          expect_reject 'Paperclip is only valid for SERVER_PLATFORM=paper' \
+            SERVER_PLATFORM=craftbukkit SERVER_BOOTSTRAP_KIND=paperclip "${base[@]}" \
+            scripts/smoke-experimental-platform.sh --jvm-dry-run
+          expect_reject 'must use EXPECT_ADAPTER=disabled' \
+            SERVER_PLATFORM=spigot SERVER_BOOTSTRAP_KIND=direct-jar \
+            EXPECTED_MINECRAFT=26.4 EXPECTED_JAVA=25 EXPECT_ADAPTER=active \
+            scripts/smoke-experimental-platform.sh --jvm-dry-run
+          expect_reject 'Set SERVER_JAR' \
+            SERVER_PLATFORM=craftbukkit SERVER_BOOTSTRAP_KIND=direct-jar "${base[@]}" \
+            scripts/smoke-experimental-platform.sh
+          expect_reject 'Set EULA_ACCEPTED=yes' \
+            SERVER_PLATFORM=spigot SERVER_BOOTSTRAP_KIND=direct-jar "${base[@]}" \
+            SERVER_JAR=/not-supplied.jar SERVER_JAR_SHA256=0000000000000000000000000000000000000000000000000000000000000000 \
+            EXPERIMENTAL_PLUGIN_JAR=/not-supplied.jar EXPERIMENTAL_PLUGIN_SHA256=0000000000000000000000000000000000000000000000000000000000000000 \
+            scripts/smoke-experimental-platform.sh
+          expect_reject 'Expected SHA-256 values must contain exactly 64 hexadecimal characters' \
+            SERVER_PLATFORM=spigot SERVER_BOOTSTRAP_KIND=direct-jar "${base[@]}" EULA_ACCEPTED=yes \
+            SERVER_JAR=gradlew SERVER_JAR_SHA256=invalid \
+            EXPERIMENTAL_PLUGIN_JAR=gradlew EXPERIMENTAL_PLUGIN_SHA256=0000000000000000000000000000000000000000000000000000000000000000 \
+            scripts/smoke-experimental-platform.sh
+          for platform in spigot craftbukkit; do
+            env SERVER_PLATFORM="$platform" SERVER_BOOTSTRAP_KIND=direct-jar "${base[@]}" \
+              scripts/smoke-experimental-platform.sh --jvm-dry-run
+          done
+          {
+            echo 'Bukkit harness JVM dry-runs: spigot + craftbukkit direct-jar / EXPECT_ADAPTER=disabled PASS.'
+            echo 'Negative Paperclip, active-adapter, missing-JAR, EULA, and SHA-256 input gates PASS.'
+            echo 'No non-Paper server, plugin classloader, world, or Jade client was started.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - uses: ./.github/actions/find-jar
         id: jars
 
@@ -174,6 +237,7 @@ jobs:
             ${{ steps.jars.outputs.paths }}
             ${{ steps.jars.outputs.manifest }}
             build/experimental/JadeBridge-experimental-universal.jar
+            build/reports/experimental-universal.sha256
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
@@ -185,6 +249,10 @@ jobs:
             bukkit-plugin/build/reports/bukkit-rejection-probes.txt
             bukkit-plugin/build/reports/bukkit-artifact-audit.txt
             bukkit-plugin/build/test-results/test/TEST-*.xml
+            bukkit-plugin/build/test-results/era26_4Test/TEST-*.xml
+            bukkit-plugin/build/reports/era26_4-classfile-audit.txt
+            bukkit-plugin/build/reports/era26_4-test-classpath.txt
+            bukkit-plugin/build/reports/harness/**
             bukkit-core/build/reports/core-artifact-audit.txt
             bukkit-core/build/reports/core-test-classpath.txt
             bukkit-core/build/test-results/test/TEST-*.xml

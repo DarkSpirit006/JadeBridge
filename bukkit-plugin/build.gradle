@@ -6,7 +6,7 @@ plugins {
 
 group = rootProject.group
 version = rootProject.version
-description = 'Unregistered experimental B1 Bukkit-family skeleton; exact-coordinate default-denied selector'
+description = 'Unregistered experimental Bukkit-family skeleton with fail-closed selector and lazy B2a 26.4 era pack'
 
 evaluationDependsOn(':bukkit-core')
 
@@ -22,6 +22,17 @@ java {
     toolchain.languageVersion = JavaLanguageVersion.of(21)
 }
 
+sourceSets {
+    era26_4 {
+        java.srcDir 'src/era26_4/java'
+    }
+    era26_4Test {
+        java.srcDir 'src/era26_4Test/java'
+        compileClasspath += sourceSets.era26_4.output
+        runtimeClasspath += sourceSets.era26_4.output
+    }
+}
+
 dependencies {
     implementation project(':bukkit-core')
     compileOnly('org.spigotmc:spigot-api:1.21.1-R0.1-SNAPSHOT') { transitive = false }
@@ -30,6 +41,23 @@ dependencies {
     testImplementation platform('org.junit:junit-bom:6.1.3')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+    era26_4Implementation project(':bukkit-core')
+    era26_4CompileOnly('org.spigotmc:spigot-api:26.4-R0.1-SNAPSHOT') { transitive = false }
+    era26_4TestImplementation project(':bukkit-core')
+    era26_4TestImplementation('org.spigotmc:spigot-api:26.4-R0.1-SNAPSHOT') { transitive = false }
+    era26_4TestRuntimeOnly('org.spigotmc:spigot-api:26.4-R0.1-SNAPSHOT') { transitive = false }
+    era26_4TestImplementation platform('org.junit:junit-bom:6.1.3')
+    era26_4TestImplementation 'org.junit.jupiter:junit-jupiter'
+    era26_4TestRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+def toolchains = extensions.getByType(org.gradle.jvm.toolchain.JavaToolchainService)
+def eraCompiler = toolchains.compilerFor {
+    languageVersion = JavaLanguageVersion.of(25)
+}
+def eraLauncher = toolchains.launcherFor {
+    languageVersion = JavaLanguageVersion.of(25)
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -45,6 +73,25 @@ def verifyPluginSources = tasks.register('verifyBukkitPluginSources') {
 }
 tasks.named('compileJava') { dependsOn(verifyPluginSources) }
 
+def verifyEra26_4Sources = tasks.register('verifyEra26_4Sources') {
+    group = 'verification'
+    doLast {
+        sourceSets.era26_4.java.srcDirs.each { JadeBridgeBytecodeAudit.verifySources(it) }
+        sourceSets.era26_4Test.java.srcDirs.each { JadeBridgeBytecodeAudit.verifySources(it) }
+    }
+}
+
+tasks.named('compileEra26_4Java', JavaCompile) {
+    description = 'Compiles the isolated 26.4 Bukkit API era pack on JDK 25 to Java 21 bytecode.'
+    javaCompiler = eraCompiler
+    dependsOn(verifyEra26_4Sources)
+}
+
+tasks.named('compileEra26_4TestJava', JavaCompile) {
+    description = 'Compiles B2a pure-provider tests on JDK 25 to Java 21 bytecode.'
+    javaCompiler = eraCompiler
+}
+
 tasks.named('processResources', ProcessResources) {
     def props = [version: project.version.toString()]
     inputs.properties(props)
@@ -57,19 +104,101 @@ tasks.named('jar', Jar) {
     preserveFileTimestamps = false
     reproducibleFileOrder = true
     duplicatesStrategy = DuplicatesStrategy.FAIL
-    dependsOn(':bukkit-core:classes')
+    dependsOn(':bukkit-core:classes', tasks.named('era26_4Classes'))
     from(project(':bukkit-core').sourceSets.main.output)
+    from(sourceSets.era26_4.output)
+}
+
+def era26_4Test = tasks.register('era26_4Test', Test) {
+    group = 'verification'
+    description = 'Runs JDK-25-hosted Bukkit-only tests for the eight B2a 26.4 providers and partial manifest.'
+    javaLauncher = eraLauncher
+    testClassesDirs = sourceSets.era26_4Test.output.classesDirs
+    classpath = sourceSets.era26_4Test.runtimeClasspath
+    useJUnitPlatform()
+    testLogging {
+        events 'failed', 'skipped'
+        exceptionFormat = 'full'
+    }
+}
+
+def verifyEra26_4TestClasspath = tasks.register('verifyEra26_4TestClasspath') {
+    group = 'verification'
+    dependsOn(tasks.named('era26_4TestClasses'))
+    def report = layout.buildDirectory.file('reports/era26_4-test-classpath.txt')
+    outputs.file(report)
+    doLast {
+        def forbiddenNames = /(?i).*(paper|paperweight|craftbukkit|minecraft-server|mojang|netty|adventure|slf4j|bstats|guava|gson|snakeyaml).*/
+        def files = (configurations.era26_4TestCompileClasspath.resolve()
+                + configurations.era26_4TestRuntimeClasspath.resolve()).unique()
+        if (files.count { it.name.startsWith('spigot-api-26.4-R0.1') } != 1
+                || files.any { it.name.startsWith('spigot-api-') && !it.name.startsWith('spigot-api-26.4-R0.1') }) {
+            throw new GradleException('era26_4 tests must resolve exactly the 26.4 R0.1 Bukkit API and no older API')
+        }
+        def lines = ['Resolved :bukkit-plugin era26_4 test artifacts (Bukkit API + JDK/JUnit only):']
+        files.each { file ->
+            if (file.name ==~ forbiddenNames) {
+                throw new GradleException("Forbidden era26_4 test dependency: ${file}")
+            }
+            if (file.isFile() && file.name.endsWith('.jar')) {
+                def zip = new java.util.zip.ZipFile(file)
+                try {
+                    def entries = zip.entries()
+                    while (entries.hasMoreElements()) {
+                        def name = entries.nextElement().name
+                        if (['net/minecraft/', 'org/bukkit/craftbukkit/', 'io/papermc/',
+                             'io/netty/', 'net/kyori/', 'org/slf4j/'].any { name.startsWith(it) }) {
+                            throw new GradleException("Forbidden class ${name} in era26_4 dependency ${file.name}")
+                        }
+                    }
+                } finally {
+                    zip.close()
+                }
+            }
+            lines << "  ${file.name}"
+        }
+        report.get().asFile.with { file -> file.parentFile.mkdirs(); file.setText(lines.join('\n') + '\n', 'UTF-8') }
+        logger.lifecycle("Verified era26_4 test classpath: ${files.size()} artifacts; report ${report.get().asFile}")
+    }
+}
+era26_4Test.configure { dependsOn(verifyEra26_4TestClasspath) }
+
+def verifyEra26_4Classes = tasks.register('verifyEra26_4Classes') {
+    group = 'verification'
+    dependsOn(tasks.named('classes'), tasks.named('era26_4Classes'), tasks.named('era26_4TestClasses'))
+    def report = layout.buildDirectory.file('reports/era26_4-classfile-audit.txt')
+    outputs.file(report)
+    doLast {
+        def lines = []
+        lines.addAll(JadeBridgeBytecodeAudit.verifyClassDirectory(
+                layout.buildDirectory.dir('classes/java/era26_4').get().asFile, true))
+        lines.addAll(JadeBridgeBytecodeAudit.verifyClassDirectory(
+                layout.buildDirectory.dir('classes/java/era26_4Test').get().asFile, true))
+        lines << JadeBridgeBytecodeAudit.verifyNoSymbolicClassPrefix(
+                layout.buildDirectory.dir('classes/java/main').get().asFile,
+                'com/darkspirit69/jadebridge/bukkit/era26_4/')
+        report.get().asFile.with { file -> file.parentFile.mkdirs(); file.setText(lines.join('\n') + '\n', 'UTF-8') }
+        lines.each { logger.lifecycle(it) }
+    }
 }
 
 def verifyBukkitJar = tasks.register('verifyBukkitJar') {
     group = 'verification'
-    dependsOn(tasks.named('jar'))
+    dependsOn(tasks.named('jar'), verifyEra26_4Classes)
     def report = layout.buildDirectory.file('reports/bukkit-artifact-audit.txt')
     outputs.file(report)
     doLast {
-        def lines = JadeBridgeBytecodeAudit.verifyJar(
-                tasks.named('jar').get().archiveFile.get().asFile, true, true)
-        lines << 'Registered Bukkit-family adapters: 0 (B1 static selector is intentionally empty)'
+        def mainResources = sourceSets.main.resources.srcDirs
+        mainResources.each { root ->
+            fileTree(root).matching { include '**/descriptors-*.properties' }.files.each { descriptor ->
+                throw new GradleException("Populated production descriptor is forbidden: ${descriptor}")
+            }
+        }
+        def artifact = tasks.named('jar').get().archiveFile.get().asFile
+        def lines = JadeBridgeBytecodeAudit.verifyJar(artifact, true, true)
+        lines << JadeBridgeBytecodeAudit.verifyNoDescriptorEntries(artifact)
+        lines << 'Registered Bukkit-family adapters: 0 (static selector and evidence registry remain default-denied)'
+        lines << 'Packaged lazy era26_4 providers: 8 (3 block rows, 5 entity rows; metadata-only catalog)'
         report.get().asFile.with { file -> file.parentFile.mkdirs(); file.setText(lines.join('\n') + '\n', 'UTF-8') }
         lines.each { logger.lifecycle(it) }
     }
@@ -77,7 +206,7 @@ def verifyBukkitJar = tasks.register('verifyBukkitJar') {
 
 def bukkitRejectionProbes = tasks.register('bukkitRejectionProbes', JavaExec) {
     group = 'verification'
-    description = 'Runs JVM-only identity and bidirectional artifact-conflict probes; no server is started.'
+    description = 'Runs JVM-only identity, coordinate, descriptor, harness, and artifact-conflict probes; no server starts.'
     dependsOn(tasks.named('testClasses'))
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'com.darkspirit69.jadebridge.bukkit.BukkitRejectionProbe'
@@ -93,6 +222,18 @@ def bukkitRejectionProbes = tasks.register('bukkitRejectionProbes', JavaExec) {
     }
 }
 
+def bukkitHarnessDryRunProbe = tasks.register('bukkitHarnessDryRunProbe', JavaExec) {
+    group = 'verification'
+    description = 'Runs shell-compatible synthetic Spigot/CraftBukkit disabled-path probes on JDK 25; no server starts.'
+    dependsOn(tasks.named('testClasses'))
+    classpath = sourceSets.test.runtimeClasspath
+    javaLauncher = eraLauncher
+    mainClass = 'com.darkspirit69.jadebridge.bukkit.BukkitHarnessDryRunProbe'
+    systemProperty 'jadebridge.probe.platform', (project.findProperty('probePlatform') ?: 'all').toString()
+    systemProperty 'jadebridge.probe.minecraft', (project.findProperty('probeMinecraft') ?: '26.4').toString()
+    systemProperty 'jadebridge.probe.java', (project.findProperty('probeJava') ?: '25').toString()
+}
+
 tasks.named('test', Test) {
     useJUnitPlatform()
     testLogging {
@@ -102,5 +243,6 @@ tasks.named('test', Test) {
 }
 
 tasks.named('check') {
-    dependsOn(verifyBukkitJar, bukkitRejectionProbes)
+    dependsOn(verifyBukkitJar, bukkitRejectionProbes, bukkitHarnessDryRunProbe,
+            era26_4Test, verifyEra26_4TestClasspath)
 }

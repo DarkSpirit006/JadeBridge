@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Platform-parameterized runtime smoke. The existing Paper script remains the control path.
-# Non-Paper fixtures are supplied by operators; this script never downloads a server binary.
+# Platform-parameterized runtime smoke plus JVM-only Bukkit bootstrap dry-runs.
+# The existing Paper script remains the control path; no server binary is downloaded here.
 set -Eeuo pipefail
 
 usage() {
@@ -11,42 +11,50 @@ Paper control path (unchanged):
     EXPECTED_MINECRAFT=26.4 EXPECTED_JAVA=25 EXPECT_ADAPTER=active \
     ./scripts/smoke-experimental-platform.sh
 
-Operator-supplied non-Paper negative probe:
+JVM-only Bukkit coordinate/bootstrap dry-run (no server, EULA, world, or runtime claim):
+  SERVER_PLATFORM=spigot SERVER_BOOTSTRAP_KIND=direct-jar \
+    EXPECTED_MINECRAFT=26.4 EXPECTED_JAVA=25 EXPECT_ADAPTER=disabled \
+    ./scripts/smoke-experimental-platform.sh --jvm-dry-run
+  # Repeat with SERVER_PLATFORM=craftbukkit. Gradle supplies the JDK 25 probe launcher.
+
+Operator-supplied non-Paper negative server probe:
   SERVER_PLATFORM=purpur SERVER_BOOTSTRAP_KIND=direct-jar \
     SERVER_JAR=/path/server.jar SERVER_JAR_SHA256=<sha256> \
     EXPERIMENTAL_PLUGIN_JAR=/path/plugin.jar EXPERIMENTAL_PLUGIN_SHA256=<sha256> \
     EULA_ACCEPTED=yes EXPECTED_MINECRAFT=26.4 EXPECTED_JAVA=25 \
     EXPECT_ADAPTER=disabled ./scripts/smoke-experimental-platform.sh
 
-SERVER_PLATFORM is paper|purpur|folia|spigot|craftbukkit. Non-Paper probes require
-SERVER_BOOTSTRAP_KIND=direct-jar, which explicitly identifies the supplied executable JAR
-bootstrap; Paperclip Mojang input/hash validation is performed only by the Paperclip control
-path. EXPECT_ADAPTER=disabled requires the exact selector rejection marker and forbids adapter
-activation. Set SMOKE_OUTPUT_DIR to retain each cell's server files, log, hashes, and metadata.
+SERVER_PLATFORM is paper|purpur|folia|spigot|craftbukkit. Every non-Paper path requires
+SERVER_BOOTSTRAP_KIND=direct-jar; Paperclip inputs are valid only on the Paper control path.
+Real non-Paper probes require operator JARs, exact SHA-256 values, and EULA_ACCEPTED=yes.
+EXPECT_ADAPTER=disabled requires the family-specific selector rejection marker and forbids
+activation. Set SMOKE_OUTPUT_DIR to retain logs and metadata. JVM dry-runs default to
+bukkit-plugin/build/reports/harness/<platform>-<MC>-jvm-dry-run.
 EOF
 }
 
-if [[ ${1:-} == --help || $# -gt 0 ]]; then usage; exit 0; fi
+jvm_dry_run=0
+case ${1:-} in
+  --help|-h) usage; exit 0 ;;
+  --jvm-dry-run) jvm_dry_run=1; shift ;;
+  '') ;;
+  *) usage >&2; exit 2 ;;
+esac
+[[ $# -eq 0 ]] || { usage >&2; exit 2; }
 : "${SERVER_PLATFORM:?Set SERVER_PLATFORM=paper|purpur|folia|spigot|craftbukkit}"
 case "$SERVER_PLATFORM" in
   paper)
+    [[ $jvm_dry_run == 0 ]] || { echo 'The Paper control path has no Bukkit JVM dry-run mode' >&2; exit 2; }
     exec "$(dirname "$0")/smoke-experimental-paper.sh"
     ;;
   purpur|folia|spigot|craftbukkit) ;;
   *) echo 'SERVER_PLATFORM must be paper, purpur, folia, spigot, or craftbukkit' >&2; exit 2 ;;
 esac
 : "${SERVER_BOOTSTRAP_KIND:?Set SERVER_BOOTSTRAP_KIND=direct-jar for a non-Paperclip bootstrap}"
-[[ $SERVER_BOOTSTRAP_KIND == direct-jar || $SERVER_BOOTSTRAP_KIND == paperclip ]] || {
-  echo 'Set SERVER_BOOTSTRAP_KIND=direct-jar or paperclip explicitly; unsupported bootstrap kinds are not guessed' >&2
+[[ $SERVER_BOOTSTRAP_KIND == direct-jar ]] || {
+  echo 'Non-Paper probes require SERVER_BOOTSTRAP_KIND=direct-jar; Paperclip is only valid for SERVER_PLATFORM=paper' >&2
   exit 2
 }
-if [[ $SERVER_BOOTSTRAP_KIND == paperclip ]]; then
-  : "${PAPERCLIP_MOJANG_JAR:?Paperclip bootstrap requires PAPERCLIP_MOJANG_JAR}"
-fi
-: "${SERVER_JAR:?Set SERVER_JAR to the operator-supplied server JAR}"
-: "${SERVER_JAR_SHA256:?Set SERVER_JAR_SHA256 to its expected SHA-256}"
-: "${EXPERIMENTAL_PLUGIN_JAR:?Set EXPERIMENTAL_PLUGIN_JAR to the combined plugin JAR}"
-: "${EXPERIMENTAL_PLUGIN_SHA256:?Set EXPERIMENTAL_PLUGIN_SHA256 to its expected SHA-256}"
 : "${EXPECTED_MINECRAFT:?Set EXPECTED_MINECRAFT to the exact server version}"
 : "${EXPECTED_JAVA:?Set EXPECTED_JAVA to the required Java feature version}"
 : "${EXPECT_ADAPTER:?Set EXPECT_ADAPTER=disabled for an unqualified-family negative probe}"
@@ -54,6 +62,43 @@ fi
   echo 'No non-Paper tuple is qualified; non-Paper probes must use EXPECT_ADAPTER=disabled' >&2
   exit 2
 }
+
+if [[ $jvm_dry_run == 1 ]]; then
+  [[ $SERVER_PLATFORM == spigot || $SERVER_PLATFORM == craftbukkit ]] || {
+    echo '--jvm-dry-run exercises only the Bukkit-family spigot and craftbukkit selectors' >&2
+    exit 2
+  }
+  [[ $EXPECTED_JAVA =~ ^[0-9]+$ ]] || { echo 'EXPECTED_JAVA must be a numeric Java feature version' >&2; exit 2; }
+  dry_run_dir=${SMOKE_OUTPUT_DIR:-"$PWD/bukkit-plugin/build/reports/harness/${SERVER_PLATFORM}-${EXPECTED_MINECRAFT}-jvm-dry-run"}
+  mkdir -p "$dry_run_dir"
+  dry_run_dir=$(cd "$dry_run_dir" && pwd)
+  gradlew=${GRADLEW:-$PWD/gradlew}
+  [[ -x $gradlew ]] || { echo "Gradle wrapper is not executable: $gradlew" >&2; exit 2; }
+  {
+    echo 'mode=JVM-only synthetic identity through Bukkit parser -> selector -> bootstrap (no server started)'
+    echo "server_platform=$SERVER_PLATFORM"
+    echo "server_bootstrap_kind=$SERVER_BOOTSTRAP_KIND"
+    echo "expected_minecraft=$EXPECTED_MINECRAFT"
+    echo "expected_java=$EXPECTED_JAVA"
+    echo "expect_adapter=$EXPECT_ADAPTER"
+    echo 'server_jar_supplied=no'
+    echo 'runtime_or_client_evidence=no'
+  } > "$dry_run_dir/test-metadata.txt"
+  "$gradlew" --quiet :bukkit-plugin:bukkitHarnessDryRunProbe \
+    "-PprobePlatform=$SERVER_PLATFORM" "-PprobeMinecraft=$EXPECTED_MINECRAFT" \
+    "-PprobeJava=$EXPECTED_JAVA" | tee "$dry_run_dir/jvm-dry-run.log"
+  grep -Fq "BUKKIT_DRY_RUN_RESULT platform=$SERVER_PLATFORM expectation=disabled actual=disabled" \
+    "$dry_run_dir/jvm-dry-run.log"
+  printf 'PASS: JVM dry-run %s Minecraft %s, Java %s, adapter expectation disabled (no server started)\n' \
+    "$SERVER_PLATFORM" "$EXPECTED_MINECRAFT" "$EXPECTED_JAVA"
+  printf 'Logs and synthetic metadata: %s\n' "$dry_run_dir"
+  exit 0
+fi
+
+: "${SERVER_JAR:?Set SERVER_JAR to the operator-supplied server JAR}"
+: "${SERVER_JAR_SHA256:?Set SERVER_JAR_SHA256 to its expected SHA-256}"
+: "${EXPERIMENTAL_PLUGIN_JAR:?Set EXPERIMENTAL_PLUGIN_JAR to the family-appropriate plugin JAR}"
+: "${EXPERIMENTAL_PLUGIN_SHA256:?Set EXPERIMENTAL_PLUGIN_SHA256 to its expected SHA-256}"
 [[ ${EULA_ACCEPTED:-} == yes ]] || { echo 'Set EULA_ACCEPTED=yes only if you accept the Minecraft EULA.' >&2; exit 2; }
 [[ -f $SERVER_JAR && -f $EXPERIMENTAL_PLUGIN_JAR ]] || { echo 'Server or plugin JAR path does not exist' >&2; exit 2; }
 [[ $SERVER_JAR_SHA256 =~ ^[[:xdigit:]]{64}$ && $EXPERIMENTAL_PLUGIN_SHA256 =~ ^[[:xdigit:]]{64}$ ]] || {
@@ -69,38 +114,11 @@ actual_plugin_sha=$(sha256sum "$EXPERIMENTAL_PLUGIN_JAR" | awk '{print $1}')
 [[ ${actual_server_sha,,} == ${SERVER_JAR_SHA256,,} ]] || { echo "Server SHA-256 mismatch: expected $SERVER_JAR_SHA256, got $actual_server_sha" >&2; exit 2; }
 [[ ${actual_plugin_sha,,} == ${EXPERIMENTAL_PLUGIN_SHA256,,} ]] || { echo "Plugin SHA-256 mismatch: expected $EXPERIMENTAL_PLUGIN_SHA256, got $actual_plugin_sha" >&2; exit 2; }
 cp "$SERVER_JAR" "$SMOKE_OUTPUT_DIR/server.jar"
-cp "$EXPERIMENTAL_PLUGIN_JAR" "$SMOKE_OUTPUT_DIR/plugins/JadeBridge-experimental-universal.jar"
-if [[ $SERVER_BOOTSTRAP_KIND == paperclip ]]; then
-  [[ -f $PAPERCLIP_MOJANG_JAR ]] || { echo 'Paperclip Mojang JAR path does not exist' >&2; exit 2; }
-  python3 - "$SMOKE_OUTPUT_DIR/server.jar" "$PAPERCLIP_MOJANG_JAR" "$SMOKE_OUTPUT_DIR" <<'PY'
-import hashlib
-import os
-import shutil
-import sys
-import zipfile
-server_path, supplied_path, output_dir = sys.argv[1:]
-with zipfile.ZipFile(server_path) as server:
-    lines = server.read('META-INF/download-context').decode('utf-8').splitlines()
-records = [line.split('\t') for line in lines if line.strip()]
-if len(records) != 1 or len(records[0]) != 3:
-    raise SystemExit(f'Expected one Paperclip download-context record, found {len(records)}')
-expected, _url, filename = records[0]
-if os.path.basename(supplied_path) != filename:
-    raise SystemExit(f'Expected Paperclip Mojang file {filename}, got {os.path.basename(supplied_path)}')
-with open(supplied_path, 'rb') as source:
-    actual = hashlib.sha256(source.read()).hexdigest()
-if actual.lower() != expected.lower():
-    raise SystemExit(f'Paperclip Mojang SHA-256 mismatch for {filename}: expected {expected}, got {actual}')
-cache_dir = os.path.join(output_dir, 'cache')
-os.makedirs(cache_dir, exist_ok=True)
-shutil.copyfile(supplied_path, os.path.join(cache_dir, filename))
-with open(os.path.join(output_dir, 'paperclip-metadata.txt'), 'w', encoding='utf-8') as metadata:
-    metadata.write(f'paperclip_mojang_filename={filename}\n')
-    metadata.write(f'paperclip_expected_sha256={expected}\n')
-    metadata.write(f'paperclip_actual_sha256={actual}\n')
-    metadata.write(f'paperclip_cache_path=cache/{filename}\n')
-PY
+installed_plugin_name=JadeBridge-experimental-universal.jar
+if [[ $SERVER_PLATFORM == spigot || $SERVER_PLATFORM == craftbukkit ]]; then
+  installed_plugin_name=JadeBridge-experimental-bukkit.jar
 fi
+cp "$EXPERIMENTAL_PLUGIN_JAR" "$SMOKE_OUTPUT_DIR/plugins/$installed_plugin_name"
 printf 'eula=true\n' > "$SMOKE_OUTPUT_DIR/eula.txt"
 
 actual_java=$($JAVA_BIN -XshowSettings:properties -version 2>&1 | awk '/java.specification.version =/ {print $3; exit}')
@@ -113,10 +131,7 @@ actual_java=$($JAVA_BIN -XshowSettings:properties -version 2>&1 | awk '/java.spe
   echo "expect_adapter=$EXPECT_ADAPTER"
   echo "server_jar_sha256=$actual_server_sha"
   echo "plugin_jar_sha256=$actual_plugin_sha"
-  if [[ $SERVER_BOOTSTRAP_KIND == paperclip ]]; then
-    cat "$SMOKE_OUTPUT_DIR/paperclip-metadata.txt"
-    echo "mojang_jar_source=$PAPERCLIP_MOJANG_JAR"
-  fi
+  echo "installed_plugin_name=$installed_plugin_name"
   echo "server_jar_source=$SERVER_JAR"
   echo "plugin_jar_source=$EXPERIMENTAL_PLUGIN_JAR"
   echo "java_bin=$JAVA_BIN"
@@ -163,7 +178,7 @@ for _ in $(seq 1 600); do
   fi
   sleep 1
 done
-if [[ $ready != 1 ]]; then echo 'Timed out waiting for server startup; see server.log' >&2; tail -n 100 "$server_log" >&2 || true; exit 1; fi
+if [[ $ready != 1 ]]; then echo 'Timed out waiting for server startup; see server.log' >&2; tail -n 100 "$server_log" >&2; exit 1; fi
 
 case "$SERVER_PLATFORM" in
   purpur) identity_marker='Purpur' ;;
@@ -173,13 +188,17 @@ case "$SERVER_PLATFORM" in
 esac
 if ! grep -Eiq "$identity_marker" "$server_log"; then
   echo "Server log did not contain the expected $SERVER_PLATFORM identity marker" >&2
-  tail -n 100 "$server_log" >&2 || true
+  tail -n 100 "$server_log" >&2
   exit 1
 fi
 if ! grep -Eq "Starting minecraft server version ${EXPECTED_MINECRAFT//./\\.}|MC: ${EXPECTED_MINECRAFT//./\\.}" "$server_log"; then
   echo "Server log did not identify expected Minecraft $EXPECTED_MINECRAFT" >&2; tail -n 100 "$server_log" >&2; exit 1
 fi
-rejection_marker="No experimental JadeBridge adapter for Minecraft $EXPECTED_MINECRAFT on ${SERVER_PLATFORM^^}."
+if [[ $SERVER_PLATFORM == spigot || $SERVER_PLATFORM == craftbukkit ]]; then
+  rejection_marker="No qualified Bukkit-family adapter is registered for ${SERVER_PLATFORM^^} Minecraft $EXPECTED_MINECRAFT API "
+else
+  rejection_marker="No experimental JadeBridge adapter for Minecraft $EXPECTED_MINECRAFT on ${SERVER_PLATFORM^^}."
+fi
 grep -Fq "$rejection_marker" "$server_log" || {
   echo "Exact fail-closed rejection marker absent: $rejection_marker" >&2; tail -n 100 "$server_log" >&2; exit 1;
 }

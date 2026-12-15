@@ -352,6 +352,8 @@ def experimentalUniversalJar = tasks.register('experimentalUniversalJar', Jar) {
     description = 'Builds the experimental Java 21 Bukkit bootstrap plus exact Paper 1.21 legacy adapters and 26.4 payload.'
     archiveFileName = 'JadeBridge-experimental-universal.jar'
     destinationDirectory = layout.buildDirectory.dir('experimental')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
     dependsOn(bootstrapJar, mc264TargetJar, mc264UniversalClasses, mc264AdapterClass,
             legacyAdapterCompileTasks, embeddedTargetJars.values())
     from({ zipTree(bootstrapJar.get().archiveFile.get().asFile) }) {

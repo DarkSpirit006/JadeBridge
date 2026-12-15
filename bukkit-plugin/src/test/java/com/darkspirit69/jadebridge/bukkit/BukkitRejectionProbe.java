@@ -16,7 +16,21 @@ public final class BukkitRejectionProbe {
 
     public static void main(String[] args) {
         List<String> lines = new ArrayList<>();
-        lines.add("JadeBridge Phase B1 JVM-only Bukkit skeleton probes (no server started; no runtime/client claim)");
+        lines.add("JadeBridge B1/B2-prep JVM-only Bukkit probes (no server started; no runtime/client claim)");
+        lines.add("B2 inputs required before real qualification (none are supplied or verified by this probe):");
+        lines.add("  - Spigot 26.4 executable JAR + SHA-256");
+        lines.add("  - CraftBukkit 26.4 executable JAR + SHA-256");
+        lines.add("  - BuildTools plus exact BuildData, Bukkit, CraftBukkit, and Spigot revisions");
+        lines.add("  - Java 25 JDK/runtime identity and hash");
+        lines.add("  - Later: matching Jade 26.4 client artifact, version/commit, and SHA-256");
+        lines.add("Evidence boundary: synthetic identities test parser/selector/bootstrap denial only.");
+
+        probeCoordinateSelection(lines, "unknown/unqualified 26.4 Spigot coordinate",
+                new ServerIdentity("CraftBukkit", "git-Spigot-" + SYNTHETIC_BUILD_ID + " (MC: 26.4)",
+                        "26.4-R0.1-SNAPSHOT"), 25);
+        probeCoordinateSelection(lines, "unknown/unqualified 26.4 CraftBukkit coordinate",
+                new ServerIdentity("CraftBukkit", "git-CraftBukkit-" + SYNTHETIC_BUILD_ID + " (MC: 26.4)",
+                        "26.4-R0.1-SNAPSHOT"), 25);
 
         probeIdentity(lines, "unknown identity",
                 new ServerIdentity("UnknownServer", "custom build", "unknown"), "Unknown or custom");
@@ -58,6 +72,16 @@ public final class BukkitRejectionProbe {
         System.out.flush();
     }
 
+    private static void probeCoordinateSelection(List<String> lines, String label,
+            ServerIdentity identity, int javaFeature) {
+        var parsed = BukkitCoordinateParser.parse(identity, javaFeature);
+        require(parsed.coordinate() != null, label + " parses as an exact official coordinate");
+        var selection = BukkitAdapterSelector.select(parsed.coordinate());
+        require(selection.registration() == null && selection.rejectionReason()
+                .contains("No qualified Bukkit-family adapter"), label + " selects no adapter");
+        lines.add("PASS coordinate selection " + label + " -> no adapter: " + selection.rejectionReason());
+    }
+
     private static void probeIdentity(List<String> lines, String label, ServerIdentity identity, String expected) {
         ProbeFacade facade = new ProbeFacade(identity);
         BukkitBootstrap bootstrap = new BukkitBootstrap(facade);
@@ -74,14 +98,14 @@ public final class BukkitRejectionProbe {
         }
     }
 
-    private static final class ProbeFacade implements PlatformFacade {
+    static final class ProbeFacade implements PlatformFacade {
         private final ServerIdentity identity;
         private final Logger logger = Logger.getAnonymousLogger();
         private Set<String> installed = Set.of();
-        private boolean disabled;
-        private int scheduledTasks;
+        boolean disabled;
+        int scheduledTasks;
 
-        private ProbeFacade(ServerIdentity identity) {
+        ProbeFacade(ServerIdentity identity) {
             this.identity = identity;
             logger.setFilter(record -> false);
         }

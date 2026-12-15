@@ -4,7 +4,7 @@ import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 
-/** Classfile-aware packaging and symbolic-linkage checks shared by the Bukkit B1 modules. */
+/** Classfile-aware packaging and symbolic-linkage checks shared by the Bukkit B1/B2-prep modules. */
 final class JadeBridgeBytecodeAudit {
     private static final List<String> BUNDLED_FORBIDDEN = [
         'org/bukkit/', 'org/spigotmc/', 'io/papermc/', 'net/minecraft/', 'com/mojang/',
@@ -53,6 +53,45 @@ final class JadeBridgeBytecodeAudit {
         }
         if (count == 0) throw new IllegalStateException("No classes found in ${root}")
         return ["Verified ${count} Java 21 classes in ${root.name}; Bukkit symbolic references: ${bukkitReferences}"]
+    }
+
+    static String verifyNoSymbolicClassPrefix(File root, String forbiddenPrefix) {
+        if (!root.isDirectory()) throw new IllegalStateException("Missing class directory ${root}")
+        int count = 0
+        Files.walk(root.toPath()).withCloseable { paths ->
+            paths.filter { Files.isRegularFile(it) && it.toString().endsWith('.class') }.forEach { path ->
+                count++
+                Object[] pool = readConstantPool(Files.readAllBytes(path), path.toString())
+                (1..<pool.length).each { int index ->
+                    def item = pool[index]
+                    if (item != null && item.tag in [7, 12, 16]) {
+                        int textIndex = item.tag == 7 ? (item.name as int) : (item.descriptor as int)
+                        String raw = poolText(pool, textIndex)
+                        if (raw != null && referencedNames(raw).any { it.startsWith(forbiddenPrefix) }) {
+                            throw new IllegalStateException("Eager era reference ${raw} in ${path}")
+                        }
+                    }
+                }
+            }
+        }
+        if (count == 0) throw new IllegalStateException("No classes found in ${root}")
+        return "Verified ${count} classes in ${root.name} have no symbolic references to ${forbiddenPrefix}"
+    }
+
+    static String verifyNoDescriptorEntries(File jarFile) {
+        def archive = new ZipFile(jarFile)
+        try {
+            def entries = archive.entries()
+            while (entries.hasMoreElements()) {
+                def name = entries.nextElement().name
+                if (name ==~ /(.*\/)?descriptors-[^\/]+\.properties/) {
+                    throw new IllegalStateException("Populated production descriptor ${name} in ${jarFile.name}")
+                }
+            }
+        } finally {
+            archive.close()
+        }
+        return "Verified zero descriptors-*.properties entries in ${jarFile.name}"
     }
 
     static List<String> verifyJar(File jarFile, boolean allowBukkitSymbolic, boolean requirePluginDescriptor) {
