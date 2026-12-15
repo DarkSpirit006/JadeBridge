@@ -63,6 +63,12 @@ only. Repeated target registrations retain the first provider instance/wire ID.
    non-finite/overflowing doubles remain unchanged outside Bukkit's finite, non-negative, capped
    value contract (`Damageable.java:54-72` at the same Bukkit pin).
 
+### Retained defensive invariant (not an upstream divergence)
+
+**Configurable beehive capacity:** Bukkit's maximum is not assumed to be three. Invalid snapshots,
+inconsistent full flags, or occupant counts above the signed-byte payload range throw an invariant
+failure rather than overflowing or silently emitting a false value.
+
 ### Remaining blocker: tadpole age-lock real-server observation
 
 **Exact upstream gate versus Bukkit API.** Jade's native server gate is explicit at
