@@ -8,11 +8,13 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 
-/** Decoder for Jade 21.1.6 BlockAccessorImpl.SyncData and RequestBlockPacket.CODEC. */
+/**
+ * Decoder for Jade 21.1.6 BlockAccessorImpl.SyncData and RequestBlockPacket.CODEC.
+ * Verified at fabric-21.1.6 (b068e32393fd8239cc0cbb28def5454033dc7360):
+ * BlockAccessorImpl.java:255-274 and RequestBlockPacket.java:17-29.
+ */
 public final class Jade21BlockRequestCodec {
     public static final int OBJECT_NAME_PROVIDER_INDEX = 0;
     public static final int REDSTONE_PROVIDER_INDEX = 1;
@@ -28,13 +30,9 @@ public final class Jade21BlockRequestCodec {
         }
         RegistryFriendlyByteBuf input = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(bytes), registryAccess);
         try {
-            // Pinned Jade SyncData order: BOOL, BlockHitResult, block-state registry id, optional ItemStack.
+            // fabric-21.1.6 SyncData order: BOOL, BlockHitResult, optional ItemStack, CompoundTag.
             boolean showDetails = ByteBufCodecs.BOOL.decode(input);
             BlockHitResult hit = input.readBlockHitResult();
-            BlockState clientState = ByteBufCodecs.idMapper(Block.BLOCK_STATE_REGISTRY).decode(input);
-            if (clientState == null) {
-                throw new IllegalArgumentException("Unknown client block-state registry id");
-            }
             ItemStack fakeBlock = ItemStack.OPTIONAL_STREAM_CODEC.decode(input);
             CompoundTag syncData = ByteBufCodecs.COMPOUND_TAG.decode(input);
             int count = input.readVarInt();
@@ -55,7 +53,7 @@ public final class Jade21BlockRequestCodec {
             if (input.isReadable()) {
                 throw new IllegalArgumentException("Trailing bytes in Jade request_block payload");
             }
-            return new Request(showDetails, hit, clientState, fakeBlock, syncData, List.copyOf(providerIndices));
+            return new Request(showDetails, hit, fakeBlock, syncData, List.copyOf(providerIndices));
         } catch (IndexOutOfBoundsException e) {
             throw new IllegalArgumentException("Truncated Jade request_block payload", e);
         } catch (RuntimeException e) {
@@ -68,7 +66,7 @@ public final class Jade21BlockRequestCodec {
         }
     }
 
-    public record Request(boolean showDetails, BlockHitResult hit, BlockState clientState,
-                          ItemStack fakeBlock, CompoundTag syncData, List<Integer> providerIndices) {
+    public record Request(boolean showDetails, BlockHitResult hit, ItemStack fakeBlock,
+                          CompoundTag syncData, List<Integer> providerIndices) {
     }
 }
