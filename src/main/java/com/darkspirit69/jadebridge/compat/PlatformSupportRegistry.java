@@ -44,7 +44,7 @@ public final class PlatformSupportRegistry {
         for (RegistryEntry entry : entries.values()) {
             SupportTuple tuple = entry.tuple();
             if (tuple.family() == family && tuple.minecraftVersion().equals(minecraftVersion)
-                    && javaFeature >= tuple.javaFloor() && entry.evidence().runtimeGatePassed()) {
+                    && javaFeature >= tuple.javaFloor() && entry.evidence().runtimeGatePassed(family)) {
                 return true;
             }
         }
@@ -128,11 +128,30 @@ public final class PlatformSupportRegistry {
             Objects.requireNonNull(threading, "threading");
         }
 
-        private boolean runtimeGatePassed() {
+        private boolean lifecycleGatePassed() {
             return build.status() == EvidenceStatus.PASS
                     && artifact.status() == EvidenceStatus.PASS
                     && startup.status() == EvidenceStatus.PASS
                     && shutdown.status() == EvidenceStatus.PASS;
+        }
+
+        private boolean handshakeAndRequestsPassed() {
+            return handshake.status() == EvidenceStatus.PASS
+                    && requests.status() == EvidenceStatus.PASS;
+        }
+
+        private boolean threadingPassed() {
+            return threading.status() == EvidenceStatus.PASS;
+        }
+
+        private boolean runtimeGatePassed(RuntimePlatform family) {
+            if (!lifecycleGatePassed()) {
+                return false;
+            }
+            if (family != RuntimePlatform.PAPER && !handshakeAndRequestsPassed()) {
+                return false;
+            }
+            return family != RuntimePlatform.FOLIA || threadingPassed();
         }
     }
 
@@ -141,8 +160,15 @@ public final class PlatformSupportRegistry {
         public RegistryEntry {
             Objects.requireNonNull(tuple, "tuple");
             Objects.requireNonNull(evidence, "evidence");
-            if (!evidence.runtimeGatePassed()) {
+            if (!evidence.lifecycleGatePassed()) {
                 throw new IllegalArgumentException("Build, artifact, startup, and shutdown evidence must pass");
+            }
+            if (tuple.family() != RuntimePlatform.PAPER && !evidence.handshakeAndRequestsPassed()) {
+                throw new IllegalArgumentException(
+                        "Non-Paper tuples require handshake and requests evidence to pass");
+            }
+            if (tuple.family() == RuntimePlatform.FOLIA && !evidence.threadingPassed()) {
+                throw new IllegalArgumentException("Folia tuples additionally require threading evidence to pass");
             }
         }
     }
