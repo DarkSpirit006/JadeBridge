@@ -192,17 +192,17 @@ public final class PlatformSupportRegistry {
                     throw new IllegalArgumentException(
                             "Bukkit-family tuples require all eight evidence categories to pass");
                 }
-                return;
-            }
-            if (!evidence.lifecycleGatePassed()) {
-                throw new IllegalArgumentException("Build, artifact, startup, and shutdown evidence must pass");
-            }
-            if (tuple.family() != RuntimePlatform.PAPER && !evidence.handshakeAndRequestsPassed()) {
-                throw new IllegalArgumentException(
-                        "Non-Paper tuples require handshake and requests evidence to pass");
-            }
-            if (tuple.family() == RuntimePlatform.FOLIA && !evidence.threadingPassed()) {
-                throw new IllegalArgumentException("Folia tuples additionally require threading evidence to pass");
+            } else {
+                if (!evidence.lifecycleGatePassed()) {
+                    throw new IllegalArgumentException("Build, artifact, startup, and shutdown evidence must pass");
+                }
+                if (tuple.family() != RuntimePlatform.PAPER && !evidence.handshakeAndRequestsPassed()) {
+                    throw new IllegalArgumentException(
+                            "Non-Paper tuples require handshake and requests evidence to pass");
+                }
+                if (tuple.family() == RuntimePlatform.FOLIA && !evidence.threadingPassed()) {
+                    throw new IllegalArgumentException("Folia tuples additionally require threading evidence to pass");
+                }
             }
         }
     }
