@@ -48,6 +48,6 @@ public final class EffectTimes implements Listener {
             return null;
         }
         NamespacedKey key = type.getKey();
-        return key == null ? null : ResourceId.of(key.getNamespace(), key.getPath());
+        return key == null ? null : ResourceId.of(key.getNamespace(), key.getKey());
     }
 }

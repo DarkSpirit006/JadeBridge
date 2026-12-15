@@ -21,7 +21,7 @@ public final class ServerHandshake {
             List<ResourceId> entityProviderIds) {
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         try {
-            encode(buf, serverConfig, shearableBlocks, blockProviderIds, entityProviderIds);
+            encode(buf, serverConfig, shearableBlockIds, blockProviderIds, entityProviderIds);
             byte[] bytes = new byte[buf.readableBytes()];
             buf.readBytes(bytes);
             return bytes;
