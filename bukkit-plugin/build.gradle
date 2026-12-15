@@ -1,0 +1,102 @@
+import jadebridge.build.JadeBridgeBytecodeAudit
+
+plugins {
+    id 'java'
+}
+
+group = rootProject.group
+version = rootProject.version
+description = 'Unregistered experimental B1 Bukkit-family skeleton; exact-coordinate default-denied selector'
+
+evaluationDependsOn(':bukkit-core')
+
+repositories {
+    mavenCentral()
+    maven {
+        name = 'SpigotSnapshots'
+        url = uri('https://hub.spigotmc.org/nexus/content/repositories/snapshots/')
+    }
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+dependencies {
+    implementation project(':bukkit-core')
+    compileOnly('org.spigotmc:spigot-api:1.21.1-R0.1-SNAPSHOT') { transitive = false }
+    testImplementation('org.spigotmc:spigot-api:1.21.1-R0.1-SNAPSHOT') { transitive = false }
+    testRuntimeOnly('org.spigotmc:spigot-api:1.21.1-R0.1-SNAPSHOT') { transitive = false }
+    testImplementation platform('org.junit:junit-bom:6.1.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}
+
+def verifyPluginSources = tasks.register('verifyBukkitPluginSources') {
+    group = 'verification'
+    doLast {
+        sourceSets.main.java.srcDirs.each { JadeBridgeBytecodeAudit.verifySources(it) }
+    }
+}
+tasks.named('compileJava') { dependsOn(verifyPluginSources) }
+
+tasks.named('processResources', ProcessResources) {
+    def props = [version: project.version.toString()]
+    inputs.properties(props)
+    filteringCharset = 'UTF-8'
+    filesMatching('plugin.yml') { expand(props) }
+}
+
+tasks.named('jar', Jar) {
+    archiveFileName = 'JadeBridge-experimental-bukkit-b1-skeleton.jar'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    dependsOn(':bukkit-core:classes')
+    from(project(':bukkit-core').sourceSets.main.output)
+}
+
+def verifyBukkitJar = tasks.register('verifyBukkitJar') {
+    group = 'verification'
+    dependsOn(tasks.named('jar'))
+    def report = layout.buildDirectory.file('reports/bukkit-artifact-audit.txt')
+    outputs.file(report)
+    doLast {
+        def lines = JadeBridgeBytecodeAudit.verifyJar(
+                tasks.named('jar').get().archiveFile.get().asFile, true, true)
+        lines << 'Registered Bukkit-family adapters: 0 (B1 static selector is intentionally empty)'
+        report.get().asFile.with { file -> file.parentFile.mkdirs(); file.setText(lines.join('\n') + '\n', 'UTF-8') }
+        lines.each { logger.lifecycle(it) }
+    }
+}
+
+def bukkitRejectionProbes = tasks.register('bukkitRejectionProbes', JavaExec) {
+    group = 'verification'
+    description = 'Runs JVM-only identity and bidirectional artifact-conflict probes; no server is started.'
+    dependsOn(tasks.named('testClasses'))
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.darkspirit69.jadebridge.bukkit.BukkitRejectionProbe'
+    def report = layout.buildDirectory.file('reports/bukkit-rejection-probes.txt')
+    outputs.file(report)
+    args(report.map { it.asFile.absolutePath })
+    doLast {
+        logger.lifecycle(report.get().asFile.text)
+    }
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
+    testLogging {
+        events 'failed', 'skipped'
+        exceptionFormat = 'full'
+    }
+}
+
+tasks.named('check') {
+    dependsOn(verifyBukkitJar, bukkitRejectionProbes)
+}

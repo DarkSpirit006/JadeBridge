@@ -67,6 +67,8 @@ jobs:
           test_reports = list(Path('targets').glob('*/build/test-results/test/TEST-*.xml'))
           test_reports.extend(Path('.').glob('compat-mc1_21_*/build/test-results/test/TEST-*.xml'))
           test_reports.extend(Path('compat-bootstrap').glob('build/test-results/test/TEST-*.xml'))
+          test_reports.extend(Path('bukkit-core').glob('build/test-results/test/TEST-*.xml'))
+          test_reports.extend(Path('bukkit-plugin').glob('build/test-results/test/TEST-*.xml'))
           for report in test_reports:
               try:
                   suite = ET.parse(report).getroot()
@@ -117,6 +119,44 @@ jobs:
           echo "sha256=$digest" >> "$GITHUB_OUTPUT"
           echo "Experimental universal JAR SHA-256: $digest" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Report B1 pure-core / native test split
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/report-b1-test-split.py | tee "$RUNNER_TEMP/b1-test-split-summary.txt"
+          cat "$RUNNER_TEMP/b1-test-split-summary.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify reproducible Bukkit B1 skeleton and JVM-only probes
+        id: bukkit-hash
+        shell: bash
+        env:
+          BUILD_VERSION: ${{ github.event_name == 'pull_request' && format('pr.{0}', github.event.pull_request.number) || '' }}
+        run: |
+          set -euo pipefail
+          jar=bukkit-plugin/build/libs/JadeBridge-experimental-bukkit-b1-skeleton.jar
+          probes=bukkit-plugin/build/reports/bukkit-rejection-probes.txt
+          test -s "$jar"
+          test -s "$probes"
+          grep -F 'PASS unknown identity' "$probes"
+          grep -F 'PASS Purpur derivative' "$probes"
+          grep -F 'PASS Paper derivative' "$probes"
+          grep -F 'PASS Bukkit-entry conflict guard rejects installed JadeBridge' "$probes"
+          grep -F 'PASS Bukkit-entry conflict guard rejects installed JadeBridgeExperimental' "$probes"
+          grep -F 'PASS Paper-entry conflict guard rejects installed JadeBridgeBukkit' "$probes"
+          first=$(sha256sum "$jar" | awk '{print $1}')
+          gradle_args=(--no-build-cache)
+          if [ -n "$BUILD_VERSION" ]; then
+            gradle_args+=("-Pversion=$BUILD_VERSION")
+          fi
+          rm -f "$jar"
+          bash ./gradlew :bukkit-plugin:jar "${gradle_args[@]}"
+          second=$(sha256sum "$jar" | awk '{print $1}')
+          test "$first" = "$second"
+          printf '%s  %s\n' "$second" "$(basename "$jar")" > bukkit-plugin/build/reports/bukkit-skeleton.sha256
+          echo "sha256=$second" >> "$GITHUB_OUTPUT"
+          echo "Experimental Bukkit B1 skeleton SHA-256 (reproducible rebuild verified): $second" >> "$GITHUB_STEP_SUMMARY"
+          echo 'Bukkit evidence is JVM-only packaging/parser/conflict proof; no non-Paper server or client was run.' >> "$GITHUB_STEP_SUMMARY"
+
       - uses: ./.github/actions/find-jar
         id: jars
 
@@ -127,6 +167,21 @@ jobs:
             ${{ steps.jars.outputs.paths }}
             ${{ steps.jars.outputs.manifest }}
             build/experimental/JadeBridge-experimental-universal.jar
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bukkit-b1-skeleton-${{ steps.bukkit-hash.outputs.sha256 }}
+          path: |
+            bukkit-plugin/build/libs/JadeBridge-experimental-bukkit-b1-skeleton.jar
+            bukkit-plugin/build/reports/bukkit-skeleton.sha256
+            bukkit-plugin/build/reports/bukkit-rejection-probes.txt
+            bukkit-plugin/build/reports/bukkit-artifact-audit.txt
+            bukkit-plugin/build/test-results/test/TEST-*.xml
+            bukkit-core/build/reports/core-artifact-audit.txt
+            bukkit-core/build/reports/core-test-classpath.txt
+            bukkit-core/build/test-results/test/TEST-*.xml
+            build/reports/b1-test-split.txt
           if-no-files-found: error
 
       - name: Fetch pinned Paper and Mojang smoke JARs from GitHub

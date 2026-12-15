@@ -2,6 +2,7 @@ package com.darkspirit69.jadebridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,6 +14,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class JadeBridgePreflightTest {
+    @Test
+    void paperEntryRejectsBukkitFamilyArtifactBeforeNmsHandoff() {
+        assertTrue(JadeBridge.paperArtifactConflict("JadeBridgeBukkit"::equals)
+                .contains("JadeBridgeBukkit"));
+        assertNull(JadeBridge.paperArtifactConflict("JadeBridge"::equals));
+    }
     @Test
     void expected264Running263RejectsWithWrongJarReason() {
         assertTrue(PlatformSupportRegistry.current().allows(RuntimePlatform.PAPER, "26.3", 25));

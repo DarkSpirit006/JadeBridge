@@ -1,0 +1,16 @@
+name: JadeBridgeBukkit
+version: '${version}'
+main: com.darkspirit69.jadebridge.bukkit.JadeBridgeBukkitPlugin
+api-version: '1.21'
+description: Experimental B1 Bukkit-family skeleton; fail-closed with no qualified runtime adapter.
+authors: [DarkSpirit006]
+website: https://github.com/DarkSpirit006/JadeBridge
+commands:
+  jadebridge:
+    description: Shows the inactive Bukkit-family skeleton status.
+    usage: /jadebridge <status|providers|reload|update|debug>
+    permission: jadebridge.admin
+permissions:
+  jadebridge.admin:
+    description: Allows viewing JadeBridge skeleton status and diagnostics.
+    default: op

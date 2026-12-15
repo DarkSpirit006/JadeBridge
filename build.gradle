@@ -61,6 +61,7 @@ subprojects { sub ->
         compileOnly 'org.jspecify:jspecify:1.0.0'
         testCompileOnly 'org.jspecify:jspecify:1.0.0'
         implementation 'org.bstats:bstats-bukkit:3.2.1'
+        implementation project(':bukkit-core')
 
         testImplementation platform('org.junit:junit-bom:6.1.3')
         testImplementation 'org.junit.jupiter:junit-jupiter'
@@ -74,9 +75,6 @@ subprojects { sub ->
                 rootProject.file('src/main/java'),
                 sub.file('src/main/java'),
             ]
-            // RuntimePlatform is compiled separately with --release 21 and added to the
-            // artifact from that output, avoiding a duplicate Java 25 class entry.
-            java.exclude '**/compat/RuntimePlatform.java'
             if (target.id == 'mc26_4') {
                 // This adapter is compiled only into the experimental combined artifact;
                 // keep the established mc26_4 target JAR unchanged.
@@ -171,52 +169,7 @@ subprojects { sub ->
         options.release = target.javaRelease as int
     }
 
-    // Compile the JDK-only preflight separately to Java 21 bytecode. This is a
-    // compatibility seam prototype, not evidence that today's Paper-only plugin
-    // entry point or NMS implementation can run on Java 21.
     def toolchains = sub.extensions.getByType(org.gradle.jvm.toolchain.JavaToolchainService)
-    def java21Compiler = toolchains.compilerFor {
-        languageVersion = JavaLanguageVersion.of(21)
-    }
-    def runtimePlatformClass = sub.tasks.register('compileRuntimePlatformJava21', JavaCompile) {
-        group = 'verification'
-        description = 'Compiles the JDK-only platform preflight to Java 21 bytecode.'
-        source = rootProject.file('src/main/java/com/darkspirit69/jadebridge/compat/RuntimePlatform.java')
-        classpath = sub.files()
-        destinationDirectory = sub.layout.buildDirectory.dir('classes/java21-preflight')
-        javaCompiler = java21Compiler
-        options.encoding = 'UTF-8'
-        options.release = 21
-        doLast {
-            def classFile = destinationDirectory.get().file(
-                    'com/darkspirit69/jadebridge/compat/RuntimePlatform.class').asFile
-            def majorVersion = new java.io.DataInputStream(new java.io.FileInputStream(classFile)).withCloseable {
-                it.readInt()
-                it.readUnsignedShort()
-                it.readUnsignedShort()
-            }
-            if (majorVersion != 65) {
-                throw new GradleException("RuntimePlatform must be Java 21 classfile 65, found ${majorVersion}")
-            }
-        }
-    }
-    def runtimePlatformOutput = runtimePlatformClass.map { it.destinationDirectory }
-    sub.sourceSets.main.compileClasspath += sub.files(runtimePlatformOutput)
-    sub.sourceSets.test.compileClasspath += sub.files(runtimePlatformOutput)
-    sub.sourceSets.test.runtimeClasspath += sub.files(runtimePlatformOutput)
-    sub.tasks.named('compileJava') {
-        dependsOn(runtimePlatformClass)
-    }
-    sub.tasks.named('compileTestJava') {
-        dependsOn(runtimePlatformClass)
-    }
-    sub.tasks.named('shadowJar') {
-        dependsOn(runtimePlatformClass)
-        from(runtimePlatformOutput)
-    }
-    sub.tasks.named('check') {
-        dependsOn(runtimePlatformClass)
-    }
 
     if (target.id == 'mc26_4') {
         def bootstrapJarForAdapter = project(':compat-bootstrap').tasks.named('jar')
@@ -235,7 +188,6 @@ subprojects { sub ->
             classpath = sub.sourceSets.main.compileClasspath
             destinationDirectory = sub.layout.buildDirectory.dir('classes/experimental-universal-java21')
             javaCompiler = experimentalCompiler
-            dependsOn(sub.tasks.named('compileRuntimePlatformJava21'))
             options.encoding = 'UTF-8'
             options.release = 21
         }
@@ -413,7 +365,6 @@ def experimentalUniversalJar = tasks.register('experimentalUniversalJar', Jar) {
         exclude { details ->
             details.path.endsWith('.class')
                     && details.path.startsWith('com/darkspirit69/jadebridge/')
-                    && details.path != 'com/darkspirit69/jadebridge/compat/RuntimePlatform.class'
                     && !details.path.startsWith('com/darkspirit69/jadebridge/lib/')
         }
     }
@@ -560,7 +511,7 @@ tasks.named('assemble') {
 }
 
 tasks.named('check') {
-    dependsOn(':compat-bootstrap:test', verifyExperimentalUniversalJar)
+    dependsOn(':bukkit-core:check', ':bukkit-plugin:check', ':compat-bootstrap:test', verifyExperimentalUniversalJar)
     legacyAdapterProjectPaths.each { projectName -> dependsOn(":${projectName}:check") }
 }
 
@@ -571,7 +522,7 @@ tasks.named('check') {
 }
 
 tasks.named('clean') {
-    dependsOn(':compat-bootstrap:clean')
+    dependsOn(':bukkit-core:clean', ':bukkit-plugin:clean', ':compat-bootstrap:clean')
     legacyAdapterProjectPaths.each { projectName -> dependsOn(":${projectName}:clean") }
     targetProjects.each { entry ->
         dependsOn(entry.project.tasks.named('clean'))

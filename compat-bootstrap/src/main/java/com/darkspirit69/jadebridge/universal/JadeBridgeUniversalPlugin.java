@@ -1,5 +1,6 @@
 package com.darkspirit69.jadebridge.universal;
 
+import com.darkspirit69.jadebridge.compat.ArtifactConflictGuard;
 import java.util.Optional;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -13,8 +14,19 @@ public final class JadeBridgeUniversalPlugin extends JavaPlugin {
     private JadeAdapter adapter;
     private AdapterSelection selection;
 
+    static String paperArtifactConflict(java.util.function.Predicate<String> installedPlugin) {
+        return ArtifactConflictGuard.paperEntryRejection(installedPlugin);
+    }
+
     @Override
     public void onEnable() {
+        String artifactConflict = paperArtifactConflict(
+                name -> getServer().getPluginManager().getPlugin(name) != null);
+        if (artifactConflict != null) {
+            getLogger().severe(artifactConflict);
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
         String minecraftVersion = MinecraftVersionDetector.detect(
                 getServer().getBukkitVersion(), getServer().getVersion());
         String serverName = getServer().getName();

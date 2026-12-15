@@ -1,11 +1,11 @@
 package com.darkspirit69.jadebridge.provider.entity;
 
+import com.darkspirit69.jadebridge.ResourceId;
 import com.darkspirit69.jadebridge.provider.EntityContext;
 import com.darkspirit69.jadebridge.provider.EntityDataProvider;
 import java.util.UUID;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityReference;
@@ -22,13 +22,13 @@ import org.jspecify.annotations.Nullable;
 public final class AnimalOwnerProvider implements EntityDataProvider {
 
     public static final AnimalOwnerProvider INSTANCE = new AnimalOwnerProvider();
-    public static final Identifier ID = Identifier.withDefaultNamespace("animal_owner");
+    public static final ResourceId ID = ResourceId.withDefaultNamespace("animal_owner");
 
     private AnimalOwnerProvider() {
     }
 
     @Override
-    public Identifier id() {
+    public ResourceId id() {
         return ID;
     }
 
@@ -38,7 +38,7 @@ public final class AnimalOwnerProvider implements EntityDataProvider {
         if (uuid == null) {
             return;
         }
-        Component name = nameOf(context.level(), uuid);
+        Component name = nameOf(context.runtime().profiles(), context.level(), uuid);
         if (name != null) {
             context.put(ID, ComponentSerialization.STREAM_CODEC, name);
         }
@@ -56,12 +56,13 @@ public final class AnimalOwnerProvider implements EntityDataProvider {
     }
 
     @Nullable
-    private static Component nameOf(ServerLevel level, UUID uuid) {
+    private static Component nameOf(com.darkspirit69.jadebridge.profile.ProfileCache profiles,
+            ServerLevel level, UUID uuid) {
         Entity entity = level.getEntity(uuid);
         if (entity != null && Bukkit.isOwnedByCurrentRegion(entity.getBukkitEntity())) {
             return entityName(entity);
         }
-        String name = PlayerNames.lookup(level.getServer(), uuid);
+        String name = PlayerNames.lookup(profiles, level.getServer(), uuid);
         return name == null ? null : Component.literal(name);
     }
 

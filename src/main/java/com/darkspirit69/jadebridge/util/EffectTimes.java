@@ -1,108 +1,53 @@
 package com.darkspirit69.jadebridge.util;
 
-import java.util.Collections;
-import java.util.Map;
-import java.util.WeakHashMap;
-import net.minecraft.core.Holder;
-import net.minecraft.world.effect.MobEffect;
-import net.minecraft.world.entity.LivingEntity;
+import com.darkspirit69.jadebridge.ResourceId;
+import com.darkspirit69.jadebridge.effect.EffectClock;
+import java.util.Objects;
+import org.bukkit.NamespacedKey;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityPotionEffectEvent;
 import org.bukkit.potion.PotionEffectType;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Tracks when potion effects were added or last changed on living entities, the
- * data Jade's MobEffectInstance mixin usually provides. Entries die with the
- * entity (weak keys); effects nobody observed report time 0, which matches the
- * mixin default for effects loaded from NBT.
+ * Bukkit MONITOR listener feeding one instance-scoped neutral {@link EffectClock}.
+ * Bukkit entity UUIDs and effect keys replace NMS weak keys and CraftPotionEffectType.
  */
 public final class EffectTimes implements Listener {
+    private final EffectClock clock;
 
-    private static volatile EffectTimes active;
-
-    /** long[]{addTime, updateTime}, wall clock millis. */
-    private final Map<LivingEntity, Map<Holder<MobEffect>, long[]>> times =
-            Collections.synchronizedMap(new WeakHashMap<>());
-
-    /**
-     * Called when the tracker is registered with the server; providers read through
-     * the static accessors below.
-     */
-    public static void activate(EffectTimes tracker) {
-        active = tracker;
+    public EffectTimes(EffectClock clock) {
+        this.clock = Objects.requireNonNull(clock, "clock");
     }
 
-    public static long addTime(LivingEntity entity, Holder<MobEffect> holder) {
-        long[] value = find(entity, holder);
-        return value == null ? 0 : value[0];
-    }
-
-    public static long updateTime(LivingEntity entity, Holder<MobEffect> holder) {
-        long[] value = find(entity, holder);
-        return value == null ? 0 : value[1];
-    }
-
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPotionEffect(EntityPotionEffectEvent event) {
-        if (!(event.getEntity() instanceof LivingEntity living)) {
+        if (event.getAction() == EntityPotionEffectEvent.Action.CHANGED && !event.isOverride()) {
             return;
         }
-        Holder<MobEffect> holder = holderOf(event.getModifiedType());
-        if (holder == null) {
+        ResourceId effect = effectId(event.getModifiedType());
+        if (effect == null) {
             return;
         }
+        var entityId = event.getEntity().getUniqueId();
         long now = System.currentTimeMillis();
         switch (event.getAction()) {
-            case ADDED -> put(living, holder, now, now);
-            case CHANGED -> put(living, holder, addTime(living, holder), now);
-            case REMOVED, CLEARED -> remove(living, holder);
+            case ADDED -> clock.added(entityId, effect, now);
+            case CHANGED -> clock.changed(entityId, effect, now);
+            case REMOVED, CLEARED -> clock.removed(entityId, effect);
             default -> {
             }
         }
     }
 
     @Nullable
-    private static long[] find(LivingEntity entity, Holder<MobEffect> holder) {
-        EffectTimes tracker = active;
-        if (tracker == null) {
-            return null;
-        }
-        Map<Holder<MobEffect>, long[]> entityTimes = tracker.times.get(entity);
-        return entityTimes == null ? null : entityTimes.get(holder);
-    }
-
-    private static void put(LivingEntity entity, Holder<MobEffect> holder, long addTime, long updateTime) {
-        EffectTimes tracker = active;
-        if (tracker == null) {
-            return;
-        }
-        tracker.times
-                .computeIfAbsent(entity, $ -> Collections.synchronizedMap(new WeakHashMap<>()))
-                .put(holder, new long[]{addTime, updateTime});
-    }
-
-    private static void remove(LivingEntity entity, Holder<MobEffect> holder) {
-        EffectTimes tracker = active;
-        if (tracker == null) {
-            return;
-        }
-        Map<Holder<MobEffect>, long[]> entityTimes = tracker.times.get(entity);
-        if (entityTimes != null) {
-            entityTimes.remove(holder);
-        }
-    }
-
-    @Nullable
-    private static Holder<MobEffect> holderOf(PotionEffectType type) {
+    private static ResourceId effectId(@Nullable PotionEffectType type) {
         if (type == null) {
             return null;
         }
-        try {
-            return org.bukkit.craftbukkit.potion.CraftPotionEffectType.bukkitToMinecraftHolder(type);
-        } catch (Exception e) {
-            return null;
-        }
+        NamespacedKey key = type.getKey();
+        return key == null ? null : ResourceId.of(key.getNamespace(), key.getPath());
     }
 }

@@ -3,6 +3,7 @@ package com.darkspirit69.jadebridge.provider.entity;
 import com.darkspirit69.jadebridge.provider.EntityContext;
 import com.darkspirit69.jadebridge.provider.EntityDataProvider;
 import com.darkspirit69.jadebridge.provider.ProviderPermissionPolicy;
+import com.darkspirit69.jadebridge.ResourceId;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.permissions.Permissions;
 
@@ -13,13 +14,13 @@ import net.minecraft.server.permissions.Permissions;
 public final class EntityLootTableProvider implements EntityDataProvider {
 
     public static final EntityLootTableProvider INSTANCE = new EntityLootTableProvider();
-    public static final Identifier ID = Identifier.fromNamespaceAndPath("jade", "loot_table");
+    public static final ResourceId ID = ResourceId.fromNamespaceAndPath("jade", "loot_table");
 
     private EntityLootTableProvider() {
     }
 
     @Override
-    public Identifier id() {
+    public ResourceId id() {
         return ID;
     }
 

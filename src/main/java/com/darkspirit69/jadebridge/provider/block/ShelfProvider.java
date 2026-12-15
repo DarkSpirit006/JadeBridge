@@ -1,8 +1,8 @@
 package com.darkspirit69.jadebridge.provider.block;
 
+import com.darkspirit69.jadebridge.ResourceId;
 import com.darkspirit69.jadebridge.provider.BlockContext;
 import com.darkspirit69.jadebridge.provider.BlockDataProvider;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.SelectableSlotContainer;
 import net.minecraft.world.level.block.entity.ListBackedContainer;
@@ -15,13 +15,13 @@ import net.minecraft.world.level.block.entity.ListBackedContainer;
 public final class ShelfProvider implements BlockDataProvider {
 
     public static final ShelfProvider INSTANCE = new ShelfProvider();
-    public static final Identifier ID = Identifier.withDefaultNamespace("shelf");
+    public static final ResourceId ID = ResourceId.withDefaultNamespace("shelf");
 
     private ShelfProvider() {
     }
 
     @Override
-    public Identifier id() {
+    public ResourceId id() {
         return ID;
     }
 

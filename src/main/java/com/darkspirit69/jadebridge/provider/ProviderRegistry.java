@@ -1,9 +1,9 @@
 package com.darkspirit69.jadebridge.provider;
 
+import com.darkspirit69.jadebridge.ResourceId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -22,10 +22,24 @@ public final class ProviderRegistry {
     private record Entry(Class<?> targetClass, JadeProvider provider) {
     }
 
+    private final ProviderRuntime runtime;
+
     private final List<Entry> blockEntries = new ArrayList<>();
     private final List<Entry> entityEntries = new ArrayList<>();
     private final List<BlockDataProvider> blockById = new ArrayList<>();
     private final List<EntityDataProvider> entityById = new ArrayList<>();
+
+    public ProviderRegistry() {
+        this(new ProviderRuntime());
+    }
+
+    public ProviderRegistry(ProviderRuntime runtime) {
+        this.runtime = java.util.Objects.requireNonNull(runtime, "runtime");
+    }
+
+    public ProviderRuntime runtime() {
+        return runtime;
+    }
 
     public void registerBlock(Class<?> targetClass, BlockDataProvider provider) {
         blockEntries.add(new Entry(targetClass, provider));
@@ -51,11 +65,11 @@ public final class ProviderRegistry {
         return id >= 0 && id < entityById.size() ? entityById.get(id) : null;
     }
 
-    public List<Identifier> blockProviderIds() {
+    public List<ResourceId> blockProviderIds() {
         return blockById.stream().map((@NonNull BlockDataProvider provider) -> provider.id()).toList();
     }
 
-    public List<Identifier> entityProviderIds() {
+    public List<ResourceId> entityProviderIds() {
         return entityById.stream().map((@NonNull EntityDataProvider provider) -> provider.id()).toList();
     }
 

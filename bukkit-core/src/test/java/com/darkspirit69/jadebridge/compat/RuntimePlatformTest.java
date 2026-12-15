@@ -64,7 +64,11 @@ class RuntimePlatformTest {
         PlatformSupportRegistry registry = PlatformSupportRegistry.current();
         assertEquals(15, registry.entries().size());
         assertTrue(registry.allows(RuntimePlatform.PAPER, "1.21", 21));
+        assertTrue(registry.allows(ArtifactKind.PAPER_FAMILY, RuntimePlatform.PAPER, "1.21", 21));
+        assertFalse(registry.allows(ArtifactKind.BUKKIT_FAMILY, RuntimePlatform.SPIGOT, "1.21", 21));
+        assertFalse(registry.allows(ArtifactKind.BUKKIT_FAMILY, RuntimePlatform.PAPER, "1.21", 21));
         assertTrue(registry.allows(RuntimePlatform.PAPER, "26.4", 25));
+        assertTrue(registry.allows(ArtifactKind.PAPER_FAMILY, RuntimePlatform.PAPER, "26.4", 25));
         assertFalse(registry.allows(RuntimePlatform.PAPER, "26.4", 24));
         assertFalse(registry.allows(RuntimePlatform.PAPER, "1.21.0", 21));
         assertFalse(registry.allows(RuntimePlatform.PAPER, "1.21.2", 25));
@@ -84,13 +88,15 @@ class RuntimePlatformTest {
         assertThrows(NullPointerException.class, () -> new PlatformSupportRegistry.EvidenceRecord(
                 passed, passed, passed, passed, passed, passed, passed, null));
         assertThrows(IllegalArgumentException.class, () -> new PlatformSupportRegistry.RegistryEntry(
-                new PlatformSupportRegistry.SupportTuple(RuntimePlatform.PAPER, "test-version", 21),
+                new PlatformSupportRegistry.SupportTuple(
+                        ArtifactKind.PAPER_FAMILY, RuntimePlatform.PAPER, "test-version", 21),
                 new PlatformSupportRegistry.EvidenceRecord(
                         passed, passed, notTested, passed, notTested, notTested, notTested, notTested)));
         PlatformSupportRegistry.EvidenceRecord complete = new PlatformSupportRegistry.EvidenceRecord(
                 passed, passed, passed, passed, notTested, notTested, notTested, notTested);
         PlatformSupportRegistry.RegistryEntry entry = new PlatformSupportRegistry.RegistryEntry(
-                new PlatformSupportRegistry.SupportTuple(RuntimePlatform.PAPER, "test-version", 21), complete);
+                new PlatformSupportRegistry.SupportTuple(
+                        ArtifactKind.PAPER_FAMILY, RuntimePlatform.PAPER, "test-version", 21), complete);
         assertEquals("test-version", entry.tuple().minecraftVersion());
     }
 

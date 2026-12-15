@@ -7,8 +7,9 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Default-denied runtime qualification registry. Entries are exact server-family/version tuples;
- * Java is a minimum feature floor and evidence categories remain individually recorded.
+ * Default-denied runtime qualification registry. Entries are exact artifact-kind,
+ * server-family, and version tuples; Java is a minimum feature floor and evidence
+ * categories remain individually recorded.
  */
 public final class PlatformSupportRegistry {
     private static final String CI_RUN = "GitHub Actions Build 49319538037";
@@ -18,7 +19,7 @@ public final class PlatformSupportRegistry {
 
     private final Map<SupportTuple, RegistryEntry> entries;
 
-    private PlatformSupportRegistry(List<RegistryEntry> entries) {
+    PlatformSupportRegistry(List<RegistryEntry> entries) {
         Map<SupportTuple, RegistryEntry> byTuple = new LinkedHashMap<>();
         for (RegistryEntry entry : entries) {
             RegistryEntry previous = byTuple.putIfAbsent(entry.tuple(), entry);
@@ -33,18 +34,27 @@ public final class PlatformSupportRegistry {
         return CURRENT;
     }
 
-    /**
-     * Exact version and family match, with the tuple's Java floor treated as a minimum.
-     * All other combinations, including absent metadata, are denied.
-     */
+    /** Existing Paper-lane query; retained as an explicit PAPER_FAMILY lookup. */
     public boolean allows(RuntimePlatform family, String minecraftVersion, int javaFeature) {
-        if (family == null || minecraftVersion == null || javaFeature < 1) {
+        return allows(ArtifactKind.PAPER_FAMILY, family, minecraftVersion, javaFeature);
+    }
+
+    /**
+     * Exact artifact kind, version, and family match, with the tuple's Java floor
+     * treated as a minimum. All other combinations, including absent metadata, are denied.
+     */
+    public boolean allows(
+            ArtifactKind artifactKind, RuntimePlatform family, String minecraftVersion, int javaFeature) {
+        if (artifactKind == null || family == null || minecraftVersion == null || javaFeature < 1) {
             return false;
         }
         for (RegistryEntry entry : entries.values()) {
             SupportTuple tuple = entry.tuple();
-            if (tuple.family() == family && tuple.minecraftVersion().equals(minecraftVersion)
-                    && javaFeature >= tuple.javaFloor() && entry.evidence().runtimeGatePassed(family)) {
+            if (tuple.artifactKind() == artifactKind
+                    && tuple.family() == family
+                    && tuple.minecraftVersion().equals(minecraftVersion)
+                    && javaFeature >= tuple.javaFloor()
+                    && entry.evidence().runtimeGatePassed(tuple)) {
                 return true;
             }
         }
@@ -89,20 +99,27 @@ public final class PlatformSupportRegistry {
         EvidenceItem threading = EvidenceItem.notTested("No dedicated concurrent request or region-ownership stress evidence is checked in.");
         EvidenceRecord evidence = new EvidenceRecord(
                 build, artifact, startup, shutdown, handshake, requests, visibleBehavior, threading);
-        entries.add(new RegistryEntry(new SupportTuple(RuntimePlatform.PAPER, version, javaFloor), evidence));
+        entries.add(new RegistryEntry(
+                new SupportTuple(ArtifactKind.PAPER_FAMILY, RuntimePlatform.PAPER, version, javaFloor), evidence));
     }
 
-    public record SupportTuple(RuntimePlatform family, String minecraftVersion, int javaFloor) {
+    public record SupportTuple(
+            ArtifactKind artifactKind, RuntimePlatform family, String minecraftVersion, int javaFloor) {
         public SupportTuple {
+            Objects.requireNonNull(artifactKind, "artifactKind");
             Objects.requireNonNull(family, "family");
             if (family == RuntimePlatform.UNKNOWN) {
                 throw new IllegalArgumentException("UNKNOWN cannot be a qualified server family");
             }
+            boolean bukkitFamily = family == RuntimePlatform.SPIGOT || family == RuntimePlatform.CRAFTBUKKIT;
+            if ((artifactKind == ArtifactKind.BUKKIT_FAMILY) != bukkitFamily) {
+                throw new IllegalArgumentException("Artifact kind and server family belong to different lanes");
+            }
             if (minecraftVersion == null || minecraftVersion.isBlank()) {
                 throw new IllegalArgumentException("Minecraft version must be exact and non-blank");
             }
-            if (javaFloor < 1) {
-                throw new IllegalArgumentException("Java floor must be positive");
+            if (javaFloor < 1 || (artifactKind == ArtifactKind.BUKKIT_FAMILY && javaFloor < 21)) {
+                throw new IllegalArgumentException("Java floor is below the artifact minimum");
             }
         }
     }
@@ -144,14 +161,24 @@ public final class PlatformSupportRegistry {
             return threading.status() == EvidenceStatus.PASS;
         }
 
-        private boolean runtimeGatePassed(RuntimePlatform family) {
+        private boolean fullEvidencePassed() {
+            return lifecycleGatePassed()
+                    && handshakeAndRequestsPassed()
+                    && visibleBehavior.status() == EvidenceStatus.PASS
+                    && threadingPassed();
+        }
+
+        private boolean runtimeGatePassed(SupportTuple tuple) {
+            if (tuple.artifactKind() == ArtifactKind.BUKKIT_FAMILY) {
+                return fullEvidencePassed();
+            }
             if (!lifecycleGatePassed()) {
                 return false;
             }
-            if (family != RuntimePlatform.PAPER && !handshakeAndRequestsPassed()) {
+            if (tuple.family() != RuntimePlatform.PAPER && !handshakeAndRequestsPassed()) {
                 return false;
             }
-            return family != RuntimePlatform.FOLIA || threadingPassed();
+            return tuple.family() != RuntimePlatform.FOLIA || threadingPassed();
         }
     }
 
@@ -160,6 +187,13 @@ public final class PlatformSupportRegistry {
         public RegistryEntry {
             Objects.requireNonNull(tuple, "tuple");
             Objects.requireNonNull(evidence, "evidence");
+            if (tuple.artifactKind() == ArtifactKind.BUKKIT_FAMILY) {
+                if (!evidence.fullEvidencePassed()) {
+                    throw new IllegalArgumentException(
+                            "Bukkit-family tuples require all eight evidence categories to pass");
+                }
+                return;
+            }
             if (!evidence.lifecycleGatePassed()) {
                 throw new IllegalArgumentException("Build, artifact, startup, and shutdown evidence must pass");
             }

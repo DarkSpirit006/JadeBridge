@@ -2,6 +2,7 @@ package com.darkspirit69.jadebridge.protocol;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.darkspirit69.jadebridge.ResourceId;
 import com.darkspirit69.jadebridge.TestEnv;
 import io.netty.buffer.Unpooled;
 import java.util.List;
@@ -39,13 +40,13 @@ class ServerHandshakeTest {
 
     @Test
     void fullHandshakeLayout() {
-        Map<Identifier, Object> config = Map.of(
-                Identifier.withDefaultNamespace("entity_health"), Boolean.TRUE,
-                Identifier.withDefaultNamespace("potion_effects.limit"), 4);
-        List<Identifier> blockIds = List.of(
-                Identifier.fromNamespaceAndPath("jade", "object_name"),
-                Identifier.withDefaultNamespace("furnace"));
-        List<Identifier> entityIds = List.of(Identifier.withDefaultNamespace("animal_owner"));
+        Map<ResourceId, Object> config = Map.of(
+                ResourceId.withDefaultNamespace("entity_health"), Boolean.TRUE,
+                ResourceId.withDefaultNamespace("potion_effects.limit"), 4);
+        List<ResourceId> blockIds = List.of(
+                ResourceId.fromNamespaceAndPath("jade", "object_name"),
+                ResourceId.withDefaultNamespace("furnace"));
+        List<ResourceId> entityIds = List.of(ResourceId.withDefaultNamespace("animal_owner"));
 
         byte[] bytes = ServerHandshake.encode(config, List.of(), blockIds, entityIds);
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.wrappedBuffer(bytes));
@@ -61,10 +62,10 @@ class ServerHandshakeTest {
 
         assertEquals(0, buf.readVarInt()); // no shearable blocks in this test
         assertEquals(2, buf.readVarInt());
-        assertEquals(blockIds.get(0), Identifier.STREAM_CODEC.decode(buf));
-        assertEquals(blockIds.get(1), Identifier.STREAM_CODEC.decode(buf));
+        assertEquals(blockIds.get(0).toString(), Identifier.STREAM_CODEC.decode(buf).toString());
+        assertEquals(blockIds.get(1).toString(), Identifier.STREAM_CODEC.decode(buf).toString());
         assertEquals(1, buf.readVarInt());
-        assertEquals(entityIds.get(0), Identifier.STREAM_CODEC.decode(buf));
+        assertEquals(entityIds.get(0).toString(), Identifier.STREAM_CODEC.decode(buf).toString());
         assertEquals(0, buf.readableBytes());
     }
 }

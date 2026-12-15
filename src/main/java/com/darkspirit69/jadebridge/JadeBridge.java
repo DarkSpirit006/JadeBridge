@@ -1,5 +1,6 @@
 package com.darkspirit69.jadebridge;
 
+import com.darkspirit69.jadebridge.compat.ArtifactConflictGuard;
 import com.darkspirit69.jadebridge.compat.PlatformSupportRegistry;
 import com.darkspirit69.jadebridge.compat.RuntimePlatform;
 import com.darkspirit69.jadebridge.protocol.BlockRequestHandler;
@@ -9,6 +10,7 @@ import com.darkspirit69.jadebridge.protocol.JadeMessageListener;
 import com.darkspirit69.jadebridge.provider.ProviderRegistry;
 import com.darkspirit69.jadebridge.provider.VanillaProviders;
 import com.darkspirit69.jadebridge.session.SessionManager;
+import com.darkspirit69.jadebridge.shearable.ShearableState;
 import com.darkspirit69.jadebridge.update.UpdateNotifier;
 import com.darkspirit69.jadebridge.util.EffectTimes;
 import com.darkspirit69.jadebridge.util.Nms;
@@ -31,6 +33,8 @@ public final class JadeBridge extends JavaPlugin implements Listener {
     private Settings settings;
     private ProviderRegistry providers;
     private SessionManager sessions;
+    private ShearableState shearables;
+    private EffectTimes effectTimes;
     private UpdateNotifier updateNotifier;
 
     enum PreflightDecision {
@@ -83,8 +87,19 @@ public final class JadeBridge extends JavaPlugin implements Listener {
         nmsInitialization.run();
     }
 
+    static String paperArtifactConflict(java.util.function.Predicate<String> installedPlugin) {
+        return ArtifactConflictGuard.paperEntryRejection(installedPlugin);
+    }
+
     @Override
     public void onEnable() {
+        String artifactConflict = paperArtifactConflict(
+                name -> getServer().getPluginManager().getPlugin(name) != null);
+        if (artifactConflict != null) {
+            getLogger().severe(artifactConflict);
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
         // This preflight uses only public server metadata. Reject unsupported platforms and
         // mismatched versions before initializing the target-specific NMS bridge.
         String runningVersion = getServer().getMinecraftVersion();
@@ -125,9 +140,10 @@ public final class JadeBridge extends JavaPlugin implements Listener {
 
         providers = VanillaProviders.create();
         sessions = new SessionManager();
+        shearables = new ShearableState();
         ReachCheck reach = new ReachCheck(settings::positionDeviation);
 
-        HandshakeHandler handshake = new HandshakeHandler(this, settings, providers, sessions);
+        HandshakeHandler handshake = new HandshakeHandler(this, settings, providers, sessions, shearables);
         BlockRequestHandler blockRequests = new BlockRequestHandler(this, settings, providers, sessions, reach);
         EntityRequestHandler entityRequests = new EntityRequestHandler(this, settings, providers, sessions, reach);
         JadeMessageListener listener = new JadeMessageListener(this, settings, handshake, blockRequests, entityRequests);
@@ -139,11 +155,9 @@ public final class JadeBridge extends JavaPlugin implements Listener {
         messenger.registerOutgoingPluginChannel(this, JadeProtocol.CHANNEL_SERVER_HANDSHAKE);
         messenger.registerOutgoingPluginChannel(this, JadeProtocol.CHANNEL_RECEIVE_DATA);
 
-        getServer().getPluginManager().registerEvents(sessions, this);
         getServer().getPluginManager().registerEvents(listener, this);
         getServer().getPluginManager().registerEvents(this, this);
-        EffectTimes effectTimes = new EffectTimes();
-        EffectTimes.activate(effectTimes);
+        effectTimes = new EffectTimes(providers.runtime().effectClock());
         getServer().getPluginManager().registerEvents(effectTimes, this);
         // An embedded target plugin may be enabled after ServerLoadEvent has already fired.
         // Computing here is safe once plugins are enabled and ensures its first Jade ping is useful.
@@ -168,14 +182,23 @@ public final class JadeBridge extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
-        EffectTimes.activate(null);
-        ShearableBlocks.invalidate();
+        if (updateNotifier != null) {
+            updateNotifier.close();
+        }
+        if (providers != null) {
+            providers.runtime().close();
+        }
+        if (shearables != null) {
+            shearables.invalidate();
+        }
         if (sessions != null) {
             sessions.clear();
         }
         settings = null;
         providers = null;
         sessions = null;
+        shearables = null;
+        effectTimes = null;
         updateNotifier = null;
     }
 
@@ -224,6 +247,16 @@ public final class JadeBridge extends JavaPlugin implements Listener {
     }
 
     @EventHandler
+    public void onPlayerQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        if (sessions != null) {
+            sessions.remove(event.getPlayer().getUniqueId());
+        }
+        if (providers != null) {
+            providers.runtime().playerQuit(event.getPlayer().getUniqueId());
+        }
+    }
+
+    @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         var player = event.getPlayer();
         if (!player.hasPermission("jadebridge.admin")) {
@@ -243,7 +276,7 @@ public final class JadeBridge extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onResourcesReloaded(ServerResourcesReloadedEvent event) {
-        ShearableBlocks.invalidate();
+        shearables.invalidate();
         recomputeShearableBlocks();
     }
 
@@ -255,12 +288,13 @@ public final class JadeBridge extends JavaPlugin implements Listener {
     }
 
     private void recomputeShearableBlocks() {
-        if (!ShearableBlocks.get().isEmpty()) {
+        if (shearables == null || shearables.snapshot().valid()) {
             return;
         }
         try {
-            ShearableBlocks.compute(net.minecraft.server.MinecraftServer.getServer());
-            getSLF4JLogger().info("Collected " + ShearableBlocks.get().size() + " shearable blocks for the Jade handshake");
+            var collected = ShearableBlocks.compute(net.minecraft.server.MinecraftServer.getServer());
+            shearables.replace(collected);
+            getSLF4JLogger().info("Collected " + collected.size() + " shearable blocks for the Jade handshake");
         } catch (Exception e) {
             getSLF4JLogger().warn("Could not collect shearable blocks; the handshake will carry an empty list", e);
         }

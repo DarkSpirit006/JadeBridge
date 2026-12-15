@@ -1,10 +1,10 @@
 package com.darkspirit69.jadebridge.provider.block;
 
+import com.darkspirit69.jadebridge.ResourceId;
 import com.darkspirit69.jadebridge.compat.PlatformCompat;
 import com.darkspirit69.jadebridge.provider.BlockContext;
 import com.darkspirit69.jadebridge.provider.BlockDataProvider;
 import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.TrialSpawnerBlockEntity;
 import net.minecraft.world.level.block.entity.trialspawner.TrialSpawnerState;
@@ -17,13 +17,13 @@ import net.minecraft.world.level.block.entity.trialspawner.TrialSpawnerState;
 public final class TrialSpawnerProvider implements BlockDataProvider {
 
     public static final TrialSpawnerProvider INSTANCE = new TrialSpawnerProvider();
-    public static final Identifier ID = Identifier.withDefaultNamespace("mob_spawner.cooldown");
+    public static final ResourceId ID = ResourceId.withDefaultNamespace("mob_spawner.cooldown");
 
     private TrialSpawnerProvider() {
     }
 
     @Override
-    public Identifier id() {
+    public ResourceId id() {
         return ID;
     }
 

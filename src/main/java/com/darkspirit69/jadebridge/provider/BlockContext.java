@@ -1,11 +1,11 @@
 package com.darkspirit69.jadebridge.provider;
 
+import com.darkspirit69.jadebridge.ResourceId;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.ByteArrayTag;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamEncoder;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -28,6 +28,7 @@ public final class BlockContext {
     private final boolean showDetails;
     private final CompoundTag data;
     private final RegistryFriendlyByteBuf buffer;
+    private final ProviderRuntime runtime;
 
     public BlockContext(
             ServerPlayer player,
@@ -36,7 +37,8 @@ public final class BlockContext {
             @Nullable BlockEntity blockEntity,
             boolean showDetails,
             CompoundTag data,
-            RegistryFriendlyByteBuf buffer) {
+            RegistryFriendlyByteBuf buffer,
+            ProviderRuntime runtime) {
         this.player = player;
         this.level = player.level();
         this.hit = hit;
@@ -45,6 +47,7 @@ public final class BlockContext {
         this.showDetails = showDetails;
         this.data = data;
         this.buffer = buffer;
+        this.runtime = java.util.Objects.requireNonNull(runtime, "runtime");
     }
 
     public ServerPlayer player() {
@@ -87,6 +90,10 @@ public final class BlockContext {
         return data;
     }
 
+    public ProviderRuntime runtime() {
+        return runtime;
+    }
+
     public RegistryFriendlyByteBuf buffer() {
         return buffer;
     }
@@ -95,7 +102,7 @@ public final class BlockContext {
      * Encodes a streamed value the same way Jade's {@code AccessorImpl.encodeAsNbt} does:
      * raw codec bytes stored as a byte array tag under the provider id.
      */
-    public <V> void put(Identifier id, StreamEncoder<? super RegistryFriendlyByteBuf, V> codec, V value) {
+    public <V> void put(ResourceId id, StreamEncoder<? super RegistryFriendlyByteBuf, V> codec, V value) {
         buffer.clear();
         codec.encode(buffer, value);
         byte[] bytes = new byte[buffer.readableBytes()];

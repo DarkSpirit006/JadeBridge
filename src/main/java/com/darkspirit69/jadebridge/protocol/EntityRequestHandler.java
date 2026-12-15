@@ -56,7 +56,7 @@ public final class EntityRequestHandler {
         if (bytes.length == 0 || bytes.length > JadeProtocol.MAX_INCOMING_SIZE) {
             return;
         }
-        JadeSession session = sessions.get(player);
+        JadeSession session = sessions.get(player.getUniqueId());
         if (session == null || !session.tryAcquireEntityRequest(System.currentTimeMillis())) {
             sessions.countRejected();
             return;
@@ -114,7 +114,8 @@ public final class EntityRequestHandler {
                     request.hitVec(),
                     request.showDetails(),
                     tag,
-                    scratch);
+                    scratch,
+                    providers.runtime());
             for (EntityDataProvider provider : providers.providersFor(entity.getClass())) {
                 if (!request.providers().contains(provider)) {
                     continue;

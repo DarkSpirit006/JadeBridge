@@ -9,6 +9,7 @@ import com.darkspirit69.jadebridge.protocol.JadeMessageListener;
 import com.darkspirit69.jadebridge.provider.ProviderRegistry;
 import com.darkspirit69.jadebridge.provider.VanillaProviders;
 import com.darkspirit69.jadebridge.session.SessionManager;
+import com.darkspirit69.jadebridge.shearable.ShearableState;
 import com.darkspirit69.jadebridge.universal.JadeAdapter;
 import com.darkspirit69.jadebridge.util.EffectTimes;
 import com.darkspirit69.jadebridge.util.Nms;
@@ -34,6 +35,8 @@ public final class Paper264Adapter implements JadeAdapter, Listener {
     private JavaPlugin plugin;
     private Settings settings;
     private SessionManager sessions;
+    private ProviderRegistry providers;
+    private ShearableState shearables;
     private JadeMessageListener messageListener;
     private EffectTimes effectTimes;
     private boolean enabled;
@@ -47,10 +50,11 @@ public final class Paper264Adapter implements JadeAdapter, Listener {
         settings = new Settings();
         settings.load(plugin);
 
-        ProviderRegistry providers = VanillaProviders.create();
+        providers = VanillaProviders.create();
         sessions = new SessionManager();
+        shearables = new ShearableState();
         ReachCheck reach = new ReachCheck(settings::positionDeviation);
-        HandshakeHandler handshake = new HandshakeHandler(plugin, settings, providers, sessions);
+        HandshakeHandler handshake = new HandshakeHandler(plugin, settings, providers, sessions, shearables);
         BlockRequestHandler blocks = new BlockRequestHandler(plugin, settings, providers, sessions, reach);
         EntityRequestHandler entities = new EntityRequestHandler(plugin, settings, providers, sessions, reach);
         messageListener = new JadeMessageListener(plugin, settings, handshake, blocks, entities);
@@ -63,11 +67,9 @@ public final class Paper264Adapter implements JadeAdapter, Listener {
         messenger.registerOutgoingPluginChannel(plugin, JadeProtocol.CHANNEL_RECEIVE_DATA);
 
         var manager = Bukkit.getPluginManager();
-        manager.registerEvents(sessions, plugin);
         manager.registerEvents(messageListener, plugin);
         manager.registerEvents(this, plugin);
-        effectTimes = new EffectTimes();
-        EffectTimes.activate(effectTimes);
+        effectTimes = new EffectTimes(providers.runtime().effectClock());
         manager.registerEvents(effectTimes, plugin);
 
         enabled = true;
@@ -86,14 +88,30 @@ public final class Paper264Adapter implements JadeAdapter, Listener {
         Bukkit.getMessenger().unregisterIncomingPluginChannel(activePlugin);
         Bukkit.getMessenger().unregisterOutgoingPluginChannel(activePlugin);
         org.bukkit.event.HandlerList.unregisterAll(activePlugin);
-        EffectTimes.activate(null);
-        ShearableBlocks.invalidate();
+        if (providers != null) {
+            providers.runtime().close();
+        }
+        if (shearables != null) {
+            shearables.invalidate();
+        }
         plugin = null;
         settings = null;
         sessions = null;
+        providers = null;
+        shearables = null;
         messageListener = null;
         effectTimes = null;
         activePlugin.getLogger().info("Paper 26.4 Jade adapter stopped; channels and listeners unregistered.");
+    }
+
+    @EventHandler
+    public void onQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        if (sessions != null) {
+            sessions.remove(event.getPlayer().getUniqueId());
+        }
+        if (providers != null) {
+            providers.runtime().playerQuit(event.getPlayer().getUniqueId());
+        }
     }
 
     @EventHandler
@@ -103,7 +121,7 @@ public final class Paper264Adapter implements JadeAdapter, Listener {
 
     @EventHandler
     public void onResourcesReloaded(ServerResourcesReloadedEvent event) {
-        ShearableBlocks.invalidate();
+        shearables.invalidate();
         recomputeShearableBlocks();
     }
 
@@ -114,12 +132,13 @@ public final class Paper264Adapter implements JadeAdapter, Listener {
     }
 
     private void recomputeShearableBlocks() {
-        if (!enabled || !ShearableBlocks.get().isEmpty()) {
+        if (!enabled || shearables == null || shearables.snapshot().valid()) {
             return;
         }
         try {
-            ShearableBlocks.compute(MinecraftServer.getServer());
-            plugin.getLogger().info("Collected " + ShearableBlocks.get().size()
+            var collected = ShearableBlocks.compute(MinecraftServer.getServer());
+            shearables.replace(collected);
+            plugin.getLogger().info("Collected " + collected.size()
                     + " shearable blocks for the Jade handshake");
         } catch (Exception e) {
             plugin.getLogger().log(Level.WARNING,

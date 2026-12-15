@@ -1,17 +1,16 @@
 package com.darkspirit69.jadebridge.session;
 
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
-import com.darkspirit69.jadebridge.Settings;
-import org.bukkit.entity.Player;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.Listener;
-import org.bukkit.event.player.PlayerQuitEvent;
 
-public final class SessionManager implements Listener {
-
+/**
+ * Instance-scoped Jade sessions and counters. Bukkit/Paper quit events are adapted
+ * to UUID removal by the owning artifact; this class has no server API linkage.
+ */
+public final class SessionManager {
     private final Map<UUID, JadeSession> sessions = new ConcurrentHashMap<>();
     private final LongAdder totalBlockRequests = new LongAdder();
     private final LongAdder totalEntityRequests = new LongAdder();
@@ -21,22 +20,29 @@ public final class SessionManager implements Listener {
      * Creates or replaces the session for a player that just finished a Jade handshake.
      * Limits are read at establishment time so a config reload applies to new sessions.
      */
-    public JadeSession establish(Player player, String protocolVersion, Settings settings) {
+    public JadeSession establish(UUID playerId, String protocolVersion, SessionSettings settings) {
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(protocolVersion, "protocolVersion");
+        Objects.requireNonNull(settings, "settings");
         JadeSession session = new JadeSession(
-                player.getUniqueId(),
+                playerId,
                 protocolVersion,
                 new RateLimiter(settings.blockRequestLimit()),
                 new RateLimiter(settings.entityRequestLimit()));
-        sessions.put(player.getUniqueId(), session);
+        sessions.put(playerId, session);
         return session;
     }
 
-    public JadeSession get(Player player) {
-        return sessions.get(player.getUniqueId());
+    public JadeSession get(UUID playerId) {
+        return sessions.get(playerId);
     }
 
-    public boolean isJadeClient(Player player) {
-        return sessions.containsKey(player.getUniqueId());
+    public boolean isJadeClient(UUID playerId) {
+        return sessions.containsKey(playerId);
+    }
+
+    public void remove(UUID playerId) {
+        sessions.remove(playerId);
     }
 
     public void countBlockRequest() {
@@ -77,10 +83,5 @@ public final class SessionManager implements Listener {
     public void clear() {
         sessions.clear();
         clearCounters();
-    }
-
-    @EventHandler
-    public void onQuit(PlayerQuitEvent event) {
-        sessions.remove(event.getPlayer().getUniqueId());
     }
 }

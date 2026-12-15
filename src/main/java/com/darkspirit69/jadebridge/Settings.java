@@ -1,14 +1,14 @@
 package com.darkspirit69.jadebridge;
 
+import com.darkspirit69.jadebridge.session.SessionSettings;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import net.minecraft.resources.Identifier;
 import java.util.logging.Logger;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.plugin.java.JavaPlugin;
 
-public final class Settings {
+public final class Settings implements SessionSettings {
 
     private volatile boolean enabled = true;
     private volatile boolean debug;
@@ -16,7 +16,7 @@ public final class Settings {
     private volatile int blockRequestLimit = 20;
     private volatile int entityRequestLimit = 20;
     private volatile int positionDeviation = 21;
-    private volatile Map<Identifier, Object> configOverrides = Map.of();
+    private volatile Map<ResourceId, Object> configOverrides = Map.of();
 
     public void load(JavaPlugin plugin) {
         plugin.reloadConfig();
@@ -34,14 +34,14 @@ public final class Settings {
         return Math.max(1, value);
     }
 
-    private static Map<Identifier, Object> readOverrides(ConfigurationSection section, Logger logger) {
+    private static Map<ResourceId, Object> readOverrides(ConfigurationSection section, Logger logger) {
         if (section == null) {
             return Map.of();
         }
-        Map<Identifier, Object> values = new LinkedHashMap<>();
+        Map<ResourceId, Object> values = new LinkedHashMap<>();
         for (String key : section.getKeys(false)) {
             try {
-                Identifier id = Identifier.parse(key);
+                ResourceId id = ResourceId.parse(key);
                 Object value = section.getValues(false).get(key);
                 if (value instanceof Boolean || value instanceof Number || value instanceof String) {
                     values.put(id, value);
@@ -83,7 +83,7 @@ public final class Settings {
         return positionDeviation;
     }
 
-    public Map<Identifier, Object> configOverrides() {
+    public Map<ResourceId, Object> configOverrides() {
         return configOverrides;
     }
 }

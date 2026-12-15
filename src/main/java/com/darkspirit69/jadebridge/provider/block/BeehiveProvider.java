@@ -1,9 +1,9 @@
 package com.darkspirit69.jadebridge.provider.block;
 
+import com.darkspirit69.jadebridge.ResourceId;
 import com.darkspirit69.jadebridge.provider.BlockContext;
 import com.darkspirit69.jadebridge.provider.BlockDataProvider;
 import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.entity.BeehiveBlockEntity;
 
 /**
@@ -14,13 +14,13 @@ import net.minecraft.world.level.block.entity.BeehiveBlockEntity;
 public final class BeehiveProvider implements BlockDataProvider {
 
     public static final BeehiveProvider INSTANCE = new BeehiveProvider();
-    public static final Identifier ID = Identifier.withDefaultNamespace("beehive");
+    public static final ResourceId ID = ResourceId.withDefaultNamespace("beehive");
 
     private BeehiveProvider() {
     }
 
     @Override
-    public Identifier id() {
+    public ResourceId id() {
         return ID;
     }
 

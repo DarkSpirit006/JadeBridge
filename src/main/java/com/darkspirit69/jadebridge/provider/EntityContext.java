@@ -1,10 +1,10 @@
 package com.darkspirit69.jadebridge.provider;
 
+import com.darkspirit69.jadebridge.ResourceId;
 import net.minecraft.nbt.ByteArrayTag;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamEncoder;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -21,6 +21,7 @@ public final class EntityContext {
     private final boolean showDetails;
     private final CompoundTag data;
     private final RegistryFriendlyByteBuf buffer;
+    private final ProviderRuntime runtime;
 
     public EntityContext(
             ServerPlayer player,
@@ -28,7 +29,8 @@ public final class EntityContext {
             Vec3 hitVec,
             boolean showDetails,
             CompoundTag data,
-            RegistryFriendlyByteBuf buffer) {
+            RegistryFriendlyByteBuf buffer,
+            ProviderRuntime runtime) {
         this.player = player;
         this.level = player.level();
         this.entity = entity;
@@ -36,6 +38,7 @@ public final class EntityContext {
         this.showDetails = showDetails;
         this.data = data;
         this.buffer = buffer;
+        this.runtime = java.util.Objects.requireNonNull(runtime, "runtime");
     }
 
     public ServerPlayer player() {
@@ -69,11 +72,15 @@ public final class EntityContext {
         return data;
     }
 
+    public ProviderRuntime runtime() {
+        return runtime;
+    }
+
     public RegistryFriendlyByteBuf buffer() {
         return buffer;
     }
 
-    public <V> void put(Identifier id, StreamEncoder<? super RegistryFriendlyByteBuf, V> codec, V value) {
+    public <V> void put(ResourceId id, StreamEncoder<? super RegistryFriendlyByteBuf, V> codec, V value) {
         buffer.clear();
         codec.encode(buffer, value);
         byte[] bytes = new byte[buffer.readableBytes()];

@@ -1,10 +1,10 @@
 package com.darkspirit69.jadebridge.provider.entity;
 
+import com.darkspirit69.jadebridge.ResourceId;
 import com.darkspirit69.jadebridge.compat.PlatformCompat;
 import com.darkspirit69.jadebridge.provider.EntityContext;
 import com.darkspirit69.jadebridge.provider.EntityDataProvider;
 import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.allay.Allay;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -18,13 +18,13 @@ public final class MobBreedingProvider implements EntityDataProvider {
     public static final int IN_LOVE = -1;
 
     public static final MobBreedingProvider INSTANCE = new MobBreedingProvider();
-    public static final Identifier ID = Identifier.withDefaultNamespace("mob_breeding");
+    public static final ResourceId ID = ResourceId.withDefaultNamespace("mob_breeding");
 
     private MobBreedingProvider() {
     }
 
     @Override
-    public Identifier id() {
+    public ResourceId id() {
         return ID;
     }
 

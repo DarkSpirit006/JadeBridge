@@ -1,8 +1,8 @@
 package com.darkspirit69.jadebridge.provider.block;
 
+import com.darkspirit69.jadebridge.ResourceId;
 import com.darkspirit69.jadebridge.provider.BlockContext;
 import com.darkspirit69.jadebridge.provider.BlockDataProvider;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.LecternBlockEntity;
 
@@ -10,13 +10,13 @@ import net.minecraft.world.level.block.entity.LecternBlockEntity;
 public final class LecternProvider implements BlockDataProvider {
 
     public static final LecternProvider INSTANCE = new LecternProvider();
-    public static final Identifier ID = Identifier.withDefaultNamespace("lectern");
+    public static final ResourceId ID = ResourceId.withDefaultNamespace("lectern");
 
     private LecternProvider() {
     }
 
     @Override
-    public Identifier id() {
+    public ResourceId id() {
         return ID;
     }
 

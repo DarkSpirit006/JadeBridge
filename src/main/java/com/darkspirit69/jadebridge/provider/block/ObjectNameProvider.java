@@ -1,12 +1,12 @@
 package com.darkspirit69.jadebridge.provider.block;
 
+import com.darkspirit69.jadebridge.ResourceId;
 import com.darkspirit69.jadebridge.provider.BlockContext;
 import com.darkspirit69.jadebridge.provider.BlockDataProvider;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.Nameable;
 import net.minecraft.world.level.block.ChestBlock;
@@ -22,13 +22,13 @@ import org.jspecify.annotations.Nullable;
 public final class ObjectNameProvider implements BlockDataProvider {
 
     public static final ObjectNameProvider INSTANCE = new ObjectNameProvider();
-    public static final Identifier ID = Identifier.fromNamespaceAndPath("jade", "object_name");
+    public static final ResourceId ID = ResourceId.fromNamespaceAndPath("jade", "object_name");
 
     private ObjectNameProvider() {
     }
 
     @Override
-    public Identifier id() {
+    public ResourceId id() {
         return ID;
     }
 

@@ -4,11 +4,9 @@ import com.darkspirit69.jadebridge.JadeProtocol;
 import com.darkspirit69.jadebridge.Settings;
 import com.darkspirit69.jadebridge.provider.ProviderRegistry;
 import com.darkspirit69.jadebridge.session.SessionManager;
-import com.darkspirit69.jadebridge.util.ShearableBlocks;
+import com.darkspirit69.jadebridge.shearable.ShearableState;
 import io.netty.buffer.Unpooled;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -32,13 +30,16 @@ public final class HandshakeHandler {
     private final Settings settings;
     private final ProviderRegistry providers;
     private final SessionManager sessions;
-    private final Map<UUID, byte[]> pendingReplies = new ConcurrentHashMap<>();
+    private final ShearableState shearables;
+    private final HandshakeDeferral pendingReplies = new HandshakeDeferral();
 
-    public HandshakeHandler(Plugin plugin, Settings settings, ProviderRegistry providers, SessionManager sessions) {
+    public HandshakeHandler(Plugin plugin, Settings settings, ProviderRegistry providers,
+            SessionManager sessions, ShearableState shearables) {
         this.plugin = plugin;
         this.settings = settings;
         this.providers = providers;
         this.sessions = sessions;
+        this.shearables = java.util.Objects.requireNonNull(shearables, "shearables");
     }
 
     public void handle(Player player, byte[] bytes) {
@@ -68,10 +69,10 @@ public final class HandshakeHandler {
             return;
         }
 
-        sessions.establish(player, version, settings);
+        sessions.establish(player.getUniqueId(), version, settings);
         byte[] body = ServerHandshake.encode(
                 settings.configOverrides(),
-                ShearableBlocks.get(),
+                shearables.snapshot().blockIds(),
                 providers.blockProviderIds(),
                 providers.entityProviderIds());
         if (player.getListeningPluginChannels().contains(JadeProtocol.CHANNEL_SERVER_HANDSHAKE)) {
@@ -80,7 +81,7 @@ public final class HandshakeHandler {
                 plugin.getLogger().info("Jade handshake with " + player.getName() + " (protocol " + version + ")");
             }
         } else {
-            pendingReplies.put(player.getUniqueId(), body);
+            pendingReplies.defer(player.getUniqueId(), body);
             if (settings.isDebug()) {
                 plugin.getLogger().info("Jade handshake with " + player.getName() + " (protocol " + version
                         + "); reply held until the channel is registered");
@@ -93,7 +94,7 @@ public final class HandshakeHandler {
      * earliest moment a reply can actually reach them.
      */
     public void flushPendingReply(Player player) {
-        byte[] body = pendingReplies.remove(player.getUniqueId());
+        byte[] body = pendingReplies.poll(player.getUniqueId());
         if (body == null) {
             return;
         }
@@ -104,7 +105,7 @@ public final class HandshakeHandler {
     }
 
     public void discardPendingReply(UUID playerId) {
-        pendingReplies.remove(playerId);
+        pendingReplies.discard(playerId);
     }
 
     private void sendReply(Player player, byte[] body) {

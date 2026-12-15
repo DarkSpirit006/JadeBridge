@@ -1,10 +1,10 @@
 package com.darkspirit69.jadebridge.provider.block;
 
+import com.darkspirit69.jadebridge.ResourceId;
 import com.darkspirit69.jadebridge.provider.BlockContext;
 import com.darkspirit69.jadebridge.provider.BlockDataProvider;
 import net.minecraft.core.Direction;
 import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.CalibratedSculkSensorBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.CalibratedSculkSensorBlockEntity;
@@ -19,13 +19,13 @@ import org.jspecify.annotations.Nullable;
 public final class RedstoneProvider implements BlockDataProvider {
 
     public static final RedstoneProvider INSTANCE = new RedstoneProvider();
-    public static final Identifier ID = Identifier.withDefaultNamespace("redstone");
+    public static final ResourceId ID = ResourceId.withDefaultNamespace("redstone");
 
     private RedstoneProvider() {
     }
 
     @Override
-    public Identifier id() {
+    public ResourceId id() {
         return ID;
     }
 

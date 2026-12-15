@@ -87,7 +87,8 @@ class HandshakeDeferTest {
     }
 
     private static HandshakeHandler handler() {
-        return new HandshakeHandler(plugin(), new Settings(), new ProviderRegistry(), new SessionManager());
+        return new HandshakeHandler(plugin(), new Settings(), new ProviderRegistry(), new SessionManager(),
+                new com.darkspirit69.jadebridge.shearable.ShearableState());
     }
 
     static byte[] utf8(String value) {

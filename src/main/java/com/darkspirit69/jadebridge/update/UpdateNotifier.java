@@ -31,6 +31,10 @@ public final class UpdateNotifier {
         });
     }
 
+    public void close() {
+        updateService.close();
+    }
+
     public void checkNow(CommandSender sender) {
         updateService.checkForSender(sender, result -> sendVersionResult(sender, result));
     }
