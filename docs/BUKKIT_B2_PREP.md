@@ -31,27 +31,76 @@ only. Repeated target registrations retain the first provider instance/wire ID.
 | entity 0 | `minecraft:mob_growth` | `Animals`, `AbstractVillager`; separate `Tadpole` | Baby + unlocked ageable emits positive `-age`; tadpole emits positive `max(0, 24000-age)`. Never all Bukkit `Ageable`. |
 | entity 1 | `minecraft:mob_breeding` | `Animals`, concrete `Villager`, `Allay` | Animals emit `-1` in love or positive age; villagers emit positive age; allays require `0 < cooldown < Integer.MAX_VALUE`. Never all `AbstractVillager`. |
 | entity 2 | `minecraft:zombie_villager` | `ZombieVillager` | Only while converting; positive conversion-time VarInt. |
-| entity 3 | `minecraft:waxed` | `CopperGolem` | Requested `-1L` rule emits zero-byte `Unit`; priority `-10090`; see divergence below. |
-| entity 4 | `minecraft:entity_health` | `LivingEntity` except `ArmorStand`/`Creaking` | Positive-only big-endian float absorption; priority `-8000`. |
+| entity 3 | `minecraft:waxed` | `CopperGolem` | `getNextWeatheringTick() == -2L` emits zero-byte `Unit`; priority `-10090`; resolved note below. |
+| entity 4 | `minecraft:entity_health` | `LivingEntity` except `ArmorStand`/`Creaking` | Big-endian `FLOAT(absorption > 0 ? absorption : 0)` for every visible target, including `0F`; priority `-8000`. |
 
-## Deliberate semantic divergences and unresolved API gates
+## Resolved upstream alignments and remaining B2 blocker
 
-1. **Waxed sentinel conflict:** the B2-prep task explicitly mandates
-   `getNextWeatheringTick() == -1L`, and the implementation/tests follow that rule. Pinned Jade
-   26.4 instead tests `CopperGolem.IGNORE_WEATHERING_TICK == -2L`, while B0-R E9 documents `-2L`
-   as waxed and `-1L` as unset. The exact Bukkit API pin does expose the raw `long` getter. This
-   is an intentional, test-pinned divergence—not evidence that `-1L` means waxed upstream—and
-   must be resolved before any coordinate is qualified or advertised.
-2. **Positive-only absorption:** B0-R E10 and the task require bytes only for positive
-   absorption. Jade 26.4's server method returns `0F` for a visible entity with zero absorption.
-   This lane follows the positive-only B0-R contract and tests zero as an omitted UID value.
-3. **Tadpole age lock:** exact Bukkit 26.4 `Tadpole` exposes `getAge()`/`setAge()` but no
-   `getAgeLock()`. Jade's native gate checks `!isAgeLocked()`. The pure-Bukkit lane therefore
-   implements the requested target binding and countdown without hidden reflection, and pins the
-   missing API in a test. Native age-locked tadpole parity remains an explicit qualification gap.
-4. **Configurable beehive capacity:** Bukkit's maximum is not assumed to be three. Invalid
-   snapshots, inconsistent full flags, or occupant counts above the signed-byte payload range
-   throw an invariant failure rather than overflowing or silently emitting a false value.
+### Resolved errata
+
+1. **Waxed predicate — resolved to `-2L`:** the original B2-prep instruction to use `-1L` was
+   wrong and has been removed from the implementation. At immutable Jade commit
+   [`e7e78d9fb2f03c3cef484747451de997d550102c`](https://github.com/Snownee/Jade/tree/e7e78d9fb2f03c3cef484747451de997d550102c),
+   [`WaxedProvider.java:119-126`](https://github.com/Snownee/Jade/blob/e7e78d9fb2f03c3cef484747451de997d550102c/src/main/java/snownee/jade/addon/vanilla/WaxedProvider.java#L119-L126)
+   returns `Unit.INSTANCE` exactly when `golem.nextWeatheringTick == CopperGolem.IGNORE_WEATHERING_TICK`
+   (line 121), encoded by `Unit.STREAM_CODEC`. The immutable 26.4-era Paper source pin already used
+   by B0-R, [`a9c57203d755e7d713cc5d3026f01a9526d9bfca` `CopperGolem.java.patch:7-10`](https://github.com/PaperMC/Paper/blob/a9c57203d755e7d713cc5d3026f01a9526d9bfca/paper-server/patches/sources/net/minecraft/world/entity/animal/golem/CopperGolem.java.patch#L7-L10),
+   preserves the native values `IGNORE_WEATHERING_TICK = -2L` and `UNSET_WEATHERING_TICK = -1L`.
+   `WaxedProvider` now compares directly with `-2L`; tests pin `-2L` → zero-byte `Unit`, the `-1L`
+   unset value and surrounding/long-boundary ticks → no value, and the upstream priority `-10090`.
+2. **Health zero emission — resolved to pinned Jade:** the earlier positive-only interpretation
+   did not match the implementation. Jade registers the server row for `LivingEntity` at
+   [`VanillaPlugin.java:151`](https://github.com/Snownee/Jade/blob/e7e78d9fb2f03c3cef484747451de997d550102c/src/main/java/snownee/jade/addon/vanilla/VanillaPlugin.java#L151).
+   Its request gate delegates to `isHealthVisible` at
+   [`EntityHealthAndArmorProvider.java:42-45`](https://github.com/Snownee/Jade/blob/e7e78d9fb2f03c3cef484747451de997d550102c/src/main/java/snownee/jade/addon/vanilla/EntityHealthAndArmorProvider.java#L42-L45),
+   and [lines 57-58](https://github.com/Snownee/Jade/blob/e7e78d9fb2f03c3cef484747451de997d550102c/src/main/java/snownee/jade/addon/vanilla/EntityHealthAndArmorProvider.java#L57-L58)
+   exclude exactly `ArmorStand` and `Creaking`. For every visible target,
+   [lines 31-39](https://github.com/Snownee/Jade/blob/e7e78d9fb2f03c3cef484747451de997d550102c/src/main/java/snownee/jade/addon/vanilla/EntityHealthAndArmorProvider.java#L31-L39)
+   return `absorption > 0 ? absorption : 0` with `ByteBufCodecs.FLOAT`—never an omitted zero value.
+   The Bukkit row now uses that same gate and narrowed-float ternary. Literal tests cover positive
+   floats, visible `0.0`/negative zero/negative values as `00 00 00 00`, and excluded types with
+   zero absorption reads; priority remains `-8000` (line 54). Existing fail-closed guards for
+   non-finite/overflowing doubles remain unchanged outside Bukkit's finite, non-negative, capped
+   value contract (`Damageable.java:54-72` at the same Bukkit pin).
+
+### Remaining blocker: tadpole age-lock real-server observation
+
+**Exact upstream gate versus Bukkit API.** Jade's native server gate is explicit at
+[`MobGrowthProvider.java:39-46`](https://github.com/Snownee/Jade/blob/e7e78d9fb2f03c3cef484747451de997d550102c/src/main/java/snownee/jade/addon/vanilla/MobGrowthProvider.java#L39-L46):
+for a `Tadpole`, line 44 returns `!tadpole.isAgeLocked()`. Its value method emits only a positive
+`getTicksLeftUntilAdult()` countdown ([lines 28-35](https://github.com/Snownee/Jade/blob/e7e78d9fb2f03c3cef484747451de997d550102c/src/main/java/snownee/jade/addon/vanilla/MobGrowthProvider.java#L28-L35)).
+Official Bukkit commit
+[`9d036ee5d858b41e7a20e7405de98992529f23cd`](https://hub.spigotmc.org/stash/projects/SPIGOT/repos/bukkit/commits/9d036ee5d858b41e7a20e7405de98992529f23cd),
+`src/main/java/org/bukkit/entity/Tadpole.java:6-20`, declares only `getAge()` and `setAge()`; it
+has no `getAgeLock()`/`setAgeLock()` (Paper's extended API is not an official Bukkit compile input).
+
+**Why no reflection is used.** B2a is a pure-Bukkit batch and the native descriptor/capability
+spine is deliberately deferred. Reflecting into a mapped tadpole field/method would turn this row
+into an ungenerated, era-specific native capability, violate the finite exact-descriptor policy,
+and risk guessing across Spigot/CraftBukkit mapping layouts. The row therefore keeps the explicit
+Bukkit `Tadpole` binding and `max(0, 24000 - getAge())` value, with no code change in this erratum.
+
+**Specific observation required to close the gap.** Pinned native patch context shows both synced
+`AGE_LOCKED` entity data and a candidate vanilla interaction—using a golden dandelion toggles the
+lock through `AgeableMob.setAgeLocked`—at Paper `a9c57203…`
+[`Tadpole.java.patch:3-22`](https://github.com/PaperMC/Paper/blob/a9c57203d755e7d713cc5d3026f01a9526d9bfca/paper-server/patches/sources/net/minecraft/world/entity/animal/frog/Tadpole.java.patch#L3-L22).
+This is a source lead, not runtime evidence. On **each exact Spigot and CraftBukkit 26.4 fixture**,
+with the matching Jade 26.4 client, B2 must:
+
+- create a tadpole through ordinary vanilla play, record the normal remaining-growth tooltip, then
+  use a golden dandelion through that vanilla path and record whether an age-locked tadpole is
+  actually reachable on the unmodified server build (recording item consumption/particles and the
+  before/after tooltip, without production reflection);
+- compare a locked tadpole against an unlocked control and the native Jade gate: upstream requests
+  no growth value when locked, whereas this pure-Bukkit row currently requests and may emit a
+  positive countdown. Record that server-response/wire difference explicitly; and
+- record the **visible** result. Jade's own client checks `tadpole.isAgeLocked()` at
+  [`MobGrowthProvider.java:63-75`](https://github.com/Snownee/Jade/blob/e7e78d9fb2f03c3cef484747451de997d550102c/src/main/java/snownee/jade/addon/vanilla/MobGrowthProvider.java#L63-L75)
+  and renders `jade.mobgrowth.paused` before reading server countdown bytes. A real divergence would
+  be native/reference **paused** versus Bukkit-lane **remaining-time countdown**; because of that
+  client-side branch, a matching client may instead show **paused for both**, masking the extra
+  server payload. B2 must capture which outcome occurs on both families rather than assuming either.
+  Only those recorded reachability, wire, and visible-tooltip observations close this final B2a gap.
 
 ## Strict B2a descriptor envelope
 

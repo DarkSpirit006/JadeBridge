@@ -1,6 +1,7 @@
 package com.darkspirit69.jadebridge.bukkit.era26_4;
 
 import static com.darkspirit69.jadebridge.bukkit.era26_4.EraProviderTestSupport.assertHex;
+import static com.darkspirit69.jadebridge.bukkit.era26_4.EraProviderTestSupport.handler;
 import static com.darkspirit69.jadebridge.bukkit.era26_4.EraProviderTestSupport.mock;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -16,7 +17,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.junit.jupiter.api.Test;
 
-/** B0-R E10: visible LivingEntity gate; positive-only big-endian FLOAT absorption. */
+/** Jade e7e78d9 EntityHealthAndArmorProvider.java:32-45, 57-58; VanillaPlugin.java:151. */
 class EntityHealthProviderTest {
     @Test
     void emitsPositiveAbsorptionAsBigEndianFloatLiterals() {
@@ -28,16 +29,18 @@ class EntityHealthProviderTest {
     }
 
     @Test
-    void zeroAndNegativeAbsorptionAreRequestedForVisibleEntitiesButEmitNoBytes() {
-        for (double absorption : new double[] {-2.0D, -0.0D, 0.0D}) {
-            LivingEntity living = living(absorption);
-            assertTrue(EntityHealthProvider.INSTANCE.shouldRequestData(living));
-            assertEquals(Optional.empty(), EntityHealthProvider.INSTANCE.evaluate(living));
-        }
+    void zeroAbsorptionOnVisibleEntityEmitsLiteralZeroFloat() {
+        assertAbsorption(0.0D, "00 00 00 00");
+        assertAbsorption(-0.0D, "00 00 00 00");
     }
 
     @Test
-    void armorStandsCreakingsAndNonLivingEntitiesAreExcluded() {
+    void negativeAbsorptionUsesUpstreamZeroFallback() {
+        assertAbsorption(-2.0D, "00 00 00 00");
+    }
+
+    @Test
+    void armorStandsCreakingsAndNonLivingEntitiesAreExcludedWithoutAbsorptionReads() {
         ArmorStand stand = mock(ArmorStand.class, Map.of("getAbsorptionAmount", 4.0D));
         Creaking creaking = mock(Creaking.class, Map.of("getAbsorptionAmount", 4.0D));
         Entity entity = mock(Entity.class, Map.of());
@@ -45,10 +48,12 @@ class EntityHealthProviderTest {
             assertFalse(EntityHealthProvider.INSTANCE.shouldRequestData(excluded));
             assertEquals(Optional.empty(), EntityHealthProvider.INSTANCE.evaluate(excluded));
         }
+        assertEquals(0, handler(stand).calls("getAbsorptionAmount"));
+        assertEquals(0, handler(creaking).calls("getAbsorptionAmount"));
     }
 
     @Test
-    void nonFiniteOrOverflowingAbsorptionFailsClosed() {
+    void nonFiniteOrOverflowingAbsorptionFailsClosedOutsideTheBukkitValueContract() {
         for (double invalid : new double[] {Double.NaN, Double.POSITIVE_INFINITY,
                 Double.NEGATIVE_INFINITY, Float.MAX_VALUE * 2.0D}) {
             assertThrows(IllegalStateException.class,

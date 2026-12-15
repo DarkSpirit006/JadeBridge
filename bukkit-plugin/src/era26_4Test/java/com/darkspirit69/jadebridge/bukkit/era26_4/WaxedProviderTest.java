@@ -13,27 +13,25 @@ import org.bukkit.entity.CopperGolem;
 import org.bukkit.entity.LivingEntity;
 import org.junit.jupiter.api.Test;
 
-/** Explicit B2-prep mandate: -1L emits Unit; pinned Jade -2L conflict remains unqualified. */
+/** Jade e7e78d9 WaxedProvider.java:121: only IGNORE_WEATHERING_TICK (-2L) emits Unit. */
 class WaxedProviderTest {
     @Test
-    void requestedMinusOneSentinelEmitsExactlyZeroLengthUnit() {
-        CopperGolem golem = golem(-1L);
+    void waxedMinusTwoSentinelEmitsExactlyZeroLengthUnit() {
+        CopperGolem golem = golem(-2L);
         assertTrue(WaxedProvider.INSTANCE.shouldRequestData(golem));
         Optional<byte[]> encoded = WaxedProvider.INSTANCE.evaluate(golem);
         assertTrue(encoded.isPresent());
         assertArrayEquals(new byte[0], encoded.get());
         assertEquals(ResourceId.parse("minecraft:waxed"), WaxedProvider.INSTANCE.uid());
         assertEquals(-10090, WaxedProvider.INSTANCE.priority());
-        assertEquals(-1L, WaxedProvider.REQUESTED_WAXED_TICK);
-        assertEquals(-2L, WaxedProvider.PINNED_JADE_WAXED_TICK);
     }
 
     @Test
-    void pinnedJadeMinusTwoUnsetZeroAndFutureTicksDoNotEmitUnderMandatedRule() {
-        for (long tick : new long[] {-2L, 0L, 1L, 100_000L}) {
+    void unsetMinusOneAndBoundaryTicksDoNotEmit() {
+        for (long tick : new long[] {-3L, -1L, 0L, 1L, 100_000L, Long.MIN_VALUE, Long.MAX_VALUE}) {
             CopperGolem golem = golem(tick);
             assertTrue(WaxedProvider.INSTANCE.shouldRequestData(golem));
-            assertEquals(Optional.empty(), WaxedProvider.INSTANCE.evaluate(golem));
+            assertEquals(Optional.empty(), WaxedProvider.INSTANCE.evaluate(golem), Long.toString(tick));
         }
         LivingEntity other = mock(LivingEntity.class, Map.of());
         assertFalse(WaxedProvider.INSTANCE.shouldRequestData(other));
