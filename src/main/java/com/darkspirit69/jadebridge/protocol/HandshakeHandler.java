@@ -48,16 +48,22 @@ public final class HandshakeHandler {
         String version = readVersion(bytes);
         if (version == null) {
             if (settings.isDebug()) {
-                plugin.getSLF4JLogger().warn("Malformed handshake from " + player.getName());
+                plugin.getLogger().warning("Malformed handshake from " + player.getName());
             }
             return;
         }
 
-        if (!JadeProtocol.PROTOCOL_VERSION.equals(version)) {
+        String expectedProtocol = JadeProtocol.protocolVersion();
+        if (expectedProtocol == null) {
+            // 1.21–1.21.3 Jade clients use server_ping_v1 and never send this
+            // handshake. Do not mistake that legacy path for a protocol mismatch.
+            return;
+        }
+        if (!expectedProtocol.equals(version)) {
             // same message and channel Jade's server sends, so the client translates it
             ServerPlayer serverPlayer = ((CraftPlayer) player).getHandle();
             serverPlayer.sendSystemMessage(
-                    Component.translatable("jade.protocolMismatch", "JadeBridge " + plugin.getPluginMeta().getVersion()),
+                    Component.translatable("jade.protocolMismatch", "JadeBridge " + plugin.getDescription().getVersion()),
                     false);
             return;
         }
@@ -71,12 +77,12 @@ public final class HandshakeHandler {
         if (player.getListeningPluginChannels().contains(JadeProtocol.CHANNEL_SERVER_HANDSHAKE)) {
             sendReply(player, body);
             if (settings.isDebug()) {
-                plugin.getSLF4JLogger().info("Jade handshake with " + player.getName() + " (protocol " + version + ")");
+                plugin.getLogger().info("Jade handshake with " + player.getName() + " (protocol " + version + ")");
             }
         } else {
             pendingReplies.put(player.getUniqueId(), body);
             if (settings.isDebug()) {
-                plugin.getSLF4JLogger().info("Jade handshake with " + player.getName() + " (protocol " + version
+                plugin.getLogger().info("Jade handshake with " + player.getName() + " (protocol " + version
                         + "); reply held until the channel is registered");
             }
         }
@@ -93,7 +99,7 @@ public final class HandshakeHandler {
         }
         sendReply(player, body);
         if (settings.isDebug()) {
-            plugin.getSLF4JLogger().info("Flushed pending server handshake to " + player.getName());
+            plugin.getLogger().info("Flushed pending server handshake to " + player.getName());
         }
     }
 

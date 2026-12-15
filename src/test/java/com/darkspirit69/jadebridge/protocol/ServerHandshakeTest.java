@@ -25,6 +25,9 @@ class ServerHandshakeTest {
     @Test
     void emptyHandshakeLayout() {
         byte[] bytes = ServerHandshake.encode(Map.of(), List.of(), List.of(), List.of());
+        // Golden envelope from Jade's ServerHandshakePacket field order (tagged source:
+        // Snownee/Jade neoforge-26.1.12, fc5ab4f457933418b1a459ebf18e5f6647d6da96).
+        assertEquals("00000000", java.util.HexFormat.of().formatHex(bytes));
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.wrappedBuffer(bytes));
         assertEquals(4, bytes.length);
         assertEquals(0, buf.readVarInt()); // config map size

@@ -1,10 +1,11 @@
 # The Jade wire protocol
 
-Everything below was verified against the Jade sources (`snownee.jade.network`
-and `snownee.jade.impl`) across branches `26.1-fabric`, `26.2-fabric`,
-`26.3-fabric` and `26.4-fabric`; the byte-level layouts are covered by
-JadeBridge's unit tests on every target. Jade's protocol version across all
-supported 26.x releases (`26.1.2`, `26.2`, `26.3`, `26.4`) is `"9"`.
+The packet layouts below are compared with tagged Jade sources and Jade release
+metadata across the supported 1.21–26.4 range. Wire format has six eras; protocol
+version `9` applies only to 1.21.9 and later. The 1.21–1.21.3 releases use the
+`server_ping_v1` compatibility packet rather than the later client/server
+handshake. The target catalogue records each Jade reference and protocol era in
+`gradle/targets.gradle`.
 
 ## Channels
 
@@ -20,6 +21,49 @@ supported 26.x releases (`26.1.2`, `26.2`, `26.3`, `26.4`) is `"9"`.
 on one client, so a server never sees it. Outgoing plugin messages are only
 delivered to players whose client registered the channel — that is how Jade
 itself gates delivery, and why non-Jade clients never receive anything.
+
+## Version eras
+
+| Minecraft targets | Jade release reference | Handshake / config layout | SyncData request layout | Provider-value notes |
+| --- | --- | --- | --- | --- |
+| 1.21 | 15.1.5 | `server_ping_v1`: JSON config string, shearable block ids | legacy; block request includes `BlockState` | top-level NBT `serverData` |
+| 1.21.1 | 15.8–15.11 | `server_ping_v1`: JSON config, block ids, block provider ids, entity provider ids | legacy; block request includes `BlockState` | stream provider byte arrays |
+| 1.21.3 | 16.0.4 | `server_ping_v1`: primitive config map, block ids, both provider-id lists | legacy; includes provider VarInt ids | stream provider byte arrays |
+| 1.21.4–1.21.5 | 17.x–18.x | handshake protocol `7` | legacy; includes block state | stream provider byte arrays |
+| 1.21.6 | Jade `19.0.1` | handshake protocol `8` | legacy; includes block state | `potion_effects` carries a list of `MobEffectInstance` values |
+| 1.21.7 | Jade `19.1.1` | handshake protocol `8` | legacy; includes block state | `potion_effects` carries a list of `MobEffectInstance` values |
+| 1.21.8 | Jade `19.3.2` | handshake protocol `8` | legacy; includes block state | each `potion_effects` entry carries `MobEffectInstance`, `updateTime`, and `addTime` (the 19.2.0 wire cutoff) |
+| 1.21.9–26.4 | Jade `20.x`–`26.x` | handshake protocol `9` | modern; omits block state and includes request `CompoundTag` | stream providers; 1.21.11 Redstone stream cutoff is Jade 21.1.x |
+
+The Jade 16.0.4 ping layout and provider/request paths are pinned to Jade commit
+`80a21e4a27b13706779d602c45f559ba6bd12861`. `compat-mc1_21_3` now includes the
+legacy ping codec, block/entity request decoders, object-name/mob-growth/potion-effects
+responses, reach/rate/session admission policy, and the Paper 1.21.3 adapter. The
+combined artifact selects this adapter only for exact Paper 1.21.3 / Java 21+. CI
+startup/lifecycle evidence is recorded in `EXPERIMENTAL_RUNTIME_SMOKE.md`; it does
+not establish client handshake or tooltip behavior.
+
+Jade 19.0.1 (1.21.6) and 19.1.1 (1.21.7) serialize
+`List<MobEffectInstance>`; Jade 19.2.0+ (including 19.3.2 for 1.21.8)
+serializes `List<Effect>`, where each entry is the effect instance followed by
+two 64-bit timestamps. The 1.21.8 adapter now emits the 19.3.2 wire shape and
+tracks observed effect additions/extensions and amplifier changes using
+wall-clock milliseconds, matching Jade's timestamp units. `addTime` starts at
+first observation, so it may not equal Jade's true application timestamp; a
+remove/reapply cycle entirely between requests is not observable. Player quit
+and adapter shutdown clear tracked clocks. Paper does not expose Jade's exact
+effect-update callbacks, so timestamp parity and client presentation still need
+matching-client verification.
+
+For Jade 21.1.6, `RedstoneProvider` is registered for comparator and calibrated
+sculk sensor block entities. Its server stream value is a `VAR_INT`: comparator
+output for comparators and the adjacent input signal for calibrated sensors
+(upstream source: `Snownee/Jade` branch `1.21.11-fabric`, commit
+`31563859c116507babfe2824fe34979a597cab5b`). The experimental Paper 1.21.11
+adapter now advertises this provider and encodes those values; it omits the
+sensor value when the neighbor chunk is not already loaded. The source-level
+codec tests and Paper smoke results do not establish Jade-client decode or
+tooltip behavior.
 
 ## Handshake
 

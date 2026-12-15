@@ -3,7 +3,8 @@
 ## Layout
 
 ```
-gradle/targets.gradle                  central Minecraft target catalogue
+gradle/targets.gradle                  central Minecraft target catalogue and protocol eras
+src/main/tiers/<compatibilityTier>/java/ shared version-era overrides (tier roots)
 src/main/java/com/darkspirit69/jadebridge/
 ├── JadeBridge.java                    lifecycle: target check, channels, listeners, shearable blocks
 ├── JadeBridgeBootstrap.java           Brigadier command lifecycle
@@ -24,12 +25,17 @@ targets/
 └── mc26_4/src/main/java/.../compat/PlatformCompat.java
 ```
 
-Each `:targets:mc*` Gradle subproject compiles the shared `src/main/java` tree plus its own
-`PlatformCompat` class against its pinned Paperweight Userdev bundle (`26.1.2`, `26.2`, `26.3`,
-`26.4`), expands `paper-plugin.yml` with its exact `api-version`, relocates bStats, and emits
-`JadeBridge-<version>-mc<minecraft>.jar`. Root `collectTargetJars` and
-`generateModrinthReleaseManifest` assemble all distributable JARs under `build/libs/` alongside
-`build/modrinth/release-manifest.json`.
+Only targets marked `buildable: true` in `gradle/targets.gradle` are included as normal target Gradle projects.
+The four 26.x targets compile the shared `src/main/java` tree plus their target-specific
+`PlatformCompat` classes against separate Paperweight Userdev bundles and produce separate normal
+release JARs. Separately, the experimental combined artifact has a Java 21 bootstrap, direct legacy
+adapters for Paper 1.21.1/Jade 15.11.1 and Paper 1.21.3/Jade 16.0.4, nested isolated target plugin
+payloads for Paper 26.1.2/26.2/26.3, and a direct Paper 26.4 adapter. Same-artifact real-Paper
+startup/selection/payload-load/clean-shutdown smoke passed for those six exact builds. Jade client
+handshake, request/response, tooltip behavior, other 1.21 versions, and non-Paper families remain
+unverified. This remains experimental and is not a finished universal release JAR. See
+[SINGLE_JAR_AUDIT.md](SINGLE_JAR_AUDIT.md) and [COMPATIBILITY_ROADMAP.md](COMPATIBILITY_ROADMAP.md)
+for evidence and remaining gates.
 
 The NMS surface is deliberately narrow: the request handlers touch
 `ServerPlayer`/`ServerLevel`, providers read block entities and entities, and
@@ -72,7 +78,7 @@ is locally validated for:
 
 - `version_type == "release"`,
 - exact membership of the server's Minecraft version in `game_versions` (never prefix/minor matching),
-- compatible server loader (`paper`, `purpur`, or `folia`),
+- compatible server loader (`paper` only; unverified forks are excluded),
 - valid `MAJOR.MINOR.PATCH` or `MAJOR.MINOR.PATCH+mc<exact_mc>` `version_number` (`VersionComparator`
   ignores `+mc...` build metadata for SemVer precedence and rejects prerelease or mismatched suffixes),
 - safe Modrinth version ID and HTTPS primary JAR URL on Modrinth's CDN.
@@ -92,22 +98,17 @@ server's order during the handshake, they only need to be deterministic.
 `VanillaProviders.create()` registers the vanilla set in the same order Jade's
 plugins do.
 
-## Threading (Paper and Folia)
+## Threading (Paper; Folia not qualified)
 
-Each target jar runs on Paper, Purpur and Folia. The plugin declares `folia-supported: true`
-and schedules only through region-aware Paper APIs: the global region scheduler for
-timers and async-callback delivery, per-player entity schedulers for permission
-checks and messages. On Paper these delegate to the main thread; on Folia they
-run where the data lives. The legacy `BukkitScheduler` is never called, so the
-jar loads unchanged on Folia.
+The normal Paper descriptor declares `folia-supported: false`, and startup rejects Folia, Purpur,
+Spigot, CraftBukkit, and unknown server identities. The implementation uses Paper APIs and has not
+been validated for Folia region ownership. No Folia, Purpur, Spigot, or CraftBukkit runtime tests are
+reported for this checkout.
 
-`jade:*` plugin messages arrive on the sending player's region thread on Folia
-(server thread on Paper), so handlers may always read the player. Target reads
-are ownership-checked first — `BlockRequestHandler` and `EntityRequestHandler`
-answer with coordinates only / stay silent for off-region targets, and
-`AnimalOwnerProvider` falls back to the profile cache for off-region owners —
-so nothing is ever read from a foreign thread and no cross-region task hops are
-needed.
+The current plugin-message handler assumes callbacks occur on a thread allowed to read the player;
+block/entity target reads have explicit region ownership checks. Those checks do not qualify Folia.
+Multi-region, movement, disconnect, reload, concurrency, and shutdown tests remain required before
+Folia can be advertised.
 
 ## Security model
 
@@ -140,8 +141,8 @@ Reflection is confined to `Nms`, `ShearableBlocks`, and target `PlatformCompat`:
 
 ## Testing
 
-`src/test` runs across all four Minecraft targets (55 JUnit tests per target,
-220 test executions in `./gradlew clean build`): byte-level round trips for
-every wire message, handshake ordering, response trimming, provider registry
-and per-target vanilla provider sets, `ViewGroup` encoding, rate limiting, and
-offline HTTP/SemVer tests for the compatibility-aware Modrinth update checker.
+The repository contains unit tests for the current protocol, handshake ordering, trimming, provider
+registry, rate limiting, and update-checking code. The latest PR Build workflow failed before this
+suite could be reported as passing, and no build was run locally because Gradle distribution download
+is blocked in this environment. Test counts and runtime coverage must be confirmed by a successful CI
+run; no server family or version is marked runtime-tested by this document.

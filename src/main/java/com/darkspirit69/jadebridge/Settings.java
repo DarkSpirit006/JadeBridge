@@ -4,7 +4,9 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.resources.Identifier;
+import java.util.logging.Logger;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.plugin.java.JavaPlugin;
 
 public final class Settings {
 
@@ -16,7 +18,7 @@ public final class Settings {
     private volatile int positionDeviation = 21;
     private volatile Map<Identifier, Object> configOverrides = Map.of();
 
-    public void load(JadeBridge plugin) {
+    public void load(JavaPlugin plugin) {
         plugin.reloadConfig();
         var config = plugin.getConfig();
         enabled = config.getBoolean("enabled", true);
@@ -25,14 +27,14 @@ public final class Settings {
         blockRequestLimit = clamp(config.getInt("rate-limit.block-requests", 20));
         entityRequestLimit = clamp(config.getInt("rate-limit.entity-requests", 20));
         positionDeviation = Math.max(0, config.getInt("max-position-deviation", 21));
-        configOverrides = readOverrides(config.getConfigurationSection("config-overrides"), plugin.getSLF4JLogger());
+        configOverrides = readOverrides(config.getConfigurationSection("config-overrides"), plugin.getLogger());
     }
 
     private static int clamp(int value) {
         return Math.max(1, value);
     }
 
-    private static Map<Identifier, Object> readOverrides(ConfigurationSection section, org.slf4j.Logger logger) {
+    private static Map<Identifier, Object> readOverrides(ConfigurationSection section, Logger logger) {
         if (section == null) {
             return Map.of();
         }
@@ -47,7 +49,7 @@ public final class Settings {
                     throw new IllegalArgumentException("not a boolean, number or string");
                 }
             } catch (Exception e) {
-                logger.warn("Ignoring invalid config override '{}': {}", key, e.getMessage());
+                logger.warning("Ignoring invalid config override '" + key + "': " + e.getMessage());
             }
         }
         return Collections.unmodifiableMap(values);

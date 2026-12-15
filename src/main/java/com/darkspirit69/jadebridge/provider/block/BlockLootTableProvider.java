@@ -2,6 +2,7 @@ package com.darkspirit69.jadebridge.provider.block;
 
 import com.darkspirit69.jadebridge.provider.BlockContext;
 import com.darkspirit69.jadebridge.provider.BlockDataProvider;
+import com.darkspirit69.jadebridge.provider.ProviderPermissionPolicy;
 import com.mojang.datafixers.util.Pair;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -37,7 +38,8 @@ public final class BlockLootTableProvider implements BlockDataProvider {
 
     @Override
     public void appendServerData(BlockContext context) {
-        if (!context.player().permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
+        if (!ProviderPermissionPolicy.hasGamemasterPermission(
+                () -> context.player().permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))) {
             return;
         }
         if (context.blockEntity() instanceof RandomizableContainer container && container.getLootTable() != null) {

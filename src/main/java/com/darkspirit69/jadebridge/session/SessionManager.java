@@ -73,6 +73,12 @@ public final class SessionManager implements Listener {
         rejectedRequests.reset();
     }
 
+    /** Drops active handshake state and counters during plugin shutdown/reload. */
+    public void clear() {
+        sessions.clear();
+        clearCounters();
+    }
+
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         sessions.remove(event.getPlayer().getUniqueId());

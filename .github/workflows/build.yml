@@ -6,6 +6,15 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
   workflow_dispatch:
+    inputs:
+      operator_fixture_url:
+        description: Optional HTTPS URL for a future operator-supplied smoke fixture (not run as a CI matrix cell)
+        required: false
+        type: string
+      operator_fixture_sha256:
+        description: Required SHA-256 when operator_fixture_url is supplied
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -24,7 +33,9 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: 25
+          java-version: |
+            21
+            25
 
       - uses: gradle/actions/setup-gradle@v6
 
@@ -32,19 +43,241 @@ jobs:
         env:
           BUILD_VERSION: ${{ github.event_name == 'pull_request' && format('pr.{0}', github.event.pull_request.number) || '' }}
         run: |
+          set +e
           if [ -n "$BUILD_VERSION" ]; then
-            bash ./gradlew build "-Pversion=$BUILD_VERSION"
+            bash ./gradlew build --stacktrace "-Pversion=$BUILD_VERSION" 2>&1 | tee build.log
           else
-            bash ./gradlew build
+            bash ./gradlew build --stacktrace 2>&1 | tee build.log
           fi
+          build_status=${PIPESTATUS[0]}
+          set -e
+          if [ "$build_status" -ne 0 ]; then
+            python3 - <<'PY'
+          from pathlib import Path
+          import re
+          lines = Path('build.log').read_text(errors='replace').splitlines()
+          keys = ('Execution failed for task', 'Could not resolve', 'Could not find',
+                  'Could not determine', 'error:', 'FAILURE: Build failed', 'FAILED',
+                  'AssertionFailedError', 'NoSuchMethodError')
+          selected = [line.strip() for line in lines if any(key in line for key in keys)]
+          for index, line in enumerate(lines):
+              if 'What went wrong:' in line:
+                  selected.extend(item.rstrip() for item in lines[index:index + 24])
+          import xml.etree.ElementTree as ET
+          test_reports = list(Path('targets').glob('*/build/test-results/test/TEST-*.xml'))
+          test_reports.extend(Path('.').glob('compat-mc1_21_*/build/test-results/test/TEST-*.xml'))
+          test_reports.extend(Path('compat-bootstrap').glob('build/test-results/test/TEST-*.xml'))
+          for report in test_reports:
+              try:
+                  suite = ET.parse(report).getroot()
+              except ET.ParseError:
+                  continue
+              for case in suite.iter('testcase'):
+                  for failure in list(case):
+                      if failure.tag in ('failure', 'error'):
+                          detail = (failure.get('message', '') + ' ' + (failure.text or '')).strip()
+                          selected.append(f"{report.parents[3].name} {case.get('classname')}.{case.get('name')}: {detail[:1800]}")
+          diagnostic = '\n'.join(selected[-30:]) or '\n'.join(lines[-30:])
+          diagnostic = re.sub(r'[%\r\n]', lambda m: {'%': '%25', '\r': '%0D', '\n': '%0A'}[m.group()], diagnostic)
+          print(f'::error title=Gradle build diagnostic::{diagnostic[:5000]}')
+          PY
+            exit "$build_status"
+          fi
+
+      - name: Verify optional operator-supplied fixture source
+        if: github.event_name == 'workflow_dispatch' && (inputs.operator_fixture_url != '' || inputs.operator_fixture_sha256 != '')
+        env:
+          FIXTURE_URL: ${{ inputs.operator_fixture_url }}
+          EXPECTED_FIXTURE_SHA256: ${{ inputs.operator_fixture_sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$FIXTURE_URL" == https://* ]] || { echo 'Fixture source must use HTTPS' >&2; exit 2; }
+          [[ "$EXPECTED_FIXTURE_SHA256" =~ ^[[:xdigit:]]{64}$ ]] || {
+            echo 'An exact 64-character operator_fixture_sha256 is required with operator_fixture_url' >&2
+            exit 2
+          }
+          fixture="$RUNNER_TEMP/operator-supplied-fixture.bin"
+          curl --fail --location --silent --show-error "$FIXTURE_URL" --output "$fixture"
+          actual=$(sha256sum "$fixture" | awk '{print $1}')
+          [[ "${actual,,}" == "${EXPECTED_FIXTURE_SHA256,,}" ]] || {
+            echo "Operator fixture SHA-256 mismatch: expected $EXPECTED_FIXTURE_SHA256, got $actual" >&2
+            exit 1
+          }
+          echo "Verified operator-supplied fixture SHA-256: $actual" >> "$GITHUB_STEP_SUMMARY"
+          echo "Verified optional operator-supplied fixture source; no non-Paper smoke cell was run."
+
+      - name: Compute experimental JAR checksum
+        id: experimental-hash
+        shell: bash
+        run: |
+          jar=build/experimental/JadeBridge-experimental-universal.jar
+          test -s "$jar"
+          digest=$(sha256sum "$jar" | awk '{print $1}')
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
+          echo "Experimental universal JAR SHA-256: $digest" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: ./.github/actions/find-jar
         id: jars
 
       - uses: actions/upload-artifact@v7
         with:
-          name: plugin-jars
+          name: plugin-jars-${{ steps.experimental-hash.outputs.sha256 }}
           path: |
             ${{ steps.jars.outputs.paths }}
             ${{ steps.jars.outputs.manifest }}
+            build/experimental/JadeBridge-experimental-universal.jar
           if-no-files-found: error
+
+      - name: Fetch pinned Paper and Mojang smoke JARs from GitHub
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo_dir="$RUNNER_TEMP/paper-server-jars"
+          git clone --filter=blob:none --no-checkout --depth 1 \
+            https://github.com/DarkSpirit006/paper-server-jars.git "$repo_dir"
+          git -C "$repo_dir" checkout HEAD -- \
+            paper-1.21-130.jar paper-1.21.1-133.jar paper-1.21.3-83.jar \
+            paper-1.21.4-232.jar paper-1.21.5-114.jar paper-1.21.6-48.jar paper-1.21.7-32.jar \
+            paper-1.21.8-60.jar paper-1.21.9-59.jar paper-1.21.10-130.jar paper-1.21.11-133.jar \
+            paper-26.1.2-74.jar paper-26.2-135.jar paper-26.3-277.jar paper-26.4-67.jar \
+            mojang_1.21.jar mojang_1.21.1.jar mojang_1.21.3.jar \
+            mojang_1.21.4.jar mojang_1.21.5.jar mojang_1.21.6.jar mojang_1.21.7.jar \
+            mojang_1.21.8.jar mojang_1.21.9.jar mojang_1.21.10.jar mojang_1.21.11.jar \
+            mojang_26.1.2.jar mojang_26.2.jar mojang_26.3.jar mojang_26.4.jar
+          cd "$repo_dir"
+          cat <<'EOF' | sha256sum --check --strict
+          ab9bb1afc3cea6978a0c03ce8448aa654fe8a9c4dddf341e7cbda1b0edaa73f5  paper-1.21-130.jar
+          39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9  paper-1.21.1-133.jar
+          87e973e1d338e869e7fdbc4b8fadc1579d7bb0246a0e0cf6e5700ace6c8bc17e  paper-1.21.3-83.jar
+          1066970b09e9c671844572291c4a871cc1ac2b85838bf7004fa0e778e10f1358  mojang_1.21.4.jar
+          ae7681dadce21b6b4017d28e7eb567d86b6c100a6969994f540b9e54f812dc29  mojang_1.21.5.jar
+          08abf384c48afb9e822144ad8a99166482857994389269e26c6a04c6c91d9171  mojang_1.21.6.jar
+          b955b8f75d811cc326179472174941358eeaf97a68999ee119ccd3873350c4ee  mojang_1.21.7.jar
+          2349d9a8f0d4be2c40e7692890ef46a4b07015e7955b075460d02793be7fbbe7  mojang_1.21.8.jar
+          ebc5161abcd57523c14a04ce108f0b671da0d0d74a28926b19a7d139ebabaf31  mojang_1.21.9.jar
+          5bb64dc47379903e8f288bd6a4b276e889075c5c0f4c0b714e958d835c1874e7  mojang_1.21.10.jar
+          f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726  mojang_1.21.11.jar
+          5ee4f542f628a14c644410b08c94ea42e772ef4d29fe92973636b6813d4eaffc  paper-1.21.4-232.jar
+          2ae6ae22adf417699746e0f89fc2ef6cb6ee050a5f6608cee58f0535d60b509e  paper-1.21.5-114.jar
+          35e2dfa66b3491b9d2f0bb033679fa5aca1e1fdf097e7a06a80ce8afeda5c214  paper-1.21.6-48.jar
+          83838188699cb2837e55b890fb1a1d39ad0710285ed633fbf9fc14e9f47ce078  paper-1.21.7-32.jar
+          8de7c52c3b02403503d16fac58003f1efef7dd7a0256786843927fa92ee57f1e  paper-1.21.8-60.jar
+          aec002e77c7566e49494fdf05430b96078ffd1d7430e652d4f338fef951e7a10  paper-1.21.9-59.jar
+          158703f75a26f842ea656b3dc6d75bf3d1ec176b97a2c36384d0b80b3871af53  paper-1.21.10-130.jar
+          2b1e11c038d4ea44d7932c3bbd00c41b120f7e5b7824dd008fdc4dd18e5e8db1  paper-1.21.11-133.jar
+          1d70b1dab9cf4a6de615209a536f3a45a2186240253c428213ce2188ab95e5f7  paper-26.1.2-74.jar
+          ef3dbc68b013deafdbbee3bebf1ba351671ebcda94a8f136809b7532d5ba2fe1  paper-26.2-135.jar
+          7b1ede07ecd07adea3b6fa1f6438a4e05c9ad7884306f9f91529e702be66c425  paper-26.3-277.jar
+          ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215  paper-26.4-67.jar
+          EOF
+
+      - name: Run real Paper adapter smoke tests
+        shell: bash
+        env:
+          EXPECTED_PLUGIN_SHA256: ${{ steps.experimental-hash.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          repo_dir="$RUNNER_TEMP/paper-server-jars"
+          plugin="$GITHUB_WORKSPACE/build/experimental/JadeBridge-experimental-universal.jar"
+          actual_plugin_sha=$(sha256sum "$plugin" | awk '{print $1}')
+          [[ "$actual_plugin_sha" == "$EXPECTED_PLUGIN_SHA256" ]]
+
+          report_smoke_failure() {
+            local name="$1" smoke_dir="$GITHUB_WORKSPACE/build/smoke/$1" status="$2" minecraft="$3" java_version="$4"
+            echo "::error title=Real Paper smoke failure::$name (Minecraft $minecraft, Java $java_version) exited $status; see server log tail in this step."
+            echo "::group::Failed Paper smoke diagnostics: $name (exit $status)"
+            if [[ -f "$smoke_dir/test-metadata.txt" ]]; then
+              cat "$smoke_dir/test-metadata.txt"
+            fi
+            if [[ -f "$smoke_dir/server.log" ]]; then
+              echo "--- server.log tail: $name ---"
+              tail -n 160 "$smoke_dir/server.log"
+            else
+              echo "No server.log was created for $name"
+            fi
+            echo '::endgroup::'
+            {
+              echo "### Real Paper smoke: $name — FAIL (exit $status)"
+              echo '```text'
+              if [[ -f "$smoke_dir/test-metadata.txt" ]]; then cat "$smoke_dir/test-metadata.txt"; fi
+              if [[ -f "$smoke_dir/server.log" ]]; then tail -n 160 "$smoke_dir/server.log"; else echo 'server.log missing'; fi
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          run_smoke() {
+            local name="$1" paper="$2" mojang="$3" minecraft="$4" java_version="$5" java_bin="$6" expectation="$7"
+            local smoke_dir="$GITHUB_WORKSPACE/build/smoke/$name" smoke_status=0
+            EULA_ACCEPTED=yes \
+            JAVA_BIN="$java_bin" \
+            PAPER_SERVER_JAR="$repo_dir/$paper" \
+            PAPERCLIP_MOJANG_JAR="$repo_dir/$mojang" \
+            EXPERIMENTAL_PLUGIN_JAR="$plugin" \
+            EXPECTED_MINECRAFT="$minecraft" \
+            EXPECTED_JAVA="$java_version" \
+            EXPECT_ADAPTER="$expectation" \
+            SMOKE_OUTPUT_DIR="$smoke_dir" \
+              ./scripts/smoke-experimental-paper.sh || smoke_status=$?
+            if [[ $smoke_status -ne 0 ]]; then
+              report_smoke_failure "$name" "$smoke_status" "$minecraft" "$java_version"
+              return "$smoke_status"
+            fi
+            if ! grep -Fq "plugin_jar_sha256=$EXPECTED_PLUGIN_SHA256" "$smoke_dir/test-metadata.txt"; then
+              report_smoke_failure "$name" 1 "$minecraft" "$java_version"
+              return 1
+            fi
+            {
+              echo "### Real Paper smoke: $name — PASS"
+              echo '```text'
+              echo 'smoke_result=PASS'
+              cat "$smoke_dir/test-metadata.txt"
+              grep -E 'Starting minecraft server version|This server is running|MC: |Done \(|Paper 1.21 shearable lookup uses MinecraftServer\.reloadableRegistries|Experimental JadeBridge adapter active|Paper 1.21.0 Jade 15.1.5 adapter|Experimental Paper 1.21.1|Paper 1.21.3 Jade 16.0.4 adapter|Paper 1.21.4 Jade 17.2.2 adapter|Paper 1.21.5 Jade 18.2.0 adapter|Paper 1.21.6 Jade 19.0.1 adapter|Paper 1.21.7 Jade 19.0.1 adapter|Paper 1.21.8 Jade 19.3.2 adapter|Paper 1.21.9 Jade 20.1.0 adapter|Paper 1.21.10 Jade 20.1.0 adapter|Paper 1.21.11 Jade 21.1.6 adapter|Paper 26.4 Jade adapter registered|target payload enabled through its isolated plugin classloader|JadeBridge enabled for Minecraft|No experimental JadeBridge adapter|Could not load the selected JadeBridge adapter|Paper 26.4 Jade adapter stopped|Paper 1.21.1 legacy adapter stopped|Paper 1.21.3 Jade 16.0.4 adapter stopped|Paper 1.21.4 Jade 17.2.2 adapter stopped|Paper 1.21.5 Jade 18.2.0 adapter stopped|Paper 1.21.6 Jade 19.0.1 adapter stopped|Paper 1.21.7 Jade 19.0.1 adapter stopped|Paper 1.21.8 Jade 19.3.2 adapter stopped|Paper 1.21.9 Jade 20.1.0 adapter stopped|Paper 1.21.10 Jade 20.1.0 adapter stopped|Paper 1.21.11 Jade 21.1.6 adapter stopped|Embedded JadeBridge target payload shutdown completed|Experimental JadeBridge adapter shutdown completed|Stopping server' \
+                "$smoke_dir/server.log" || true
+              echo 'jade_client_handshake=not tested'
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=Real Paper smoke PASS::$name (Minecraft $minecraft, Java $java_version, adapter $expectation) used combined JAR SHA-256 $EXPECTED_PLUGIN_SHA256; lifecycle only, no Jade-client test."
+          }
+
+          run_smoke paper-1.21.0 paper-1.21-130.jar mojang_1.21.jar 1.21 21 \
+            "$JAVA_HOME_21_X64/bin/java" active
+          run_smoke paper-1.21.1 paper-1.21.1-133.jar mojang_1.21.1.jar 1.21.1 21 \
+            "$JAVA_HOME_21_X64/bin/java" active
+          run_smoke paper-26.1.2 paper-26.1.2-74.jar mojang_26.1.2.jar 26.1.2 25 \
+            "$JAVA_HOME_25_X64/bin/java" active
+          run_smoke paper-26.2 paper-26.2-135.jar mojang_26.2.jar 26.2 25 \
+            "$JAVA_HOME_25_X64/bin/java" active
+          run_smoke paper-26.3 paper-26.3-277.jar mojang_26.3.jar 26.3 25 \
+            "$JAVA_HOME_25_X64/bin/java" active
+          run_smoke paper-26.4 paper-26.4-67.jar mojang_26.4.jar 26.4 25 \
+            "$JAVA_HOME_25_X64/bin/java" active
+          run_smoke paper-1.21.3 paper-1.21.3-83.jar mojang_1.21.3.jar 1.21.3 21 \
+            "$JAVA_HOME_21_X64/bin/java" active
+          run_smoke paper-1.21.4 paper-1.21.4-232.jar mojang_1.21.4.jar 1.21.4 21 \
+            "$JAVA_HOME_21_X64/bin/java" active
+          run_smoke paper-1.21.5 paper-1.21.5-114.jar mojang_1.21.5.jar 1.21.5 21 \
+            "$JAVA_HOME_21_X64/bin/java" active
+          run_smoke paper-1.21.6 paper-1.21.6-48.jar mojang_1.21.6.jar 1.21.6 21 \
+            "$JAVA_HOME_21_X64/bin/java" active
+          run_smoke paper-1.21.7 paper-1.21.7-32.jar mojang_1.21.7.jar 1.21.7 21 \
+            "$JAVA_HOME_21_X64/bin/java" active
+          run_smoke paper-1.21.8 paper-1.21.8-60.jar mojang_1.21.8.jar 1.21.8 21 \
+            "$JAVA_HOME_21_X64/bin/java" active
+          run_smoke paper-1.21.9 paper-1.21.9-59.jar mojang_1.21.9.jar 1.21.9 21 \
+            "$JAVA_HOME_21_X64/bin/java" active
+          run_smoke paper-1.21.10 paper-1.21.10-130.jar mojang_1.21.10.jar 1.21.10 21 \
+            "$JAVA_HOME_21_X64/bin/java" active
+          run_smoke paper-1.21.11 paper-1.21.11-133.jar mojang_1.21.11.jar 1.21.11 21 \
+            "$JAVA_HOME_21_X64/bin/java" active
+
+      - name: Upload real-server smoke logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: runtime-smoke-logs-${{ github.run_id }}
+          path: |
+            build/smoke/**/server.log
+            build/smoke/**/test-metadata.txt
+            build/smoke/**/paperclip-metadata.txt
+          if-no-files-found: warn

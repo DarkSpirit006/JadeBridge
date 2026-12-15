@@ -11,6 +11,7 @@ import com.darkspirit69.jadebridge.util.ReachCheck;
 import io.netty.buffer.Unpooled;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -69,11 +70,14 @@ public final class BlockRequestHandler {
                 throw new IllegalArgumentException("Trailing bytes in request");
             }
             sessions.countBlockRequest();
+            if (settings.isDebug()) {
+                plugin.getLogger().info("Served Jade block data request from " + player.getName());
+            }
             respond(serverPlayer, request);
         } catch (Exception e) {
             sessions.countRejected();
             if (settings.isDebug()) {
-                plugin.getSLF4JLogger().warn("Dropped malformed block request from " + player.getName() + ": " + e);
+                plugin.getLogger().log(Level.WARNING, "Dropped malformed block request from " + player.getName(), e);
             }
         } finally {
             buf.release();
@@ -128,9 +132,9 @@ public final class BlockRequestHandler {
 
     private void logProviderError(BlockDataProvider provider, Exception e) {
         if (failedProviders.add(provider)) {
-            plugin.getSLF4JLogger().warn("Block data provider " + provider.id() + " failed; further errors suppressed", e);
+            plugin.getLogger().log(Level.WARNING, "Block data provider " + provider.id() + " failed; further errors suppressed", e);
         } else if (settings.isDebug()) {
-            plugin.getSLF4JLogger().warn("Block data provider " + provider.id() + " failed again: " + e);
+            plugin.getLogger().log(Level.WARNING, "Block data provider " + provider.id() + " failed again", e);
         }
     }
 }
