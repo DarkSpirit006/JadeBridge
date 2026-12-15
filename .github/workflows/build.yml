@@ -6,6 +6,15 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
   workflow_dispatch:
+    inputs:
+      operator_fixture_url:
+        description: Optional HTTPS URL for a future operator-supplied smoke fixture (not run as a CI matrix cell)
+        required: false
+        type: string
+      operator_fixture_sha256:
+        description: Required SHA-256 when operator_fixture_url is supplied
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -74,6 +83,29 @@ jobs:
           PY
             exit "$build_status"
           fi
+
+      - name: Verify optional operator-supplied fixture source
+        if: github.event_name == 'workflow_dispatch' && (inputs.operator_fixture_url != '' || inputs.operator_fixture_sha256 != '')
+        env:
+          FIXTURE_URL: ${{ inputs.operator_fixture_url }}
+          EXPECTED_FIXTURE_SHA256: ${{ inputs.operator_fixture_sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$FIXTURE_URL" == https://* ]] || { echo 'Fixture source must use HTTPS' >&2; exit 2; }
+          [[ "$EXPECTED_FIXTURE_SHA256" =~ ^[[:xdigit:]]{64}$ ]] || {
+            echo 'An exact 64-character operator_fixture_sha256 is required with operator_fixture_url' >&2
+            exit 2
+          }
+          fixture="$RUNNER_TEMP/operator-supplied-fixture.bin"
+          curl --fail --location --silent --show-error "$FIXTURE_URL" --output "$fixture"
+          actual=$(sha256sum "$fixture" | awk '{print $1}')
+          [[ "${actual,,}" == "${EXPECTED_FIXTURE_SHA256,,}" ]] || {
+            echo "Operator fixture SHA-256 mismatch: expected $EXPECTED_FIXTURE_SHA256, got $actual" >&2
+            exit 1
+          }
+          echo "Verified operator-supplied fixture SHA-256: $actual" >> "$GITHUB_STEP_SUMMARY"
+          echo "Verified optional operator-supplied fixture source; no non-Paper smoke cell was run."
 
       - name: Compute experimental JAR checksum
         id: experimental-hash
