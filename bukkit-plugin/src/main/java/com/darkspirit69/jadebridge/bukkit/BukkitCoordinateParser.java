@@ -85,7 +85,7 @@ public final class BukkitCoordinateParser {
     }
 
     public record ParseResult(ObservedCoordinate coordinate, String rejectionReason) {
-        private ParseResult {
+        public ParseResult {
             if ((coordinate == null) == (rejectionReason == null)) {
                 throw new IllegalArgumentException("Parse result must be exactly accepted or rejected");
             }

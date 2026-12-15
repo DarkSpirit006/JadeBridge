@@ -55,7 +55,7 @@ public final class BukkitAdapterSelector {
     }
 
     public record Selection(AdapterRegistration registration, String rejectionReason) {
-        private Selection {
+        public Selection {
             if ((registration == null) == (rejectionReason == null)) {
                 throw new IllegalArgumentException("Selection must be exactly allowed or rejected");
             }
