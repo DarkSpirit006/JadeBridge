@@ -125,6 +125,13 @@ jobs:
           set -euo pipefail
           python3 scripts/report-b1-test-split.py | tee "$RUNNER_TEMP/b1-test-split-summary.txt"
           cat "$RUNNER_TEMP/b1-test-split-summary.txt" >> "$GITHUB_STEP_SUMMARY"
+          python3 - <<'PY'
+          from pathlib import Path
+          lines = Path('build/reports/b1-test-split.txt').read_text(encoding='utf-8').splitlines()
+          message = '\n'.join(lines[-6:])
+          escaped = message.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          print(f'::notice title=Phase B1 XML test counts::{escaped}')
+          PY
 
       - name: Verify reproducible Bukkit B1 skeleton and JVM-only probes
         id: bukkit-hash

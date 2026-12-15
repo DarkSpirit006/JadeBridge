@@ -7,7 +7,7 @@ import java.util.Objects;
 
 /**
  * JDK framing for Jade 16.0.4 {@code jade:server_ping_v1}, pinned to
- * {@code 80a21e4a27b13706779d602c45f559ba6bd12861} {@code ServerPingPacket.java:23-38}.
+ * {@code 80a21e4a27b13706779d602c45f559ba6bd12861} {@code ServerPingPacket.java:23-39}.
  * Its four fields have the same binary envelope as modern server handshake, on a different channel.
  * Numeric encoder limits are identical to {@link ServerHandshakeFrameCodec}.
  */
