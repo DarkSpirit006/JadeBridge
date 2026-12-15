@@ -1,9 +1,6 @@
 package com.darkspirit69.jadebridge.bukkit;
 
 import com.darkspirit69.jadebridge.compat.ArtifactConflictGuard;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -17,10 +14,7 @@ public final class BukkitRejectionProbe {
     private BukkitRejectionProbe() {
     }
 
-    public static void main(String[] args) throws Exception {
-        if (args.length != 1) {
-            throw new IllegalArgumentException("Expected report output path");
-        }
+    public static void main(String[] args) {
         List<String> lines = new ArrayList<>();
         lines.add("JadeBridge Phase B1 JVM-only Bukkit skeleton probes (no server started; no runtime/client claim)");
 
@@ -60,10 +54,8 @@ public final class BukkitRejectionProbe {
         lines.add("PASS static qualified Bukkit adapter count = " + BukkitAdapterSelector.registeredAdapterCount());
         require(BukkitAdapterSelector.registeredAdapterCount() == 0, "empty B1 adapter map");
 
-        Path report = Path.of(args[0]);
-        Files.createDirectories(report.toAbsolutePath().getParent());
-        Files.writeString(report, String.join(System.lineSeparator(), lines) + System.lineSeparator(),
-                StandardCharsets.UTF_8);
+        System.out.print(String.join(System.lineSeparator(), lines) + System.lineSeparator());
+        System.out.flush();
     }
 
     private static void probeIdentity(List<String> lines, String label, ServerIdentity identity, String expected) {

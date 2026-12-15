@@ -55,4 +55,23 @@ class UpdateLifecycleTest {
         assertEquals(1, separateResult.size());
         assertEquals(2, fetches.get(), "a second lifecycle must not share the first instance's cache");
     }
+
+    @Test
+    void closeDropsLateCompletionAndPreventsFurtherWork() {
+        List<Runnable> async = new ArrayList<>();
+        List<UpdateResult> delivered = new ArrayList<>();
+        UpdateLifecycle lifecycle = new UpdateLifecycle(
+                UpdateResult::noCompatibleRelease,
+                "1.21.11"::equals,
+                () -> 1_000L,
+                async::add,
+                Runnable::run);
+        lifecycle.fetch("1.21.11", delivered::add);
+        assertEquals(1, async.size());
+        lifecycle.close();
+        async.remove(0).run();
+        lifecycle.fetch("1.21.11", delivered::add);
+        assertEquals(0, delivered.size());
+        assertEquals(0, async.size());
+    }
 }

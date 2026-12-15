@@ -33,7 +33,11 @@ public final class PlayerNames {
                     () -> server.services().profileResolver().fetchById(uuid).ifPresentOrElse(
                             profile -> cache.completeFetch(uuid, token, profile.name()),
                             () -> cache.completeFetch(uuid, token, null)),
-                    Util.backgroundExecutor());
+                    Util.backgroundExecutor()).whenComplete((ignored, failure) -> {
+                        if (failure != null) {
+                            cache.completeFetch(uuid, token, null);
+                        }
+                    });
         }
         return null;
     }

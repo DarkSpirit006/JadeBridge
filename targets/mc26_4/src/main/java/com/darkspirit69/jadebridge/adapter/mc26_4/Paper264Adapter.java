@@ -94,6 +94,9 @@ public final class Paper264Adapter implements JadeAdapter, Listener {
         if (shearables != null) {
             shearables.invalidate();
         }
+        if (sessions != null) {
+            sessions.clear();
+        }
         plugin = null;
         settings = null;
         sessions = null;

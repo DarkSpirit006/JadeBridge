@@ -83,7 +83,11 @@ def bukkitRejectionProbes = tasks.register('bukkitRejectionProbes', JavaExec) {
     mainClass = 'com.darkspirit69.jadebridge.bukkit.BukkitRejectionProbe'
     def report = layout.buildDirectory.file('reports/bukkit-rejection-probes.txt')
     outputs.file(report)
-    args(report.map { it.asFile.absolutePath })
+    doFirst {
+        def output = report.get().asFile
+        output.parentFile.mkdirs()
+        standardOutput = new FileOutputStream(output)
+    }
     doLast {
         logger.lifecycle(report.get().asFile.text)
     }
