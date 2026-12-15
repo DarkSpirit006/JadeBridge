@@ -8,7 +8,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import org.joml.Vector3f;
 
-/** Decoder for Jade 19.0.1 EntityAccessorImpl.SyncData and RequestEntityPacket.CODEC at commit 20facf3c3ab60e45fa7ee19d6dd0a38756c61025. */
+/** Decoder for Jade 19.1.1 EntityAccessorImpl.SyncData and RequestEntityPacket.CODEC at commit c5877db55ba68a649236b7d25677d85e7124c4c1. */
 public final class Jade19EntityRequestCodec {
     public static final int MOB_GROWTH_PROVIDER_INDEX = 0;
     public static final int STATUS_EFFECTS_PROVIDER_INDEX = 1;

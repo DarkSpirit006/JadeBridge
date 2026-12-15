@@ -1,29 +1,43 @@
 package com.darkspirit69.jadebridge.adapter.mc1_21_1.protocol;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.List;
+import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.server.Bootstrap;
-import net.minecraft.SharedConstants;
 import net.minecraft.core.RegistryAccess;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.Block;
+import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.HitResult;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-/** Fixtures mirror Jade 15.11.1 BlockAccessorImpl.SyncData.STREAM_CODEC / RequestBlockPacket.CODEC at 41cc9019. */
+/**
+ * Literal golden verified from fabric-15.11.1 at 41cc9019eb10e0b6d692292fe46e31418ac87b81:
+ * BlockAccessorImpl.java:249-260 and RequestBlockPacket.java:19-31.
+ */
 class Jade15BlockRequestCodecTest {
+    // BOOL; packed BlockPos(1,63,-3); Direction.UP; relative hit floats (0.5,1.0,0.5);
+    // inside=false; stone state id=1; empty ItemStack; provider list [0].
+    private static final byte[] UPSTREAM_REQUEST_FIXTURE = HexFormat.of().parseHex(
+            "01"
+                    + "0000007fffffd03f"
+                    + "01"
+                    + "3f0000003f8000003f000000"
+                    + "00"
+                    + "01"
+                    + "00"
+                    + "0100");
+
     @BeforeAll
     static void bootstrapVanillaRegistries() {
         SharedConstants.tryDetectVersion();
@@ -31,72 +45,92 @@ class Jade15BlockRequestCodecTest {
     }
 
     @Test
-    void decodesAByteBufferInUpstreamFieldOrder() {
-        byte[] bytes = requestFixture(0);
-        var request = Jade15BlockRequestCodec.decode(bytes, RegistryAccess.EMPTY);
+    void handConstructedUpstreamPayloadMatchesGoldenBytes() {
+        assertArrayEquals(UPSTREAM_REQUEST_FIXTURE, fixtureWithProviders(0));
+    }
+
+    @Test
+    void decodesGoldenUpstreamPayloadAndEveryField() {
+        var request = Jade15BlockRequestCodec.decode(UPSTREAM_REQUEST_FIXTURE, RegistryAccess.EMPTY);
+
         assertTrue(request.showDetails());
+        assertEquals(HitResult.Type.BLOCK, request.hit().getType());
         assertEquals(new BlockPos(1, 63, -3), request.hit().getBlockPos());
+        assertEquals(Direction.UP, request.hit().getDirection());
+        assertEquals(1.5, request.hit().getLocation().x());
+        assertEquals(64.0, request.hit().getLocation().y());
+        assertEquals(-2.5, request.hit().getLocation().z());
+        assertFalse(request.hit().isInside());
         assertEquals(Blocks.STONE.defaultBlockState(), request.clientState());
         assertTrue(request.fakeBlock().isEmpty());
-        assertEquals(java.util.List.of(0), request.providerIndices());
+        assertEquals(List.of(Jade15BlockRequestCodec.OBJECT_NAME_PROVIDER_INDEX), request.providerIndices());
     }
 
     @Test
-    void rejectsTruncatedTrailingAndMalformedProviderPayloads() {
-        byte[] fixture = requestFixture(0);
+    void rejectsMalformedTruncatedTrailingAndOversizedPayloads() {
+        byte[] valid = UPSTREAM_REQUEST_FIXTURE;
+        byte[] oversized = new byte[32 * 1024 + 1];
         assertThrows(IllegalArgumentException.class,
-                () -> Jade15BlockRequestCodec.decode(Arrays.copyOf(fixture, 1), RegistryAccess.EMPTY));
+                () -> Jade15BlockRequestCodec.decode(Arrays.copyOf(valid, valid.length - 1), RegistryAccess.EMPTY));
         assertThrows(IllegalArgumentException.class,
-                () -> Jade15BlockRequestCodec.decode(Arrays.copyOf(fixture, fixture.length + 1), RegistryAccess.EMPTY));
+                () -> Jade15BlockRequestCodec.decode(Arrays.copyOf(valid, valid.length + 1), RegistryAccess.EMPTY));
         assertThrows(IllegalArgumentException.class,
-                () -> Jade15BlockRequestCodec.decode(requestFixture(1), RegistryAccess.EMPTY));
+                () -> Jade15BlockRequestCodec.decode(fixtureWithProviders(1), RegistryAccess.EMPTY));
         assertThrows(IllegalArgumentException.class,
-                () -> Jade15BlockRequestCodec.decode(HexFormat.of().parseHex("ff"), RegistryAccess.EMPTY));
+                () -> Jade15BlockRequestCodec.decode(fixtureWithCount(257), RegistryAccess.EMPTY));
+        assertThrows(IllegalArgumentException.class,
+                () -> Jade15BlockRequestCodec.decode(oversized, RegistryAccess.EMPTY));
     }
 
-    @Test
-    void rejectsProviderCountAboveTheBoundBeforeReadingTheList() {
-        byte[] fixture = requestPrefixThenProviderCount(257);
-        assertThrows(IllegalArgumentException.class,
-                () -> Jade15BlockRequestCodec.decode(fixture, RegistryAccess.EMPTY));
-    }
-
-    /**
-     * Produces the exact upstream sequence: showDetails, writeBlockHitResult,
-     * idMapper(Block.BLOCK_STATE_REGISTRY), OPTIONAL_STREAM_CODEC ItemStack, provider-index list.
-     */
-    private static byte[] requestFixture(int providerIndex) {
-        RegistryFriendlyByteBuf output = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+    /** Writes upstream primitives directly, without the decoder or FriendlyByteBuf field helpers. */
+    private static byte[] fixtureWithProviders(int... providers) {
+        ByteBuf output = Unpooled.buffer();
         try {
-            ByteBufCodecs.BOOL.encode(output, true);
-            output.writeBlockHitResult(new BlockHitResult(
-                    new Vec3(1.5, 64.0, -2.5), Direction.UP, new BlockPos(1, 63, -3), false));
-            ByteBufCodecs.idMapper(Block.BLOCK_STATE_REGISTRY).encode(output, Blocks.STONE.defaultBlockState());
-            ItemStack.OPTIONAL_STREAM_CODEC.encode(output, ItemStack.EMPTY);
-            output.writeVarInt(1);
-            output.writeVarInt(providerIndex);
-            byte[] bytes = new byte[output.readableBytes()];
-            output.readBytes(bytes);
-            return bytes;
+            writeUpstreamSyncData(output);
+            writeVarInt(output, providers.length);
+            for (int provider : providers) {
+                writeVarInt(output, provider);
+            }
+            return readBytes(output);
         } finally {
             output.release();
         }
     }
 
-    private static byte[] requestPrefixThenProviderCount(int count) {
-        RegistryFriendlyByteBuf output = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+    private static byte[] fixtureWithCount(int count) {
+        ByteBuf output = Unpooled.buffer();
         try {
-            ByteBufCodecs.BOOL.encode(output, true);
-            output.writeBlockHitResult(new BlockHitResult(
-                    new Vec3(1.5, 64.0, -2.5), Direction.UP, new BlockPos(1, 63, -3), false));
-            ByteBufCodecs.idMapper(Block.BLOCK_STATE_REGISTRY).encode(output, Blocks.STONE.defaultBlockState());
-            ItemStack.OPTIONAL_STREAM_CODEC.encode(output, ItemStack.EMPTY);
-            output.writeVarInt(count);
-            byte[] bytes = new byte[output.readableBytes()];
-            output.readBytes(bytes);
-            return bytes;
+            writeUpstreamSyncData(output);
+            writeVarInt(output, count);
+            return readBytes(output);
         } finally {
             output.release();
         }
+    }
+
+    private static void writeUpstreamSyncData(ByteBuf output) {
+        output.writeBoolean(true);
+        output.writeLong((1L << 38) | ((-3L & 0x3FFFFFFL) << 12) | 63L);
+        writeVarInt(output, 1); // Direction.UP ordinal, as written by writeEnum.
+        output.writeFloat(0.5F);
+        output.writeFloat(1.0F);
+        output.writeFloat(0.5F);
+        output.writeBoolean(false);
+        writeVarInt(output, 1); // Blocks.STONE.defaultBlockState() registry id.
+        output.writeByte(0); // ItemStack.OPTIONAL_STREAM_CODEC: absent.
+    }
+
+    private static void writeVarInt(ByteBuf output, int value) {
+        while ((value & ~0x7F) != 0) {
+            output.writeByte((value & 0x7F) | 0x80);
+            value >>>= 7;
+        }
+        output.writeByte(value);
+    }
+
+    private static byte[] readBytes(ByteBuf output) {
+        byte[] bytes = new byte[output.readableBytes()];
+        output.readBytes(bytes);
+        return bytes;
     }
 }

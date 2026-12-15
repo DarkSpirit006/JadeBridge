@@ -26,7 +26,7 @@ public final class Jade21EntityRequestCodec {
         RegistryFriendlyByteBuf input = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(bytes), registryAccess);
         try {
             // Pinned upstream order: showDetails BOOL, entity id VAR_INT, partIndex VAR_INT,
-            // hitVec VECTOR3F; RequestEntityPacket appends provider-index list afterwards.
+            // hitVec VECTOR3F, syncData COMPOUND_TAG; RequestEntityPacket appends provider-index list.
             boolean showDetails = ByteBufCodecs.BOOL.decode(input);
             int entityId = ByteBufCodecs.VAR_INT.decode(input);
             int partIndex = ByteBufCodecs.VAR_INT.decode(input);

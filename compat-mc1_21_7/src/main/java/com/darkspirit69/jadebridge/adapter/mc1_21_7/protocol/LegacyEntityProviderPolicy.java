@@ -29,7 +29,7 @@ public final class LegacyEntityProviderPolicy {
         return Optional.empty();
     }
 
-    /** Jade 19.0.1 MobGrowthProvider serializes -AgeableMob.getAge() for babies only. */
+    /** Jade 19.1.1 MobGrowthProvider serializes -AgeableMob.getAge() for babies only. */
     public static Integer mobGrowthTicksFromAge(int age) {
         return age < 0 && age != Integer.MIN_VALUE ? -age : null;
     }
@@ -62,7 +62,7 @@ public final class LegacyEntityProviderPolicy {
         }
     }
 
-    /** A null requiredPermission means the same public access Jade 19.0.1 assigns this provider. */
+    /** A null requiredPermission means the same public access Jade 19.1.1 assigns this provider. */
     public record Provider(int wireIndex, String id, String requiredPermission) {
         public boolean isAllowed(Predicate<String> hasPermission) {
             return requiredPermission == null || (hasPermission != null && hasPermission.test(requiredPermission));

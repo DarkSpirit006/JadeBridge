@@ -14,9 +14,9 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
-/** Fixtures mirror Jade 19.0.1 EntityAccessorImpl.SyncData / RequestEntityPacket at commit 20facf3c3ab60e45fa7ee19d6dd0a38756c61025. */
+/** Fixtures mirror Jade 19.1.1 EntityAccessorImpl.SyncData / RequestEntityPacket at commit c5877db55ba68a649236b7d25677d85e7124c4c1. */
 class Jade19EntityRequestCodecTest {
-    // Golden bytes from the pinned Jade 19.0.1 field sequence:
+    // Golden bytes from the pinned Jade 19.1.1 field sequence:
     // BOOL, entity VAR_INT, partIndex VAR_INT, VECTOR3F, provider count + provider index.
     private static final byte[] UPSTREAM_REQUEST_FIXTURE = HexFormat.of().parseHex(
             "012fffffffff0f3fa0000042810000c07000000100");

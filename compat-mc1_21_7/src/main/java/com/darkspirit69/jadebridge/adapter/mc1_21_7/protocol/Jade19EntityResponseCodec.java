@@ -10,7 +10,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.effect.MobEffectInstance;
 
-/** Encodes Jade 19.0.1 ReceiveDataPacket data for the implemented entity providers. */
+/** Encodes Jade 19.1.1 ReceiveDataPacket data for the implemented entity providers. */
 public final class Jade19EntityResponseCodec {
     public static final String MOB_GROWTH_PROVIDER_ID = "minecraft:mob_growth";
     public static final String STATUS_EFFECTS_PROVIDER_ID = "minecraft:potion_effects";
@@ -28,7 +28,7 @@ public final class Jade19EntityResponseCodec {
         return encode(registryAccess, entityId, mobGrowthTicks, List.of());
     }
 
-    /** Encodes the raw stream-provider bytes used by Jade 19.0.1. */
+    /** Encodes the raw stream-provider bytes used by Jade 19.1.1. */
     public static byte[] encode(RegistryAccess registryAccess, int entityId, Integer mobGrowthTicks,
                                 List<MobEffectInstance> visibleEffects) {
         if (entityId < 0) {
@@ -58,7 +58,7 @@ public final class Jade19EntityResponseCodec {
         if (!visibleEffects.isEmpty()) {
             RegistryFriendlyByteBuf providerData = new RegistryFriendlyByteBuf(Unpooled.buffer(), registryAccess);
             try {
-                // Jade 19.0.1 StatusEffectsProvider writes List<MobEffectInstance> with this codec.
+                // Jade 19.1.1 StatusEffectsProvider writes List<MobEffectInstance> with this codec.
                 EFFECTS_CODEC.encode(providerData, List.copyOf(visibleEffects));
                 byte[] encoded = new byte[providerData.readableBytes()];
                 providerData.readBytes(encoded);

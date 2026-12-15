@@ -10,7 +10,7 @@ This is an implementation/evidence matrix for the combined experimental universa
 | 1.21.4 | `paper-1.21.4-232.jar` | Jade 17.2.2, `99bb9b90ff8f0b26bdf026aa83fda467b1338d7b` | `server_handshake`; config, shearable list, provider IDs; no request sync-data NBT tail |
 | 1.21.5 | `paper-1.21.5-114.jar` | Jade 18.2.0, `d2531d356993274a05250fa9cf89d55c1c84928d` | Same handshake/request shape as 1.21.4 |
 | 1.21.6 | `paper-1.21.6-48.jar` | Jade 19.0.1, `20facf3c3ab60e45fa7ee19d6dd0a38756c61025` | Handshake 8; list of `MobEffectInstance` values |
-| 1.21.7 | `paper-1.21.7-32.jar` | Jade 19.1.1; tag supports Minecraft 1.21.6/7/8 | Handshake 8; list of `MobEffectInstance` values |
+| 1.21.7 | `paper-1.21.7-32.jar` | Jade 19.1.1, `c5877db55ba68a649236b7d25677d85e7124c4c1`; tag publishes for Minecraft 1.21.6/7/8 | Handshake 8; list of `MobEffectInstance` values |
 | 1.21.8 | `paper-1.21.8-60.jar` | Jade 19.3.2, `4f1cedf877cf35e82ae86efd6d682a10a524da60` | Handshake 8; each effect is `MobEffectInstance` + `updateTime` + `addTime` (Jade 19.2.0+ shape) |
 | 1.21.9 | `paper-1.21.9-59.jar` | Jade 20.1.0, `185ebe30c91130bc8e4e2a644b7a8fd092d9ef88` | Handshake/provider IDs; block/entity sync data includes a `CompoundTag` before provider indices |
 | 1.21.10 | `paper-1.21.10-130.jar` | Jade 20.x protocol line; exact 1.21.10 client artifact still needed for client validation | Same NBT-bearing request shape as 1.21.9 |
@@ -19,6 +19,8 @@ This is an implementation/evidence matrix for the combined experimental universa
 The 1.21.0 Jade 15.1.5 collector follows Jade's `HarvestToolProvider.tagsUpdated` path but obtains Paper's datapack-backed loot tables from `MinecraftServer.reloadableRegistries().getLootTable(ResourceKey)`. The ordinary `MinecraftServer.registryAccess()`/`ServerLevel.registryAccess()` view contains the base registries and does not include `minecraft:loot_table`; using it throws on `registryOrThrow(Registries.LOOT_TABLE)`. Collection runs during adapter enable after server resources load and is recomputed on `ServerResourcesReloadedEvent`. A missing known stone loot table fails the collection rather than downgrading to an empty shearable list.
 
 The 1.21.4–1.21.8 adapters are separate compile targets because Paper/NMS signatures are verified per target bundle; they share the protocol codec era only where the pinned Jade sources have matching request/handshake shapes. The 1.21.9–1.21.11 modules use separate decoders for the NBT-bearing sync-data era.
+
+The 1.21.7 target uses `fabric-19.1.1` (`c5877db55ba68a649236b7d25677d85e7124c4c1`): upstream `gradle.properties:6-12` declares `supported_version=1.21.6/7/8`, and `build.gradle:145-152` publishes `1.21.8`, `1.21.6`, and `1.21.7`. By contrast, `fabric-19.0.1` (`20facf3c3ab60e45fa7ee19d6dd0a38756c61025`) publishes only its `1.21.6` archive target. The two tags' block/entity request sources, `VanillaPlugin` provider registration order, status-effect/growth providers, and handshake/receive-data packet codecs are byte-identical; correcting the adapter's copied `19.0.1` labels to `19.1.1` is therefore metadata reconciliation only, with no wire-layout or provider-index change.
 
 ## Implemented provider subset
 

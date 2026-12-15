@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 /** Fixtures mirror Jade 21.1.6 EntityAccessorImpl.SyncData / RequestEntityPacket at commit 31563859c116507babfe2824fe34979a597cab5b. */
 class Jade21EntityRequestCodecTest {
     // Golden bytes from the pinned Jade 21.1.6 field sequence:
-    // BOOL, entity VAR_INT, partIndex VAR_INT, VECTOR3F, provider count + provider index.
+    // BOOL, entity VAR_INT, partIndex VAR_INT, VECTOR3F, empty CompoundTag (0a00), provider list [0].
     private static final byte[] UPSTREAM_REQUEST_FIXTURE = HexFormat.of().parseHex(
             "012fffffffff0f3fa0000042810000c07000000a000100");
 

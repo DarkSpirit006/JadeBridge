@@ -8,7 +8,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 
-/** Encodes the CompoundTag body of Jade 19.0.1 ReceiveDataPacket.CODEC. */
+/** Encodes the CompoundTag body of Jade 19.1.1 ReceiveDataPacket.CODEC. */
 public final class Jade19BlockResponseCodec {
     public static final String OBJECT_NAME_PROVIDER_ID = "jade:object_name";
 
