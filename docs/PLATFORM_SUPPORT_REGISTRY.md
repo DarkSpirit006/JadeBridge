@@ -1,0 +1,21 @@
+# Evidence-keyed platform registry (Phase 0)
+
+This note describes registry machinery only. It does not add a newly passable server family, change compatibility claims, or qualify Jade-client behavior.
+
+## Evidence record → registry entry → CI cell
+
+Every exact `(family, Minecraft version, Java floor)` entry is paired with a complete `PlatformSupportRegistry.EvidenceRecord`. The record has eight mandatory, separately addressable fields matching the roadmap: **build**, **artifact**, **startup**, **shutdown**, **handshake**, **requests**, **visible behavior**, and **threading**. Each field stores a status and a concrete reference or an explicit not-tested reason. Construction fails if any field is absent; an entry cannot register unless build, artifact, startup, and shutdown evidence pass. Handshake, request, visible behavior, and threading evidence remain independent and are not inferred from lifecycle smoke.
+
+The current checked-in registry contains only the existing 15 Paper tuples, each with its existing Java floor (Java 21 for 1.21.x and Java 25 for 26.x). The current CI matrix remains the same 15 Paper cells. Registry selection is default-denied and uses an exact family and Minecraft-version match plus the tuple's minimum Java feature version. There is no family-wide switch, version-prefix matching, or fallback behavior.
+
+## Adding one exact tuple
+
+Add a single tuple only after recording evidence for that exact family, version, and Java floor. Keep each evidence type distinct and retain the source evidence with the CI cell or a durable checked-in record; do not transfer evidence from sibling versions, families, or evidence categories. Add the corresponding CI cell only when its operator-supplied fixture and expected digest are available and verified. A missing input stays blocked; it is not replaced with a guessed build identifier, filename, runtime, or hash. The Paper control matrix remains unchanged in this phase.
+
+For future operator-supplied fixtures, the smoke harness accepts a distribution-specific server JAR, plugin JAR, expected SHA-256 values, expected identity/version/Java, and optional Paperclip Mojang input. It computes and retains the actual hashes and metadata in the per-cell output directory. Paperclip metadata/hash validation applies only to Paperclip bootstraps; another distribution must provide its own explicit bootstrap input and SHA-256. No non-Paper fixture source or CI cell is currently configured.
+
+## Fail-closed smoke mode
+
+Set `EXPECT_ADAPTER=disabled` when the exact tuple must remain unsupported. The smoke expects the existing exact rejection diagnostic, rejects any adapter activation/registration marker, and records the server, plugin, Java, and supplied bootstrap hashes and identity. This negative mode is the appropriate startup probe for unqualified Purpur, Folia, Spigot, and CraftBukkit identities; a probe is not support evidence.
+
+The existing `scripts/smoke-experimental-paper.sh` invocation and all of its Paper startup, adapter, and shutdown assertions remain the Paper control path. `SERVER_PLATFORM=paper` delegates to that path without changing the existing 15-cell CI matrix.

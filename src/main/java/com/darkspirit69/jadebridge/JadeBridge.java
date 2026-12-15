@@ -1,12 +1,13 @@
 package com.darkspirit69.jadebridge;
 
+import com.darkspirit69.jadebridge.compat.PlatformSupportRegistry;
+import com.darkspirit69.jadebridge.compat.RuntimePlatform;
 import com.darkspirit69.jadebridge.protocol.BlockRequestHandler;
 import com.darkspirit69.jadebridge.protocol.EntityRequestHandler;
 import com.darkspirit69.jadebridge.protocol.HandshakeHandler;
 import com.darkspirit69.jadebridge.protocol.JadeMessageListener;
 import com.darkspirit69.jadebridge.provider.ProviderRegistry;
 import com.darkspirit69.jadebridge.provider.VanillaProviders;
-import com.darkspirit69.jadebridge.compat.RuntimePlatform;
 import com.darkspirit69.jadebridge.session.SessionManager;
 import com.darkspirit69.jadebridge.update.UpdateNotifier;
 import com.darkspirit69.jadebridge.util.EffectTimes;
@@ -38,18 +39,22 @@ public final class JadeBridge extends JavaPlugin implements Listener {
         // mismatched versions before initializing the target-specific NMS bridge.
         String runningVersion = getServer().getMinecraftVersion();
         RuntimePlatform runtimePlatform = RuntimePlatform.detect(getServer().getName(), getServer().getVersion());
-        if (!runtimePlatform.isSupportedByCurrentPlugin()) {
-            getLogger().severe("This JadeBridge artifact currently requires a qualified Paper server; detected "
-                    + runtimePlatform + " (" + getServer().getName() + "). NMS initialization was not attempted.");
-            getServer().getPluginManager().disablePlugin(this);
-            return;
-        }
-
         String expectedVersion = com.darkspirit69.jadebridge.compat.PlatformCompat.targetMinecraftVersion();
-        if (!RuntimePlatform.matchesMinecraftVersion(expectedVersion, runningVersion)) {
-            getLogger().severe("This JadeBridge build targets Minecraft " + expectedVersion
-                    + ", but the server is running Minecraft " + runningVersion
-                    + ". Install JadeBridge-" + getPluginMeta().getVersion() + "-mc" + runningVersion + ".jar instead.");
+        int javaFeature = Runtime.version().feature();
+        boolean qualifiedTuple = PlatformSupportRegistry.current()
+                .allows(runtimePlatform, runningVersion, javaFeature);
+        if (!qualifiedTuple) {
+            if (runtimePlatform != RuntimePlatform.PAPER) {
+                getLogger().severe("This JadeBridge artifact currently requires a qualified Paper server; detected "
+                        + runtimePlatform + " (" + getServer().getName() + "). NMS initialization was not attempted.");
+            } else if (!RuntimePlatform.matchesMinecraftVersion(expectedVersion, runningVersion)) {
+                getLogger().severe("This JadeBridge build targets Minecraft " + expectedVersion
+                        + ", but the server is running Minecraft " + runningVersion
+                        + ". Install JadeBridge-" + getPluginMeta().getVersion() + "-mc" + runningVersion + ".jar instead.");
+            } else {
+                getLogger().severe("No evidence-backed JadeBridge tuple for Paper Minecraft " + runningVersion
+                        + " on Java " + javaFeature + "; NMS initialization was not attempted.");
+            }
             getServer().getPluginManager().disablePlugin(this);
             return;
         }

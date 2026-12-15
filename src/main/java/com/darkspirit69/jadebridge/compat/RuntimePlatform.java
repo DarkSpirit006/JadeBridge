@@ -40,11 +40,6 @@ public enum RuntimePlatform {
         return UNKNOWN;
     }
 
-    /** Only exact Paper server identity is qualified; forks remain fail-closed until tested. */
-    public boolean isSupportedByCurrentPlugin() {
-        return this == PAPER;
-    }
-
     /** Exact target comparison; deliberately does not treat minor or patch families as interchangeable. */
     public static boolean matchesMinecraftVersion(String targetVersion, String runningVersion) {
         return targetVersion != null && targetVersion.equals(runningVersion);

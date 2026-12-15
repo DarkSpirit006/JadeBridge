@@ -2,6 +2,7 @@ package com.darkspirit69.jadebridge.compat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -10,37 +11,40 @@ import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 
 class RuntimePlatformTest {
-
     @Test
-    void identifiesPaperFamilyBeforeTargetAdapterSelection() {
+    void classifiesRepresentativeServerIdentityStringsInDerivativeFirstOrder() {
         assertEquals(RuntimePlatform.PAPER,
-                RuntimePlatform.detect("Paper", "Paper version 26.4-58"));
+                RuntimePlatform.detect("Paper", "git-Paper-133 (MC: 1.21.1)"));
         assertEquals(RuntimePlatform.PURPUR,
-                RuntimePlatform.detect("Purpur", "Purpur (MC: 26.4)"));
+                RuntimePlatform.detect("Purpur", "Purpur (MC: 26.4), git-Paper base"));
         assertEquals(RuntimePlatform.FOLIA,
-                RuntimePlatform.detect("Folia", "Folia version 26.4-58"));
-    }
-
-    @Test
-    void identifiesSpigotFamilyButDoesNotClaimSupport() {
+                RuntimePlatform.detect("Folia", "Folia version 26.4-58; Paper API"));
         assertEquals(RuntimePlatform.SPIGOT,
                 RuntimePlatform.detect("CraftBukkit", "git-Spigot-abc (MC: 1.21.1)"));
         assertEquals(RuntimePlatform.CRAFTBUKKIT,
-                RuntimePlatform.detect("CraftBukkit", "CraftBukkit version 1.21.1"));
-        assertFalse(RuntimePlatform.SPIGOT.isSupportedByCurrentPlugin());
-        assertFalse(RuntimePlatform.CRAFTBUKKIT.isSupportedByCurrentPlugin());
+                RuntimePlatform.detect("CraftBukkit", "git-CraftBukkit-abc (MC: 1.21.1)"));
     }
 
     @Test
-    void onlyExactPaperIdentityIsAllowedByCurrentDescriptor() {
-        assertTrue(RuntimePlatform.PAPER.isSupportedByCurrentPlugin());
-        assertFalse(RuntimePlatform.PURPUR.isSupportedByCurrentPlugin());
-        assertFalse(RuntimePlatform.FOLIA.isSupportedByCurrentPlugin());
-        assertFalse(RuntimePlatform.UNKNOWN.isSupportedByCurrentPlugin());
+    void derivativeMarkersWinWhenIdentityAlsoContainsPaper() {
+        assertEquals(RuntimePlatform.PURPUR,
+                RuntimePlatform.detect("Purpur", "Paper-derived Purpur server"));
+        assertEquals(RuntimePlatform.FOLIA,
+                RuntimePlatform.detect("Paper", "Folia version 26.4-58"));
     }
 
     @Test
-    void handlesMissingMetadataWithoutThrowing() {
+    void paperNamePrecedesSpigotAndCraftBukkitMarkersAsSpecified() {
+        assertEquals(RuntimePlatform.PAPER,
+                RuntimePlatform.detect("Paper", "git-Spigot-abc (MC: 1.21.1)"));
+        assertEquals(RuntimePlatform.SPIGOT,
+                RuntimePlatform.detect("CraftBukkit", "git-Spigot-abc (MC: 1.21.1)"));
+        assertEquals(RuntimePlatform.CRAFTBUKKIT,
+                RuntimePlatform.detect("CraftBukkit", "git-CraftBukkit-abc (MC: 1.21.1)"));
+    }
+
+    @Test
+    void handlesMissingOrUnrecognizedMetadataWithoutThrowing() {
         assertEquals(RuntimePlatform.UNKNOWN, RuntimePlatform.detect(null, null));
         assertEquals(RuntimePlatform.UNKNOWN, RuntimePlatform.detect("ExampleServer", "unknown build"));
         assertEquals(RuntimePlatform.UNKNOWN, RuntimePlatform.detect("Paper fork", "Paper-based implementation"));
@@ -51,7 +55,43 @@ class RuntimePlatformTest {
         assertTrue(RuntimePlatform.matchesMinecraftVersion("26.4", "26.4"));
         assertFalse(RuntimePlatform.matchesMinecraftVersion("26.4", "1.21.1"));
         assertFalse(RuntimePlatform.matchesMinecraftVersion("1.21.1", "1.21.10"));
+        assertFalse(RuntimePlatform.matchesMinecraftVersion("1.21.0", "1.21"));
         assertFalse(RuntimePlatform.matchesMinecraftVersion(null, "26.4"));
+    }
+
+    @Test
+    void registryAllowsOnlyTheFifteenPaperTuplesWithTheirJavaFloor() {
+        PlatformSupportRegistry registry = PlatformSupportRegistry.current();
+        assertEquals(15, registry.entries().size());
+        assertTrue(registry.allows(RuntimePlatform.PAPER, "1.21", 21));
+        assertTrue(registry.allows(RuntimePlatform.PAPER, "26.4", 25));
+        assertFalse(registry.allows(RuntimePlatform.PAPER, "26.4", 24));
+        assertFalse(registry.allows(RuntimePlatform.PAPER, "1.21.0", 21));
+        assertFalse(registry.allows(RuntimePlatform.PAPER, "1.21.2", 25));
+        assertFalse(registry.allows(RuntimePlatform.PAPER, "26.4.0", 25));
+        assertFalse(registry.allows(RuntimePlatform.PURPUR, "26.4", 25));
+        assertFalse(registry.allows(RuntimePlatform.FOLIA, "26.4", 25));
+        assertFalse(registry.allows(RuntimePlatform.SPIGOT, "26.4", 25));
+        assertFalse(registry.allows(RuntimePlatform.CRAFTBUKKIT, "26.4", 25));
+        assertFalse(registry.allows(RuntimePlatform.UNKNOWN, "26.4", 25));
+        assertFalse(registry.allows(null, "26.4", 25));
+    }
+
+    @Test
+    void evidenceRecordsRequireAllEightFieldsAndPassingRuntimeGates() {
+        PlatformSupportRegistry.EvidenceItem passed = PlatformSupportRegistry.EvidenceItem.passed("checked-in evidence");
+        PlatformSupportRegistry.EvidenceItem notTested = PlatformSupportRegistry.EvidenceItem.notTested("not yet tested");
+        assertThrows(NullPointerException.class, () -> new PlatformSupportRegistry.EvidenceRecord(
+                passed, passed, passed, passed, passed, passed, passed, null));
+        assertThrows(IllegalArgumentException.class, () -> new PlatformSupportRegistry.RegistryEntry(
+                new PlatformSupportRegistry.SupportTuple(RuntimePlatform.PAPER, "test-version", 21),
+                new PlatformSupportRegistry.EvidenceRecord(
+                        passed, passed, notTested, passed, notTested, notTested, notTested, notTested)));
+        PlatformSupportRegistry.EvidenceRecord complete = new PlatformSupportRegistry.EvidenceRecord(
+                passed, passed, passed, passed, notTested, notTested, notTested, notTested);
+        PlatformSupportRegistry.RegistryEntry entry = new PlatformSupportRegistry.RegistryEntry(
+                new PlatformSupportRegistry.SupportTuple(RuntimePlatform.PAPER, "test-version", 21), complete);
+        assertEquals("test-version", entry.tuple().minecraftVersion());
     }
 
     @Test

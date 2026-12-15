@@ -145,6 +145,14 @@ class AdapterSelectorTest {
     }
 
     @Test
+    void unqualifiedPurpurIdentityUsesTheExistingExactFailClosedRejectionMarker() {
+        assertEquals(ServerPlatform.PURPUR,
+                ServerPlatform.detect("Purpur", "Purpur 26.4 (MC: 26.4), git-Paper base"));
+        assertTrue(AdapterSelector.unsupportedReason("26.4", "Purpur", 25)
+                .startsWith("No experimental JadeBridge adapter for Minecraft 26.4 on PURPUR."));
+    }
+
+    @Test
     void rejectsUnverifiedPlatformsAndJavaLevelsBeforeAdapterLoad() {
         assertFalse(AdapterSelector.select("26.4", "Spigot", "Spigot 26.4", 25).isPresent());
         assertFalse(AdapterSelector.select("26.4", "Purpur", "Purpur 26.4", 25).isPresent());
