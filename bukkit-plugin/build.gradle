@@ -1,4 +1,4 @@
-import jadebridge.build.JadeBridgeBytecodeAudit
+import jadebridge.audit.JadeBridgeBytecodeAudit
 
 plugins {
     id 'java'
