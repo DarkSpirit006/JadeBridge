@@ -36,9 +36,8 @@ class Jade20BlockRequestCodecTest {
             "01"
                     + "0000007fffffd03f"
                     + "01"
-                    + "3fe0000000000000"
-                    + "3ff0000000000000"
-                    + "3fe0000000000000"
+                    + "3f0000003f8000003f000000"
+                    + "00"
                     + "00"
                     + "00"
                     + "0a030006416e737765720000002a00"
@@ -66,6 +65,7 @@ class Jade20BlockRequestCodecTest {
         assertEquals(64.0, request.hit().getLocation().y());
         assertEquals(-2.5, request.hit().getLocation().z());
         assertFalse(request.hit().isInside());
+        assertFalse(request.hit().isWorldBorderHit());
         assertTrue(request.fakeBlock().isEmpty());
         assertEquals(1, request.syncData().size());
         assertEquals(IntTag.valueOf(42), request.syncData().get("Answer"));
