@@ -33,6 +33,56 @@ public final class JadeBridge extends JavaPlugin implements Listener {
     private SessionManager sessions;
     private UpdateNotifier updateNotifier;
 
+    enum PreflightDecision {
+        ALLOWED,
+        UNSUPPORTED_PLATFORM,
+        WRONG_JAR,
+        NO_EVIDENCE
+    }
+
+    /**
+     * Evaluates a fixed-target artifact in fail-closed priority order. Artifact version
+     * equality is independent of whether the running server is otherwise a qualified tuple.
+     */
+    static PreflightDecision preflightDecision(
+            RuntimePlatform family,
+            String runningVersion,
+            int javaFeature,
+            String expectedVersion) {
+        if (family != RuntimePlatform.PAPER) {
+            return PreflightDecision.UNSUPPORTED_PLATFORM;
+        }
+        if (!RuntimePlatform.matchesMinecraftVersion(expectedVersion, runningVersion)) {
+            return PreflightDecision.WRONG_JAR;
+        }
+        if (!PlatformSupportRegistry.current().allows(family, runningVersion, javaFeature)) {
+            return PreflightDecision.NO_EVIDENCE;
+        }
+        return PreflightDecision.ALLOWED;
+    }
+
+    static boolean preflightAllows(
+            RuntimePlatform family,
+            String runningVersion,
+            int javaFeature,
+            String expectedVersion) {
+        return preflightDecision(family, runningVersion, javaFeature, expectedVersion)
+                == PreflightDecision.ALLOWED;
+    }
+
+    /** Defense in depth at the sole fixed-target NMS initialization handoff. */
+    static void initializeFixedTargetNms(
+            RuntimePlatform family,
+            String runningVersion,
+            int javaFeature,
+            String expectedVersion,
+            Runnable nmsInitialization) {
+        if (!preflightAllows(family, runningVersion, javaFeature, expectedVersion)) {
+            throw new IllegalStateException("Fixed-target NMS initialization refused by platform preflight");
+        }
+        nmsInitialization.run();
+    }
+
     @Override
     public void onEnable() {
         // This preflight uses only public server metadata. Reject unsupported platforms and
@@ -41,27 +91,29 @@ public final class JadeBridge extends JavaPlugin implements Listener {
         RuntimePlatform runtimePlatform = RuntimePlatform.detect(getServer().getName(), getServer().getVersion());
         String expectedVersion = com.darkspirit69.jadebridge.compat.PlatformCompat.targetMinecraftVersion();
         int javaFeature = Runtime.version().feature();
-        boolean qualifiedTuple = PlatformSupportRegistry.current()
-                .allows(runtimePlatform, runningVersion, javaFeature);
-        if (!qualifiedTuple) {
-            if (runtimePlatform != RuntimePlatform.PAPER) {
-                getLogger().severe("This JadeBridge artifact currently requires a qualified Paper server; detected "
-                        + runtimePlatform + " (" + getServer().getName() + "). NMS initialization was not attempted.");
-            } else if (!RuntimePlatform.matchesMinecraftVersion(expectedVersion, runningVersion)) {
-                getLogger().severe("This JadeBridge build targets Minecraft " + expectedVersion
-                        + ", but the server is running Minecraft " + runningVersion
-                        + ". Install JadeBridge-" + getPluginMeta().getVersion() + "-mc" + runningVersion + ".jar instead.");
-            } else {
-                getLogger().severe("No evidence-backed JadeBridge tuple for Paper Minecraft " + runningVersion
-                        + " on Java " + javaFeature + "; NMS initialization was not attempted.");
-            }
+        PreflightDecision decision = preflightDecision(
+                runtimePlatform, runningVersion, javaFeature, expectedVersion);
+        String rejectionMessage = switch (decision) {
+            case ALLOWED -> null;
+            case UNSUPPORTED_PLATFORM ->
+                    "This JadeBridge artifact currently requires a qualified Paper server; detected "
+                            + runtimePlatform + " (" + getServer().getName()
+                            + "). NMS initialization was not attempted.";
+            case WRONG_JAR -> "This JadeBridge build targets Minecraft " + expectedVersion
+                    + ", but the server is running Minecraft " + runningVersion
+                    + ". Install JadeBridge-" + getPluginMeta().getVersion() + "-mc" + runningVersion + ".jar instead.";
+            case NO_EVIDENCE -> "No evidence-backed JadeBridge tuple for Paper Minecraft " + runningVersion
+                    + " on Java " + javaFeature + "; NMS initialization was not attempted.";
+        };
+        if (rejectionMessage != null) {
+            getLogger().severe(rejectionMessage);
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
 
         // NMS initialization must not happen in onLoad: the version/platform preflight above
         // has to complete before the target-specific implementation is initialized.
-        Nms.init();
+        initializeFixedTargetNms(runtimePlatform, runningVersion, javaFeature, expectedVersion, Nms::init);
         registerPermissions();
         saveDefaultConfig();
         settings = new Settings();
