@@ -315,11 +315,38 @@ This block does not fail pass-2a (per the owner decision); it gates pass-2b only
       runs pass; otherwise the lifecycle-only claims stand unchanged.
 - [ ] No claim wording changes without client-run evidence.
 
-### Pass-2a artifact hashes
+### Pass-2a CI results (run 50070730840, commit `d0fbe8461c9f231d7802c9efd593bb782bc8ff59`)
 
-To be filled from the pass-2a CI run (both change: `bukkit-core` gained the facade seam and
-registry additions, which shade into the Paper JAR; `bukkit-plugin` gained the parser,
-bootstrap, selector, and probes):
+Run: <https://github.com/DarkSpirit006/JadeBridge/actions/runs/50070730840> — **success**
+(all steps green; CodeFactor "No issues found").
 
-- Paper (`JadeBridge-experimental-bukkit-paper-26.4.jar`): `<filled from CI run>`
-- Bukkit (`JadeBridge-experimental-bukkit-b1-skeleton.jar`): `<filled from CI run>`
+- **Paper artifact** (`JadeBridge-experimental-bukkit-paper-26.4.jar`):
+  `b002da46faa8066fff013c25a2415fe8c886d69cc276fefa7713a1bf3efa3cc8`
+  (pass-1 was `e362ec9dbe746a32dd9a5dea5b193f34a6d921924136ad350612bd5f48a2f841`).
+  Delta source: `bukkit-core` production changes shaded into the Paper JAR — the
+  `PlatformFacade` seam (`serverClassPresent`, `registerJadeChannels`, `unregisterJadeChannels`)
+  and `PlatformSupportRegistry` (BUKKIT lifecycle gate + the two `addBukkit` entries, 15→17).
+  All **15 Paper cells stayed green on the new hash** (per-cell notices emitted).
+- **Bukkit artifact** (`JadeBridge-experimental-bukkit-b1-skeleton.jar`):
+  `6bc66a3455c7f6e245a85f84cc3c62c68e18887cd8050e74690ad59c786302fe`
+  (pass-1 was `070070f3f731144fb1911fd019fe3ac5196c4700e57d389eab28df845b0759ae`).
+  Delta source: `bukkit-plugin` production changes — parser, bootstrap (cross-check +
+  activation), selector (two registered tuples), plugin `onDisable` deactivate, facade impl.
+- **Both B3 cells green, ACTIVE**:
+  `spigot-26.4 … adapter active … lifecycle only, no Jade-client test` (pinned bootstrap
+  `Spigot/spigot-26.4.jar` sha256 `779450d3e7d4c1412dd3347941df60de5d775856124e4a992fa4aa701edf6028`)
+  and `craftbukkit-26.4 … adapter active …` (pinned bootstrap
+  `CraftBukkit/craftbukkit-26.4.jar` sha256 `3ee2e0dfa2e0ff2247365ad9083ba2cb6d476dd06f076ff1b217d5b2c5e0cf02`)
+  — both pre-boot SHA-256 gates unchanged from pass-1 pins.
+- JVM probes green: rejection probe (activation + default-deny rows), harness dry-runs
+  (spigot/craftbukkit 26.4 active and 26.3 disabled), bytecode audit,
+  `Registered Bukkit-family adapters: 2`, claims-vs-registry consistency test,
+  `New B1 pure-core JUnit classes: 18`.
+- Negative input gates green (Paperclip, purpur active-adapter, missing JAR, EULA, SHA-256).
+
+### Pass-2a artifact hashes (final)
+
+| Artifact | Pass-2a SHA-256 | Pass-1 SHA-256 |
+| --- | --- | --- |
+| Paper combined JAR | `b002da46faa8066fff013c25a2415fe8c886d69cc276fefa7713a1bf3efa3cc8` | `e362ec9dbe746a32dd9a5dea5b193f34a6d921924136ad350612bd5f48a2f841` |
+| Bukkit skeleton JAR | `6bc66a3455c7f6e245a85f84cc3c62c68e18887cd8050e74690ad59c786302fe` | `070070f3f731144fb1911fd019fe3ac5196c4700e57d389eab28df845b0759ae` |
