@@ -306,14 +306,90 @@ This block does not fail pass-2a (per the owner decision); it gates pass-2b only
 
 ### Pass-2b checklist (client vertical slice)
 
-- [ ] Unblock client sourcing: environment with Modrinth/CurseForge access (or a published
-      SHA-256 checksums file) → record artifact URL, version tag, commit, SHA-256.
-- [ ] Pin the client JAR beside the server JARs in the B3 doc (same provenance discipline).
+- [x] Unblock client sourcing — **DONE (pass-2b prep)**: operator's agent verified the pin
+      below locally (SHA-256 + Modrinth-published SHA-512/SHA-1 all match); recorded verbatim
+      in the "Pass-2b client pin" section.
+- [x] Pin the client JAR beside the server JARs in the B3 doc (same provenance discipline) —
+      **DONE**: see "Pass-2b client pin" below.
 - [ ] Stand up the Fabric client harness against each active cell (real handshake,
-      `request_block`, `request_entity`, server response decode, tooltip render).
+      `request_block`, `request_entity`, server response decode, tooltip render) — package
+      ready (`B3_OPERATOR_CLIENT_SLICE.md` + `scripts/operator-slice.sh`); session NOT_RUN.
 - [ ] Promote handshake/requests/visibleBehavior evidence from `NOT_TESTED` only if those
       runs pass; otherwise the lifecycle-only claims stand unchanged.
 - [ ] No claim wording changes without client-run evidence.
+
+### Pass-2b client pin (recorded input; verified by the operator's agent)
+
+Local SHA-256 and the Modrinth-published SHA-512/SHA-1 all match. Recorded verbatim:
+
+- **Jade-mc26.4-Fabric-26.4.2.jar**, 1,115,076 bytes
+  https://cdn.modrinth.com/data/nvQzSEkH/versions/kLlEF7fh/Jade-mc26.4-Fabric-26.4.2.jar
+  sha256 `2b50fed8891b32b71cda6a062ae6d0b328f650392d2df8986072637f4c43c522`
+  sha512 `c645d9cce35f86179fd3b0822b846d68458fe19bfbda43d54268df3cf0a9d5fc8b990af78f2ce38806b238f450bf443d36d5b82aaa86fce81ac5533b5f8dd772`
+  sha1 `ee5a5e6d6ca905e869075f9d9f654dad4b505675`
+  Modrinth: project `nvQzSEkH`, version `kLlEF7fh`, "[Fabric 26.4.X] 26.4.2"
+- Alternate recorded (not required): `Jade-mc26.4-NeoForge-26.4.2.jar`, version `HIAiPuI0`,
+  sha512 `53a2d35388abaaa24af984ac6ce0ffae937790809b605c7f33ebe3e80b6a795816620b509869444c23fc787d6522020142018546ae0ab3c9842d7a2e3d5a40ff`
+- Lineage caveat: source-pin `e7e78d9f` vs release tag not mechanically resolvable; **the
+  hash pin is the authority**.
+
+Companion pins for the session: Fabric loader **0.20.1**
+(<https://github.com/FabricMC/fabric-loader/releases/tag/0.20.1>) via the official
+<https://fabricmc.net/use/installer/>, vanilla client **26.4** via the official launcher, and
+the pass-2a server inputs (`spigot-26.4.jar` `779450d3…6028`, skeleton `6bc66a34…02fe`).
+
+### Pass-2b run-book audit (`docs/JADE_CLIENT_VALIDATION.md`)
+
+Covered before this increment (verified, not re-authored):
+
+- Protocol-9 era row for 26.1.2–26.4 (Paper subset pointer to `JADE_FEATURE_MATRIX.md`).
+- Reproducible manual run steps 1–6, including the `Quarry Chest` anvil rename, the exact
+  `/summon minecraft:cow ~ ~ ~ {Age:-1200}` and
+  `/effect give @e[type=minecraft:cow,sort=nearest,limit=1] minecraft:speed 30 0 false`
+  commands, and the mention of out-of-range / unloaded-chunk / disconnect-rejoin repeats.
+- The seven-row report template and the never-carry-a-pass-across-eras rule.
+
+Gaps found and added this increment (new `## Bukkit-kind manual profile: spigot-26.4 cell
+(protocol 9, descriptorEra 26_4)` section):
+
+- No bukkit-kind section at all (the doc was Paper-only) → added, scoped to the single
+  spigot-26.4 target with artifactKind `BUKKIT_FAMILY` and descriptorEra `26_4`.
+- Provider set pointed at the full Paper 26.x subset → added the exact **8 era26_4 pure
+  providers** (3 block: `minecraft:brewing_stand`, `minecraft:beehive`,
+  `minecraft:hopper_lock`; 5 entity: `minecraft:mob_growth`, `minecraft:mob_breeding`,
+  `minecraft:zombie_villager`, `minecraft:waxed`, `minecraft:entity_health`) with wire IDs.
+- No channel names → added all five (`jade:client_handshake`, `jade:request_block`,
+  `jade:request_entity`, `jade:server_handshake`, `jade:receive_data`) plus the three
+  server-log activation markers.
+- No per-provider expected values with Jade-source citations → added, cited line-by-line to
+  `Snownee/Jade@e7e78d9f` (same rigor as the codec work), including the known tadpole
+  age-lock B2 gap and the health `0F`-emission and waxed `-2L` errata.
+- Negative controls lacked explicit expected outcomes → added a three-row expected-outcome
+  table for this lifecycle-only build.
+- No statement of the current-build handshake expectation → added (unanswered handshake is
+  the correct lifecycle-only outcome; client-local tooltips are not request-path evidence).
+
+Operator package: **`docs/B3_OPERATOR_CLIENT_SLICE.md`** (self-contained: client setup,
+one-command server run, hash-before/after, artifact paths, seven-row template) plus
+**`scripts/operator-slice.sh`** (interactive hash-gated harness; CI assertion path
+`scripts/smoke-experimental-platform.sh` unchanged).
+
+### Pass-2b session checklist (status: NOT_RUN)
+
+No client session has been executed. All operator rows stay NOT_RUN until a recorded session.
+
+| # | Item | Status |
+|---|---|---|
+| 1 | Client sourcing + hash pin recorded | DONE (pass-2b prep) |
+| 2 | Operator machine ready (Java 25, launcher 26.4, Fabric 0.20.1 profile) | NOT_RUN |
+| 3 | Jade SHA-256 verified before install | NOT_RUN |
+| 4 | Server hash-before + boot + three activation markers | NOT_RUN |
+| 5 | Client join + handshake observation recorded | NOT_RUN |
+| 6 | Block request (Quarry Chest) recorded | NOT_RUN |
+| 7 | Entity request (baby cow + Speed) recorded | NOT_RUN |
+| 8 | Negative controls ×3 recorded | NOT_RUN |
+| 9 | Hash-after both JARs unchanged | NOT_RUN |
+| 10 | Report filled + evidence bundle retained | NOT_RUN |
 
 ### Pass-2a CI results (run 50070730840, commit `d0fbe8461c9f231d7802c9efd593bb782bc8ff59`)
 
