@@ -60,9 +60,11 @@ class RuntimePlatformTest {
     }
 
     @Test
-    void registryAllowsOnlyTheFifteenPaperTuplesWithTheirJavaFloor() {
+    void registryContainsFifteenPaperTuplesPlusTwoBukkitTuplesWithTheirJavaFloor() {
         PlatformSupportRegistry registry = PlatformSupportRegistry.current();
-        assertEquals(15, registry.entries().size());
+        // 15 Paper tuples (unchanged, Java floors unchanged) + the two owner-approved
+        // B3 Bukkit-family tuples (spigot/craftbukkit 26.4, Java floor 21).
+        assertEquals(17, registry.entries().size());
         assertTrue(registry.allows(RuntimePlatform.PAPER, "1.21", 21));
         assertTrue(registry.allows(ArtifactKind.PAPER_FAMILY, RuntimePlatform.PAPER, "1.21", 21));
         assertFalse(registry.allows(ArtifactKind.BUKKIT_FAMILY, RuntimePlatform.SPIGOT, "1.21", 21));
