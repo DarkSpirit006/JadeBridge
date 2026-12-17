@@ -224,11 +224,13 @@ def bukkitRejectionProbes = tasks.register('bukkitRejectionProbes', JavaExec) {
 
 def bukkitHarnessDryRunProbe = tasks.register('bukkitHarnessDryRunProbe', JavaExec) {
     group = 'verification'
-    description = 'Runs shell-compatible synthetic Spigot/CraftBukkit disabled-path probes on JDK 25; no server starts.'
+    description = 'Runs shell-compatible synthetic Spigot/CraftBukkit active- and disabled-path probes on JDK 25; no server starts.'
     dependsOn(tasks.named('testClasses'))
     classpath = sourceSets.test.runtimeClasspath
     javaLauncher = eraLauncher
     mainClass = 'com.darkspirit69.jadebridge.bukkit.BukkitHarnessDryRunProbe'
+    // Default expectation matches the default coordinate (26.4 is registered -> active).
+    systemProperty 'jadebridge.probe.expect', (project.findProperty('probeExpect') ?: 'active').toString()
     systemProperty 'jadebridge.probe.platform', (project.findProperty('probePlatform') ?: 'all').toString()
     systemProperty 'jadebridge.probe.minecraft', (project.findProperty('probeMinecraft') ?: '26.4').toString()
     systemProperty 'jadebridge.probe.java', (project.findProperty('probeJava') ?: '25').toString()
