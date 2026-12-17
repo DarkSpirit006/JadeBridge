@@ -1,10 +1,13 @@
 package com.darkspirit69.jadebridge.bukkit;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.logging.Logger;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.plugin.messaging.Messenger;
+import org.bukkit.plugin.messaging.PluginMessageListener;
 
 /** Oldest-common-Bukkit implementation; intentionally uses neither Paper metadata nor Adventure/SLF4J. */
 public final class BukkitPlatformFacade implements PlatformFacade {
@@ -47,6 +50,37 @@ public final class BukkitPlatformFacade implements PlatformFacade {
     @Override
     public void disableSelf() {
         plugin.getServer().getPluginManager().disablePlugin(plugin);
+    }
+
+    @Override
+    public boolean serverClassPresent(String className) {
+        try {
+            Class.forName(className, false, plugin.getClass().getClassLoader());
+            return true;
+        } catch (ClassNotFoundException | LinkageError | SecurityException e) {
+            return false;
+        }
+    }
+
+    @Override
+    public void registerJadeChannels(List<String> incomingChannels, List<String> outgoingChannels) {
+        Messenger messenger = plugin.getServer().getMessenger();
+        for (String channel : outgoingChannels) {
+            messenger.registerOutgoingPluginChannel(plugin, channel);
+        }
+        // Lifecycle-only activation: inbound Jade frames are held but never serviced.
+        PluginMessageListener failClosedListener = (channel, player, message) -> {
+        };
+        for (String channel : incomingChannels) {
+            messenger.registerIncomingPluginChannel(plugin, channel, failClosedListener);
+        }
+    }
+
+    @Override
+    public void unregisterJadeChannels(List<String> incomingChannels, List<String> outgoingChannels) {
+        Messenger messenger = plugin.getServer().getMessenger();
+        messenger.unregisterIncomingPluginChannel(plugin);
+        messenger.unregisterOutgoingPluginChannel(plugin);
     }
 
     @Override

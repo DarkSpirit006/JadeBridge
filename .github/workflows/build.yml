@@ -201,7 +201,7 @@ jobs:
             SERVER_PLATFORM=craftbukkit SERVER_BOOTSTRAP_KIND=paperclip "${base[@]}" \
             scripts/smoke-experimental-platform.sh --jvm-dry-run
           expect_reject 'must use EXPECT_ADAPTER=disabled' \
-            SERVER_PLATFORM=spigot SERVER_BOOTSTRAP_KIND=direct-jar \
+            SERVER_PLATFORM=purpur SERVER_BOOTSTRAP_KIND=direct-jar \
             EXPECTED_MINECRAFT=26.4 EXPECTED_JAVA=25 EXPECT_ADAPTER=active \
             scripts/smoke-experimental-platform.sh --jvm-dry-run
           expect_reject 'Set SERVER_JAR' \
@@ -219,11 +219,14 @@ jobs:
             scripts/smoke-experimental-platform.sh
           for platform in spigot craftbukkit; do
             env SERVER_PLATFORM="$platform" SERVER_BOOTSTRAP_KIND=direct-jar "${base[@]}" \
+              EXPECT_ADAPTER=active scripts/smoke-experimental-platform.sh --jvm-dry-run
+            env SERVER_PLATFORM="$platform" SERVER_BOOTSTRAP_KIND=direct-jar \
+              EXPECTED_MINECRAFT=26.3 EXPECTED_JAVA=25 EXPECT_ADAPTER=disabled \
               scripts/smoke-experimental-platform.sh --jvm-dry-run
           done
           {
-            echo 'Bukkit harness JVM dry-runs: spigot + craftbukkit direct-jar / EXPECT_ADAPTER=disabled PASS.'
-            echo 'Negative Paperclip, active-adapter, missing-JAR, EULA, and SHA-256 input gates PASS.'
+            echo 'Bukkit harness JVM dry-runs: spigot + craftbukkit direct-jar, EXPECT_ADAPTER=active on registered 26.4 and EXPECT_ADAPTER=disabled on unqualified 26.3 PASS.'
+            echo 'Negative Paperclip, purpur active-adapter, missing-JAR, EULA, and SHA-256 input gates PASS.'
             echo 'No non-Paper server, plugin classloader, world, or Jade client was started.'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -404,7 +407,7 @@ jobs:
           run_smoke paper-1.21.11 Paper/paper-1.21.11-133.jar Mojang/mojang_1.21.11.jar 1.21.11 21 \
             "$JAVA_HOME_21_X64/bin/java" active
 
-      - name: Run real Bukkit-family baseline smoke cells (spigot-26.4, craftbukkit-26.4)
+      - name: Run real Bukkit-family adapter smoke cells (spigot-26.4, craftbukkit-26.4)
         shell: bash
         env:
           EXPECTED_BUKKIT_PLUGIN_SHA256: ${{ steps.bukkit-hash.outputs.sha256 }}
@@ -421,8 +424,8 @@ jobs:
           report_bukkit_failure() {
             local name="$1" status="$2"
             local smoke_dir="$GITHUB_WORKSPACE/build/smoke/$name"
-            echo "::error title=Real Bukkit baseline smoke failure::$name exited $status; see server log tail in this step."
-            echo "::group::Failed Bukkit baseline diagnostics: $name (exit $status)"
+            echo "::error title=Real Bukkit smoke failure::$name exited $status; see server log tail in this step."
+            echo "::group::Failed Bukkit smoke diagnostics: $name (exit $status)"
             if [[ -f "$smoke_dir/test-metadata.txt" ]]; then cat "$smoke_dir/test-metadata.txt"; fi
             if [[ -f "$smoke_dir/runtime-evidence.txt" ]]; then cat "$smoke_dir/runtime-evidence.txt"; fi
             if [[ -f "$smoke_dir/server.log" ]]; then
@@ -433,7 +436,7 @@ jobs:
             fi
             echo '::endgroup::'
             {
-              echo "### Real Bukkit baseline smoke: $name — FAIL (exit $status)"
+              echo "### Real Bukkit smoke: $name — FAIL (exit $status)"
               echo '```text'
               if [[ -f "$smoke_dir/test-metadata.txt" ]]; then cat "$smoke_dir/test-metadata.txt"; fi
               if [[ -f "$smoke_dir/runtime-evidence.txt" ]]; then cat "$smoke_dir/runtime-evidence.txt"; fi
@@ -455,7 +458,7 @@ jobs:
             EXPERIMENTAL_PLUGIN_SHA256="$EXPECTED_BUKKIT_PLUGIN_SHA256" \
             EXPECTED_MINECRAFT=26.4 \
             EXPECTED_JAVA=25 \
-            EXPECT_ADAPTER=disabled \
+            EXPECT_ADAPTER=active \
             SMOKE_OUTPUT_DIR="$smoke_dir" \
               ./scripts/smoke-experimental-platform.sh || status=$?
             if [[ $status -ne 0 ]]; then
@@ -467,7 +470,7 @@ jobs:
               return 1
             fi
             {
-              echo "### Real Bukkit baseline smoke: $name — PASS"
+              echo "### Real Bukkit smoke: $name — PASS"
               echo '```text'
               echo 'smoke_result=PASS'
               cat "$smoke_dir/test-metadata.txt"
@@ -475,7 +478,7 @@ jobs:
               cat "$smoke_dir/runtime-evidence.txt"
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
-            echo "::notice title=Real Bukkit baseline smoke PASS::$name (Minecraft 26.4, Java 25, adapter disabled) booted pinned bootstrap JAR $jar_rel (sha256 $jar_sha); pinned skeleton JAR SHA-256 $EXPECTED_BUKKIT_PLUGIN_SHA256 loaded and failed closed at identity preflight with zero channels; fail-closed baseline only, no tuple registration and no Jade-client test."
+            echo "::notice title=Real Bukkit smoke PASS::$name (Minecraft 26.4, Java 25, adapter active) used pinned bootstrap JAR $jar_rel (sha256 $jar_sha) with skeleton JAR SHA-256 $EXPECTED_BUKKIT_PLUGIN_SHA256; lifecycle only, no Jade-client test."
           }
 
           run_bukkit_smoke spigot-26.4 Spigot/spigot-26.4.jar \
@@ -484,8 +487,8 @@ jobs:
             3ee2e0dfa2e0ff2247365ad9083ba2cb6d476dd06f076ff1b217d5b2c5e0cf02 craftbukkit
 
           {
-            echo 'Real Bukkit-family baseline cells: spigot-26.4 + craftbukkit-26.4 PASS.'
-            echo 'Both pinned bootstrap JARs booted on Java 25 after SHA-256 verification; the pinned skeleton JAR loaded through a real PluginClassLoader and failed closed at identity preflight; no tuple was registered and no Jade client was tested.'
+            echo 'Real Bukkit-family adapter cells: spigot-26.4 + craftbukkit-26.4 PASS (adapter active).'
+            echo 'Both pinned bootstrap JARs booted on Java 25 after SHA-256 verification; the pinned skeleton JAR loaded through a real PluginClassLoader, activated lifecycle-only on the registered tuples, and held the five Jade channels with zero ERROR/SEVERE lines; no Jade client was tested.'
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload real-server smoke logs

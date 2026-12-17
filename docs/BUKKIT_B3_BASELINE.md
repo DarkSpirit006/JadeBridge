@@ -211,3 +211,115 @@ The JVM dry-run probes for both families stay in place and still assert
 - PR #6 evidence stays at `e4765044f92253e768ba57f7188544bc8e723dcd`; historical
   line references in `docs/BUKKIT_ARTIFACT_FEASIBILITY.md` and the PR #6 sections
   of runtime/protocol docs untouched.
+
+---
+
+## Pass-2a results (B3 Bukkit qualification; PR #7 branch `arena/23562536-jadebridge`)
+
+Pass-2a registers the two owner-approved Bukkit-family tuples at lifecycle level, flips both
+real-server cells to ACTIVE assertions, and extends the JVM probes to prove both activation
+and default-deny. No Jade client ran anywhere in this pass.
+
+### Confirmed tuple form and javaFloor
+
+| Field | Value | Derivation |
+| --- | --- | --- |
+| artifactKind | `BUKKIT_FAMILY` | B3 scope; paper-family cells untouched |
+| families | `SPIGOT`, `CRAFTBUKKIT` | `BukkitAdapterSelector` — exactly two entries |
+| minecraftVersion | `26.4` | exact match; no prefix/wildcard behavior |
+| apiRevision | `26.4-R0.1-SNAPSHOT` | exact `MC-R0.x-SNAPSHOT` parser requirement |
+| javaFloor | **21** | max(class-file major of skeleton = 65 → Java 21, `options.release=21`; exact-target `spigot-api-26.4-R0.1-SNAPSHOT` `org/bukkit/Bukkit.class` major **61** → Java 21; bootstrap JAR is Java 8 → below both) = **21** |
+| descriptorEra | `jade-protocol-9` | skeleton descriptor era; the descriptor resource does not exist (fail-closed) |
+| className | `com.darkspirit69.jadebridge.bukkit.JadeBridgeBukkitPlugin` | data only; `Class.forName` is forbidden by the bytecode audit |
+
+The pinned `spigot-api-26.4-R0.1-SNAPSHOT.jar` (sha256
+`bcd93430d90f84b7c4dc735ed95c16da90cff3e64bc5c4157f3fa9d8b4a927f4`) was recovered from the
+pinned Spigot bootstrap's embedded `META-INF/libraries/` and is byte-identical to the pass-1
+pin. The exact-target server jars run class-file major 69 (Java 25 runtime only — not a
+floor input). Registry gate: BUKKIT tuples require build, artifact, startup, and shutdown
+evidence; the four client-facing categories stay `NOT_TESTED` and are never inferred.
+
+### Parser grammar decision
+
+`BukkitCoordinateParser` classifies by `Bukkit.getName()` **first**, then applies only the
+family-matched grammar (cross-pairing such as CraftBukkit + `git-Spigot-…` now denies):
+
+- `SPIGOT`: `git-Spigot-<hex>` **or** `<digits>-Spigot-<hex> (MC: <ver>)`
+- `CRAFTBUKKIT`: `git-CraftBukkit-<hex>` **or** `<digits>-Bukkit-<hex> (MC: <ver>)`
+- build segment: `[0-9a-f]{7,40}` optionally `-<hex>`; MC component must equal the exact
+  target (`MC-R0.x-SNAPSHOT` for the registered coordinate, otherwise "does not exactly
+  target" denial)
+- anything else (Purpur/Paper/Folia/unknown names, other grammars, garbage, truncated) fails
+  closed with the existing verdict texts
+
+Tests: `BukkitCoordinateParserTest` — the two captured Spigot 26.4 identity strings
+(`4678-Spigot-5a3158f-c0953e4 (MC: 26.4)`, `4678-Bukkit-c0953e4 (MC: 26.4)`) as literals,
+legacy `git-…` forms, ineligible derivatives, cross-family pairings, garbage, and
+truncated-build negatives; `BukkitBootstrapTest` — cross-check, unknown-name, mismatch, and
+absence-denial rows; `BukkitRejectionProbe` — JVM CI probe rows for both flavors.
+
+### Family detection (fail-closed cross-check)
+
+`BukkitBootstrap` derives the family from the flavor constant only (`"Spigot"` → SPIGOT,
+`"CraftBukkit"` → CRAFTBUKKIT; anything else = unknown-identity denial) and cross-checks it
+against `org.spigotmc.SpigotConfig` presence via `PlatformFacade.serverClassPresent`:
+SPIGOT requires the class present, CRAFTBUKKIT requires it absent — mismatch denies before
+selection. The pinned Spigot inner jar contains the `org.spigotmc` package; the CraftBukkit
+inner jar contains zero `org.spigotmc` classes (pass-1 bytecode observation). Paper/Purpur
+names are never absorbed.
+
+### Registered claims (exactly two)
+
+| Server coordinate | Claim |
+| --- | --- |
+| Spigot 26.4 (bukkit) | Spigot 26.4 (bukkit): adapter active — lifecycle evidence, no Jade-client verification |
+| CraftBukkit 26.4 (bukkit) | CraftBukkit 26.4 (bukkit): adapter active — lifecycle evidence, no Jade-client verification |
+
+Rows live in the README compatibility table ("Bukkit-family claims") and in
+`docs/PLATFORM_SUPPORT_REGISTRY.md` ("Registered claims"); `BukkitClaimsConsistencyTest`
+keeps both equal to the registry's BUKKIT tuples, mechanically.
+
+### CI cell assertions (pass-2a)
+
+Both cells run with `EXPECT_ADAPTER=active`: pre-boot SHA-256 gates unchanged (pass-1 pins),
+plus `adapter_active_line`, `adapter_registered_line`, `channel_registration_line`
+(`Jade channels registered: jade:client_handshake, …`), absence of any fail-closed verdict,
+zero `SEVERE`/`ERROR` lines, no self-disable before `Stopping server`, and clean stop.
+Negative probes moved to Purpur (`EXPECT_ADAPTER=disabled` gate) and JVM dry-runs now cover
+both states: spigot/craftbukkit 26.4 `active` (selection + lifecycle activation, five
+channels) and spigot/craftbukkit 26.3 `disabled` (default-deny).
+
+### Client pin (task 6) — BLOCK-REPORTED
+
+An official Jade build for MC 26.4 **could not be pinned with a verifiable SHA-256** from
+this environment, so no client artifact is pinned here and pass-2b stays blocked on client
+sourcing:
+
+- `gh api repos/Snownee/Jade/releases` → **0 releases** (the repository publishes no GitHub
+  release assets at all; tags such as `neoforge-26.4.1`/`neoforge-26.4.2` carry no assets).
+- Jade's primary distribution is Modrinth; `api.modrinth.com` / `modrinth.com` / CurseForge
+  are outside this environment's allowed hosts (fetch attempt failed) and Modrinth publishes
+  SHA-1/SHA-512 only — never SHA-256 — so even page metadata would not satisfy the pin rule.
+- No published checksums file for a Jade 26.4 artifact was located on any reachable host.
+
+This block does not fail pass-2a (per the owner decision); it gates pass-2b only.
+
+### Pass-2b checklist (client vertical slice)
+
+- [ ] Unblock client sourcing: environment with Modrinth/CurseForge access (or a published
+      SHA-256 checksums file) → record artifact URL, version tag, commit, SHA-256.
+- [ ] Pin the client JAR beside the server JARs in the B3 doc (same provenance discipline).
+- [ ] Stand up the Fabric client harness against each active cell (real handshake,
+      `request_block`, `request_entity`, server response decode, tooltip render).
+- [ ] Promote handshake/requests/visibleBehavior evidence from `NOT_TESTED` only if those
+      runs pass; otherwise the lifecycle-only claims stand unchanged.
+- [ ] No claim wording changes without client-run evidence.
+
+### Pass-2a artifact hashes
+
+To be filled from the pass-2a CI run (both change: `bukkit-core` gained the facade seam and
+registry additions, which shade into the Paper JAR; `bukkit-plugin` gained the parser,
+bootstrap, selector, and probes):
+
+- Paper (`JadeBridge-experimental-bukkit-paper-26.4.jar`): `<filled from CI run>`
+- Bukkit (`JadeBridge-experimental-bukkit-b1-skeleton.jar`): `<filled from CI run>`

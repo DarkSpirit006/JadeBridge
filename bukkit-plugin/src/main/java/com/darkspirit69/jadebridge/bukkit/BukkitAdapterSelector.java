@@ -6,9 +6,27 @@ import com.darkspirit69.jadebridge.compat.RuntimePlatform;
 import java.util.Map;
 import java.util.Objects;
 
-/** Default-denied exact coordinate selector. B1 intentionally has an empty static map. */
+/**
+ * Default-denied exact coordinate selector. Absence of a tuple always denies; the only
+ * qualified coordinates are the two owner-approved lifecycle baselines (spigot 26.4 and
+ * craftbukkit 26.4). The registered class name is data: activation runs in-plugin and no
+ * reflective adapter load exists.
+ */
 public final class BukkitAdapterSelector {
-    private static final Map<CoordinateKey, AdapterRegistration> QUALIFIED_ADAPTERS = Map.of();
+    private static final String LIFECYCLE_ACTIVATOR_CLASS =
+            "com.darkspirit69.jadebridge.bukkit.JadeBridgeBukkitPlugin";
+    private static final AdapterRegistration SPIGOT_26_4 = new AdapterRegistration(
+            new AdapterCoordinate(ArtifactKind.BUKKIT_FAMILY, RuntimePlatform.SPIGOT,
+                    "26.4", "26.4-R0.1-SNAPSHOT", "26_4", "jade-protocol-9", 21),
+            LIFECYCLE_ACTIVATOR_CLASS);
+    private static final AdapterRegistration CRAFTBUKKIT_26_4 = new AdapterRegistration(
+            new AdapterCoordinate(ArtifactKind.BUKKIT_FAMILY, RuntimePlatform.CRAFTBUKKIT,
+                    "26.4", "26.4-R0.1-SNAPSHOT", "26_4", "jade-protocol-9", 21),
+            LIFECYCLE_ACTIVATOR_CLASS);
+    private static final Map<CoordinateKey, AdapterRegistration> QUALIFIED_ADAPTERS = Map.of(
+            new CoordinateKey(RuntimePlatform.SPIGOT, "26.4", "26.4-R0.1-SNAPSHOT"), SPIGOT_26_4,
+            new CoordinateKey(RuntimePlatform.CRAFTBUKKIT, "26.4", "26.4-R0.1-SNAPSHOT"),
+            CRAFTBUKKIT_26_4);
 
     private BukkitAdapterSelector() {
     }
@@ -44,7 +62,7 @@ public final class BukkitAdapterSelector {
     private record CoordinateKey(RuntimePlatform family, String minecraftVersion, String apiRevision) {
     }
 
-    /** Class name is data only; B1 performs no reflective load because the map is empty. */
+    /** Class name is data only; activation runs in-plugin and performs no reflective load. */
     public record AdapterRegistration(AdapterCoordinate coordinate, String className) {
         public AdapterRegistration {
             Objects.requireNonNull(coordinate, "coordinate");

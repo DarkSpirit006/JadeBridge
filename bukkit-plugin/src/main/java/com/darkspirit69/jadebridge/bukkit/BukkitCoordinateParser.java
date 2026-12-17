@@ -6,15 +6,26 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Derivative-first, exact-coordinate parser with mandatory MC/Bukkit-version cross-checks. */
+/**
+ * Derivative-first, exact-coordinate parser with mandatory MC/Bukkit-version cross-checks.
+ *
+ * <p>The family is derived only from the exact {@code Bukkit.getName()} flavor constants
+ * ({@code "Spigot"} / {@code "CraftBukkit"}). The implementation string must then match that
+ * family's official grammar with an exact MC component: the modern
+ * {@code <build>-Spigot-<hex> (MC: <ver>)}/{@code <build>-Bukkit-<hex> (MC: <ver>)} forms
+ * observed on official 26.4 builds, and the legacy {@code git-Spigot-<hex>}/
+ * {@code git-CraftBukkit-<hex>} forms. Anything else - unknown names, cross-family
+ * name/version pairs, garbage, or truncated strings - stays denied with the existing
+ * verdict text.
+ */
 public final class BukkitCoordinateParser {
     private static final int MAX_IDENTITY_LENGTH = 512;
     private static final String MC = "([0-9]+\\.[0-9]+(?:\\.[0-9]+)?)";
     private static final String BUILD = "[0-9a-f]{7,40}(?:-[0-9a-f]{7,40})?";
     private static final Pattern SPIGOT_VERSION = Pattern.compile(
-            "^git-Spigot-" + BUILD + " \\(MC: " + MC + "\\)$");
+            "^(?:git-Spigot-|[0-9]+-Spigot-)" + BUILD + " \\(MC: " + MC + "\\)$");
     private static final Pattern CRAFTBUKKIT_VERSION = Pattern.compile(
-            "^git-CraftBukkit-" + BUILD + " \\(MC: " + MC + "\\)$");
+            "^(?:git-CraftBukkit-|[0-9]+-Bukkit-)" + BUILD + " \\(MC: " + MC + "\\)$");
     private static final Pattern BUKKIT_VERSION = Pattern.compile(
             "^" + MC + "-R0\\.[0-9]+-SNAPSHOT$");
 
@@ -47,18 +58,23 @@ public final class BukkitCoordinateParser {
             return ineligible(RuntimePlatform.PAPER);
         }
 
+        // Family comes only from the Bukkit.getName() flavor constant; unknown names are denied
+        // with the exact official-coordinate verdict before any version pattern is considered.
         RuntimePlatform family;
-        Matcher versionMatch;
-        if (("CraftBukkit".equals(name) || "Spigot".equals(name))
-                && (versionMatch = SPIGOT_VERSION.matcher(version)).matches()) {
+        if ("Spigot".equals(name)) {
             family = RuntimePlatform.SPIGOT;
-        } else if ("CraftBukkit".equals(name)
-                && (versionMatch = CRAFTBUKKIT_VERSION.matcher(version)).matches()) {
+        } else if ("CraftBukkit".equals(name)) {
             family = RuntimePlatform.CRAFTBUKKIT;
         } else {
-            return ParseResult.rejected(
-                    "Unknown or custom server identity '" + name + "' / '" + version
-                            + "'; only exact official Spigot or CraftBukkit coordinates are eligible.");
+            return unknownIdentity(name, version);
+        }
+
+        // The implementation string must match the family the name declared (modern or legacy).
+        Pattern versionPattern = family == RuntimePlatform.SPIGOT
+                ? SPIGOT_VERSION : CRAFTBUKKIT_VERSION;
+        Matcher versionMatch = versionPattern.matcher(version);
+        if (!versionMatch.matches()) {
+            return unknownIdentity(name, version);
         }
 
         Matcher apiMatch = BUKKIT_VERSION.matcher(apiRevision);
@@ -73,6 +89,12 @@ public final class BukkitCoordinateParser {
         }
         return ParseResult.accepted(new ObservedCoordinate(
                 ArtifactKind.BUKKIT_FAMILY, family, minecraftVersion, apiRevision, version, javaFeature));
+    }
+
+    private static ParseResult unknownIdentity(String name, String version) {
+        return ParseResult.rejected(
+                "Unknown or custom server identity '" + name + "' / '" + version
+                        + "'; only exact official Spigot or CraftBukkit coordinates are eligible.");
     }
 
     private static boolean invalid(String value) {

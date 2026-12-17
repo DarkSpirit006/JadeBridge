@@ -7,8 +7,10 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Unregistered B1 Bukkit-family skeleton. It reads Bukkit/JDK identity, rejects
- * every coordinate in the default-denied selector, and registers no Jade channels.
+ * Bukkit-family skeleton entry point. It reads Bukkit/JDK identity, denies every
+ * unqualified coordinate in the default-denied selector, and for the exactly registered
+ * coordinates performs lifecycle-only activation that registers no providers and claims
+ * no Jade-client behavior.
  */
 public final class JadeBridgeBukkitPlugin extends JavaPlugin {
     private PlatformFacade facade;
@@ -23,6 +25,10 @@ public final class JadeBridgeBukkitPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        BukkitBootstrap active = bootstrap;
+        if (active != null) {
+            active.deactivate();
+        }
         bootstrap = null;
         facade = null;
     }

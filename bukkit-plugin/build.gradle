@@ -197,7 +197,7 @@ def verifyBukkitJar = tasks.register('verifyBukkitJar') {
         def artifact = tasks.named('jar').get().archiveFile.get().asFile
         def lines = JadeBridgeBytecodeAudit.verifyJar(artifact, true, true)
         lines << JadeBridgeBytecodeAudit.verifyNoDescriptorEntries(artifact)
-        lines << 'Registered Bukkit-family adapters: 0 (static selector and evidence registry remain default-denied)'
+        lines << 'Registered Bukkit-family adapters: 2 (spigot 26.4 and craftbukkit 26.4 lifecycle-qualified; absence of a tuple still denies)'
         lines << 'Packaged lazy era26_4 providers: 8 (3 block rows, 5 entity rows; metadata-only catalog)'
         report.get().asFile.with { file -> file.parentFile.mkdirs(); file.setText(lines.join('\n') + '\n', 'UTF-8') }
         lines.each { logger.lifecycle(it) }

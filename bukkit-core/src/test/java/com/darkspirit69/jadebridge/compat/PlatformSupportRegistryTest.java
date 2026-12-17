@@ -67,25 +67,27 @@ class PlatformSupportRegistryTest {
     }
 
     @Test
-    void bukkitFamilyHelperCannotConstructAnEntryWithoutAllEightEvidencePasses() {
-        assertThrows(IllegalArgumentException.class,
-                () -> entry(ArtifactKind.BUKKIT_FAMILY, RuntimePlatform.SPIGOT,
-                        evidence(NOT_TESTED, NOT_TESTED, NOT_TESTED)));
-        // Even lifecycle + handshake + requests + threading is insufficient without visible behavior.
-        assertThrows(IllegalArgumentException.class,
-                () -> entry(ArtifactKind.BUKKIT_FAMILY, RuntimePlatform.CRAFTBUKKIT,
-                        evidence(PASS, PASS, PASS)));
+    void bukkitFamilyEntryRequiresLifecycleEvidenceButNotClientEvidence() {
+        // Owner-approved lifecycle-level gate (B3 pass-2a): lifecycle-only evidence constructs;
+        // a missing lifecycle category still throws.
+        EvidenceRecord lifecycleOnly = evidence(NOT_TESTED, NOT_TESTED, NOT_TESTED);
+        RegistryEntry spigot = entry(ArtifactKind.BUKKIT_FAMILY, RuntimePlatform.SPIGOT, lifecycleOnly);
+        RegistryEntry craftBukkit = entry(ArtifactKind.BUKKIT_FAMILY, RuntimePlatform.CRAFTBUKKIT, lifecycleOnly);
+        assertEquals(RuntimePlatform.SPIGOT, spigot.tuple().family());
+        assertEquals(RuntimePlatform.CRAFTBUKKIT, craftBukkit.tuple().family());
 
-        EvidenceItem[] fields = {PASS, PASS, PASS, PASS, PASS, PASS, PASS, PASS};
-        for (int missing = 0; missing < fields.length; missing++) {
-            EvidenceItem[] partial = fields.clone();
-            partial[missing] = NOT_TESTED;
-            EvidenceRecord incomplete = new EvidenceRecord(
-                    partial[0], partial[1], partial[2], partial[3],
-                    partial[4], partial[5], partial[6], partial[7]);
-            assertThrows(IllegalArgumentException.class,
-                    () -> entry(ArtifactKind.BUKKIT_FAMILY, RuntimePlatform.SPIGOT, incomplete));
-        }
+        EvidenceRecord missingStartup = new EvidenceRecord(
+                PASS, PASS, NOT_TESTED, PASS, NOT_TESTED, NOT_TESTED, NOT_TESTED, NOT_TESTED);
+        assertThrows(IllegalArgumentException.class,
+                () -> entry(ArtifactKind.BUKKIT_FAMILY, RuntimePlatform.SPIGOT, missingStartup));
+        EvidenceRecord missingShutdown = new EvidenceRecord(
+                PASS, PASS, PASS, NOT_TESTED, NOT_TESTED, NOT_TESTED, NOT_TESTED, NOT_TESTED);
+        assertThrows(IllegalArgumentException.class,
+                () -> entry(ArtifactKind.BUKKIT_FAMILY, RuntimePlatform.CRAFTBUKKIT, missingShutdown));
+
+        // Full evidence also remains constructible for future qualification work.
+        RegistryEntry fullyEvidenced = entry(ArtifactKind.BUKKIT_FAMILY, RuntimePlatform.SPIGOT, fullEvidence());
+        assertEquals(RuntimePlatform.SPIGOT, fullyEvidenced.tuple().family());
     }
 
     @Test
@@ -124,19 +126,42 @@ class PlatformSupportRegistryTest {
     }
 
     @Test
-    void currentRegistryContainsExactlyFifteenPaperFamilyEntries() {
+    void currentRegistryContainsFifteenPaperEntriesAndExactlyTwoBukkitEntries() {
         PlatformSupportRegistry registry = PlatformSupportRegistry.current();
-        Set<String> expectedVersions = Set.of(
+        Set<String> expectedPaperVersions = Set.of(
                 "1.21", "1.21.1", "1.21.3", "1.21.4", "1.21.5", "1.21.6", "1.21.7",
                 "1.21.8", "1.21.9", "1.21.10", "1.21.11", "26.1.2", "26.2", "26.3", "26.4");
 
-        assertEquals(15, registry.entries().size());
-        assertTrue(registry.entries().stream()
-                .allMatch(entry -> entry.tuple().family() == RuntimePlatform.PAPER
-                        && entry.tuple().artifactKind() == ArtifactKind.PAPER_FAMILY));
-        assertEquals(expectedVersions, registry.entries().stream()
+        assertEquals(17, registry.entries().size());
+        List<RegistryEntry> paperEntries = registry.entries().stream()
+                .filter(entry -> entry.tuple().artifactKind() == ArtifactKind.PAPER_FAMILY)
+                .toList();
+        assertEquals(15, paperEntries.size());
+        assertTrue(paperEntries.stream().allMatch(entry -> entry.tuple().family() == RuntimePlatform.PAPER));
+        assertEquals(expectedPaperVersions, paperEntries.stream()
                 .map(entry -> entry.tuple().minecraftVersion())
                 .collect(Collectors.toSet()));
+
+        List<RegistryEntry> bukkitEntries = registry.entries().stream()
+                .filter(entry -> entry.tuple().artifactKind() == ArtifactKind.BUKKIT_FAMILY)
+                .toList();
+        assertEquals(2, bukkitEntries.size());
+        assertTrue(bukkitEntries.stream().allMatch(entry ->
+                "26.4".equals(entry.tuple().minecraftVersion())
+                        && entry.tuple().javaFloor() == 21));
+        Set<RuntimePlatform> bukkitFamilies = bukkitEntries.stream()
+                .map(entry -> entry.tuple().family())
+                .collect(Collectors.toSet());
+        assertEquals(Set.of(RuntimePlatform.SPIGOT, RuntimePlatform.CRAFTBUKKIT), bukkitFamilies);
+
+        // Qualified coordinates select; absent tuples and wrong lanes/versions/Java stay denied.
+        assertTrue(registry.allows(ArtifactKind.BUKKIT_FAMILY, RuntimePlatform.SPIGOT, "26.4", 25));
+        assertTrue(registry.allows(ArtifactKind.BUKKIT_FAMILY, RuntimePlatform.CRAFTBUKKIT, "26.4", 21));
+        assertFalse(registry.allows(ArtifactKind.BUKKIT_FAMILY, RuntimePlatform.SPIGOT, "26.4", 20));
+        assertFalse(registry.allows(ArtifactKind.BUKKIT_FAMILY, RuntimePlatform.SPIGOT, "26.3", 25));
+        assertFalse(registry.allows(ArtifactKind.BUKKIT_FAMILY, RuntimePlatform.CRAFTBUKKIT, "26.1.2", 25));
+        assertFalse(registry.allows(ArtifactKind.BUKKIT_FAMILY, RuntimePlatform.PURPUR, "26.4", 25));
+        assertFalse(registry.allows(ArtifactKind.PAPER_FAMILY, RuntimePlatform.SPIGOT, "26.4", 25));
     }
 
     private static RegistryEntry entry(

@@ -13,11 +13,14 @@ Paper control path (unchanged):
 
 JVM-only Bukkit coordinate/bootstrap dry-run (no server, EULA, world, or runtime claim):
   SERVER_PLATFORM=spigot SERVER_BOOTSTRAP_KIND=direct-jar \
-    EXPECTED_MINECRAFT=26.4 EXPECTED_JAVA=25 EXPECT_ADAPTER=disabled \
+    EXPECTED_MINECRAFT=26.4 EXPECTED_JAVA=25 EXPECT_ADAPTER=active \
     ./scripts/smoke-experimental-platform.sh --jvm-dry-run
-  # Repeat with SERVER_PLATFORM=craftbukkit. Gradle supplies the JDK 25 probe launcher.
+  # EXPECT_ADAPTER=active probes a registered coordinate (selection + lifecycle
+  # activation); EXPECT_ADAPTER=disabled probes an unqualified coordinate
+  # (default-deny). Repeat with SERVER_PLATFORM=craftbukkit. Gradle supplies the
+  # JDK 25 probe launcher.
 
-Operator-supplied non-Paper negative server probe:
+Operator-supplied non-Paper server probe:
   SERVER_PLATFORM=purpur SERVER_BOOTSTRAP_KIND=direct-jar \
     SERVER_JAR=/path/server.jar SERVER_JAR_SHA256=<sha256> \
     EXPERIMENTAL_PLUGIN_JAR=/path/plugin.jar EXPERIMENTAL_PLUGIN_SHA256=<sha256> \
@@ -27,8 +30,11 @@ Operator-supplied non-Paper negative server probe:
 SERVER_PLATFORM is paper|purpur|folia|spigot|craftbukkit. Every non-Paper path requires
 SERVER_BOOTSTRAP_KIND=direct-jar; Paperclip inputs are valid only on the Paper control path.
 Real non-Paper probes require operator JARs, exact SHA-256 values, and EULA_ACCEPTED=yes.
-EXPECT_ADAPTER=disabled requires the exact fail-closed preflight rejection verdict and
-forbids activation. Set SMOKE_OUTPUT_DIR to retain logs and metadata. JVM dry-runs default to
+Purpur and Folia probes must use EXPECT_ADAPTER=disabled. Spigot and craftbukkit probes
+accept EXPECT_ADAPTER=active (registered coordinate: enable, adapter-registered, and
+channel-registration evidence, zero ERROR/SEVERE, clean stop) or EXPECT_ADAPTER=disabled
+(exact fail-closed preflight rejection verdict, no activation). Set SMOKE_OUTPUT_DIR to
+retain logs and metadata. JVM dry-runs default to
 bukkit-plugin/build/reports/harness/<platform>-<MC>-jvm-dry-run.
 EOF
 }
@@ -57,11 +63,21 @@ esac
 }
 : "${EXPECTED_MINECRAFT:?Set EXPECTED_MINECRAFT to the exact server version}"
 : "${EXPECTED_JAVA:?Set EXPECTED_JAVA to the required Java feature version}"
-: "${EXPECT_ADAPTER:?Set EXPECT_ADAPTER=disabled for an unqualified-family negative probe}"
-[[ $EXPECT_ADAPTER == disabled ]] || {
-  echo 'No non-Paper tuple is qualified; non-Paper probes must use EXPECT_ADAPTER=disabled' >&2
-  exit 2
-}
+: "${EXPECT_ADAPTER:?Set EXPECT_ADAPTER=active or disabled for a non-Paper probe}"
+case "$SERVER_PLATFORM" in
+  purpur|folia)
+    [[ $EXPECT_ADAPTER == disabled ]] || {
+      echo 'No Purpur or Folia tuple is qualified; these probes must use EXPECT_ADAPTER=disabled' >&2
+      exit 2
+    }
+    ;;
+  spigot|craftbukkit)
+    [[ $EXPECT_ADAPTER == active || $EXPECT_ADAPTER == disabled ]] || {
+      echo 'EXPECT_ADAPTER must be active or disabled for spigot/craftbukkit probes' >&2
+      exit 2
+    }
+    ;;
+esac
 
 if [[ $jvm_dry_run == 1 ]]; then
   [[ $SERVER_PLATFORM == spigot || $SERVER_PLATFORM == craftbukkit ]] || {
@@ -75,7 +91,7 @@ if [[ $jvm_dry_run == 1 ]]; then
   gradlew=${GRADLEW:-$PWD/gradlew}
   [[ -x $gradlew ]] || { echo "Gradle wrapper is not executable: $gradlew" >&2; exit 2; }
   {
-    echo 'mode=JVM-only synthetic identity through Bukkit parser -> selector -> bootstrap (no server started)'
+    echo 'mode=JVM-only synthetic identity through Bukkit parser -> detector -> selector -> bootstrap (no server started)'
     echo "server_platform=$SERVER_PLATFORM"
     echo "server_bootstrap_kind=$SERVER_BOOTSTRAP_KIND"
     echo "expected_minecraft=$EXPECTED_MINECRAFT"
@@ -86,11 +102,12 @@ if [[ $jvm_dry_run == 1 ]]; then
   } > "$dry_run_dir/test-metadata.txt"
   "$gradlew" --quiet :bukkit-plugin:bukkitHarnessDryRunProbe \
     "-PprobePlatform=$SERVER_PLATFORM" "-PprobeMinecraft=$EXPECTED_MINECRAFT" \
-    "-PprobeJava=$EXPECTED_JAVA" | tee "$dry_run_dir/jvm-dry-run.log"
-  grep -Fq "BUKKIT_DRY_RUN_RESULT platform=$SERVER_PLATFORM expectation=disabled actual=disabled" \
+    "-PprobeJava=$EXPECTED_JAVA" "-PprobeExpect=$EXPECT_ADAPTER" \
+    | tee "$dry_run_dir/jvm-dry-run.log"
+  grep -Fq "BUKKIT_DRY_RUN_RESULT platform=$SERVER_PLATFORM expectation=$EXPECT_ADAPTER actual=$EXPECT_ADAPTER" \
     "$dry_run_dir/jvm-dry-run.log"
-  printf 'PASS: JVM dry-run %s Minecraft %s, Java %s, adapter expectation disabled (no server started)\n' \
-    "$SERVER_PLATFORM" "$EXPECTED_MINECRAFT" "$EXPECTED_JAVA"
+  printf 'PASS: JVM dry-run %s Minecraft %s, Java %s, adapter expectation %s (no server started)\n' \
+    "$SERVER_PLATFORM" "$EXPECTED_MINECRAFT" "$EXPECTED_JAVA" "$EXPECT_ADAPTER"
   printf 'Logs and synthetic metadata: %s\n' "$dry_run_dir"
   exit 0
 fi
@@ -194,26 +211,29 @@ fi
 if ! grep -Eq "Starting minecraft server version ${EXPECTED_MINECRAFT//./\\.}|MC: ${EXPECTED_MINECRAFT//./\\.}" "$server_log"; then
   echo "Server log did not identify expected Minecraft $EXPECTED_MINECRAFT" >&2; tail -n 100 "$server_log" >&2; exit 1
 fi
-if [[ $SERVER_PLATFORM == spigot ]]; then
-  # Exact preflight verdict for the pinned Spigot 26.4 bootstrap JAR: its official
-  # identity 4678-Spigot-5a3158f-c0953e4 (MC: 26.4) does not satisfy the exact
-  # git-Spigot coordinate grammar, so BukkitCoordinateParser fails closed before
-  # adapter selection; no channel can be registered.
-  rejection_marker="Unknown or custom server identity 'Spigot' / '4678-Spigot-5a3158f-c0953e4 (MC: $EXPECTED_MINECRAFT)'; only exact official Spigot or CraftBukkit coordinates are eligible."
-elif [[ $SERVER_PLATFORM == craftbukkit ]]; then
-  # Exact preflight verdict for the pinned CraftBukkit 26.4 bootstrap JAR:
-  # 4678-Bukkit-c0953e4 (MC: 26.4) fails the git-CraftBukkit grammar the same way.
-  rejection_marker="Unknown or custom server identity 'CraftBukkit' / '4678-Bukkit-c0953e4 (MC: $EXPECTED_MINECRAFT)'; only exact official Spigot or CraftBukkit coordinates are eligible."
-else
+if [[ $SERVER_PLATFORM == purpur || $SERVER_PLATFORM == folia ]]; then
+  # Unqualified derivative: the Paper-family artifact must deny before any adapter work.
   rejection_marker="No experimental JadeBridge adapter for Minecraft $EXPECTED_MINECRAFT on ${SERVER_PLATFORM^^}."
-fi
-grep -Fq "$rejection_marker" "$server_log" || {
-  echo "Exact fail-closed preflight verdict absent: $rejection_marker" >&2; tail -n 100 "$server_log" >&2; exit 1;
-}
-if grep -Fq 'Experimental JadeBridge adapter active for Minecraft ' "$server_log" \
-  || grep -Fq 'adapter registered;' "$server_log" \
-  || grep -Fq 'target payload enabled through its isolated plugin classloader.' "$server_log"; then
-  echo 'Unsupported server unexpectedly activated or registered an adapter' >&2; tail -n 100 "$server_log" >&2; exit 1
+  grep -Fq "$rejection_marker" "$server_log" || {
+    echo "Exact fail-closed preflight verdict absent: $rejection_marker" >&2; tail -n 100 "$server_log" >&2; exit 1;
+  }
+  if grep -Fq 'Experimental JadeBridge adapter active for Minecraft ' "$server_log" \
+    || grep -Fq 'adapter registered;' "$server_log" \
+    || grep -Fq 'target payload enabled through its isolated plugin classloader.' "$server_log"; then
+    echo 'Unsupported server unexpectedly activated or registered an adapter' >&2; tail -n 100 "$server_log" >&2; exit 1
+  fi
+elif [[ $EXPECT_ADAPTER == disabled ]]; then
+  # Negative probe: an unqualified spigot/craftbukkit coordinate must still fail closed
+  # with the official-coordinate verdict and must not activate.
+  rejection_marker="Unknown or custom server identity '"
+  grep -Fq "$rejection_marker" "$server_log" || {
+    echo 'Exact fail-closed preflight verdict absent' >&2; tail -n 100 "$server_log" >&2; exit 1;
+  }
+  if grep -Fq 'Experimental JadeBridge adapter active for Minecraft ' "$server_log" \
+    || grep -Fq 'Jade adapter registered:' "$server_log" \
+    || grep -Fq 'Jade channels registered: ' "$server_log"; then
+    echo 'Unqualified coordinate unexpectedly activated or registered an adapter' >&2; tail -n 100 "$server_log" >&2; exit 1
+  fi
 fi
 if [[ $SERVER_PLATFORM == spigot || $SERVER_PLATFORM == craftbukkit ]]; then
   evidence_fail() { echo "$1" >&2; tail -n 100 "$server_log" >&2; exit 1; }
@@ -228,17 +248,45 @@ if [[ $SERVER_PLATFORM == spigot || $SERVER_PLATFORM == craftbukkit ]]; then
   # Real PluginClassLoader loaded the pinned Bukkit skeleton JAR.
   grep -Fq 'Enabling JadeBridgeBukkit v' "$server_log" \
     || evidence_fail 'Plugin-load line (Enabling JadeBridgeBukkit) absent'
-  # Fail-closed self-disable during onEnable: CraftBukkit unregisters every channel the
-  # plugin could hold on disable, and the no-activation greps above prove none existed.
-  grep -Fq 'Disabling JadeBridgeBukkit v' "$server_log" \
-    || evidence_fail 'Plugin self-disable line (Disabling JadeBridgeBukkit) absent'
-  # Clean startup: no SEVERE/ERROR lines other than the expected [JadeBridgeBukkit] denial.
-  unexpected_errors=$(grep -E '/(SEVERE|ERROR)\]' "$server_log" | grep -vF '[JadeBridgeBukkit]' || true)
-  if [[ -n $unexpected_errors ]]; then
-    echo 'Unexpected SEVERE/ERROR lines in server log:' >&2
-    printf '%s\n' "$unexpected_errors" >&2
-    tail -n 100 "$server_log" >&2
-    exit 1
+  if [[ $EXPECT_ADAPTER == active ]]; then
+    # Active-state assertions for the registered tuple: enable -> adapter-registered ->
+    # channel-registration evidence, with no fail-closed verdict on this path.
+    grep -Fq "Experimental JadeBridge adapter active for Minecraft $EXPECTED_MINECRAFT on ${identity_marker^^}" "$server_log" \
+      || evidence_fail 'Adapter activation marker (active for Minecraft on FAMILY) absent'
+    grep -Fq "$identity_marker $EXPECTED_MINECRAFT Jade adapter registered:" "$server_log" \
+      || evidence_fail 'Adapter-registered evidence line absent'
+    grep -Fq 'Jade channels registered: jade:client_handshake' "$server_log" \
+      || evidence_fail 'Channel-registration evidence line absent'
+    if grep -Fq "Unknown or custom server identity '" "$server_log"; then
+      evidence_fail 'Unexpected fail-closed preflight verdict on a registered coordinate'
+    fi
+    # The plugin must stay enabled until the server stops (self-disable would end the run early).
+    disabling_at=$(grep -nF -m1 'Disabling JadeBridgeBukkit v' "$server_log" | cut -d: -f1 || true)
+    stopping_at=$(grep -nF -m1 'Stopping server' "$server_log" | cut -d: -f1 || true)
+    if [[ -n $disabling_at && -n $stopping_at && $disabling_at -lt $stopping_at ]]; then
+      evidence_fail 'Plugin disabled itself before server stop'
+    fi
+    # Clean startup: zero SEVERE/ERROR lines (no denial is expected on this path).
+    unexpected_errors=$(grep -E '/(SEVERE|ERROR)\]' "$server_log" || true)
+    if [[ -n $unexpected_errors ]]; then
+      echo 'Unexpected SEVERE/ERROR lines in server log:' >&2
+      printf '%s\n' "$unexpected_errors" >&2
+      tail -n 100 "$server_log" >&2
+      exit 1
+    fi
+  else
+    # Fail-closed self-disable during onEnable: CraftBukkit unregisters every channel the
+    # plugin could hold on disable, and the no-activation greps above prove none existed.
+    grep -Fq 'Disabling JadeBridgeBukkit v' "$server_log" \
+      || evidence_fail 'Plugin self-disable line (Disabling JadeBridgeBukkit) absent'
+    # Clean startup: no SEVERE/ERROR lines other than the expected [JadeBridgeBukkit] denial.
+    unexpected_errors=$(grep -E '/(SEVERE|ERROR)\]' "$server_log" | grep -vF '[JadeBridgeBukkit]' || true)
+    if [[ -n $unexpected_errors ]]; then
+      echo 'Unexpected SEVERE/ERROR lines in server log:' >&2
+      printf '%s\n' "$unexpected_errors" >&2
+      tail -n 100 "$server_log" >&2
+      exit 1
+    fi
   fi
 fi
 printf 'stop\n' >&3
@@ -257,10 +305,19 @@ grep -Fq 'Stopping server' "$server_log" || { echo 'Normal server shutdown marke
   echo "bootstrap_extraction_line=$(grep -E -m1 'Unpacking .*R0\.1-SNAPSHOT\.jar ' "$server_log" || true)"
   echo "brand_version_line=$(grep -E -m1 'This server is running .*R0\.1-SNAPSHOT\)' "$server_log" || true)"
   echo "plugin_load_line=$(grep -F -m1 'Enabling JadeBridgeBukkit v' "$server_log" || true)"
-  echo "preflight_denial_line=$(grep -F -m1 "$rejection_marker" "$server_log" || true)"
+  if [[ $EXPECT_ADAPTER == active ]]; then
+    echo "adapter_active_line=$(grep -F -m1 'Experimental JadeBridge adapter active for Minecraft ' "$server_log" || true)"
+    echo "adapter_registered_line=$(grep -F -m1 'Jade adapter registered:' "$server_log" || true)"
+    echo "channel_registration_line=$(grep -F -m1 'Jade channels registered: ' "$server_log" || true)"
+    echo "activation_markers=present"
+    echo "channel_evidence=five Jade plugin-message channels registered and held for the lifecycle footprint"
+    echo "preflight_denial_line=absent"
+  else
+    echo "preflight_denial_line=$(grep -F -m1 "$rejection_marker" "$server_log" || true)"
+    echo "activation_markers=absent"
+    echo "channel_evidence=plugin self-disabled during onEnable; no activation or channel markers present"
+  fi
   echo "plugin_disable_line=$(grep -F -m1 'Disabling JadeBridgeBukkit v' "$server_log" || true)"
-  echo "activation_markers=absent"
-  echo "channel_evidence=plugin self-disabled during onEnable; no activation or channel markers present"
   echo "done_line=$(grep -F -m1 'Done (' "$server_log" || true)"
   echo "stop_line=$(grep -F -m1 'Stopping server' "$server_log" || true)"
 } > "$SMOKE_OUTPUT_DIR/runtime-evidence.txt"
