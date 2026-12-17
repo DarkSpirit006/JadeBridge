@@ -117,16 +117,57 @@ disable), and absence of any activation marker
 
 ## Per-cell results (CI)
 
+**Confirmed green:** run
+[`50039337894`](https://github.com/DarkSpirit006/JadeBridge/actions/runs/50039337894)
+(`pull_request` event, head `21c6ed6`) — step "Run real Bukkit-family baseline
+smoke cells (spigot-26.4, craftbukkit-26.4)" → success, alongside all prior
+steps (build, audits, skeleton + dry-runs, 15 Paper cells, CodeFactor).
+
 Two sequential cells on Java 25 (`$JAVA_HOME_25_X64`), run by
 `scripts/smoke-experimental-platform.sh` with `SERVER_BOOTSTRAP_KIND=direct-jar`,
-`EXPECT_ADAPTER=disabled`, `EULA_ACCEPTED=yes`; per-cell evidence lands in
-`build/smoke/<cell>/runtime-evidence.txt` (uploaded with the smoke-log artifact)
-and in the job step summary:
+`EXPECT_ADAPTER=disabled`, `EULA_ACCEPTED=yes`. Each cell asserts every line
+below by exact grep (the step fails if any is missing), and the full capture is
+written to `build/smoke/<cell>/runtime-evidence.txt` (uploaded in the
+`runtime-smoke-logs-50039337894` artifact) plus the job step summary:
 
-- `spigot-26.4` — pinned-hash boot → `Enabling JadeBridgeBukkit v…` → the Spigot
-  denial line above → zero channels → clean stop.
-- `craftbukkit-26.4` — pinned-hash boot → `Enabling JadeBridgeBukkit v…` → the
-  CraftBukkit denial line above → zero channels → clean stop.
+`spigot-26.4` (pinned bootstrap JAR sha256
+`779450d3e7d4c1412dd3347941df60de5d775856124e4a992fa4aa701edf6028`):
+
+```
+Unpacking spigot-26.4-R0.1-SNAPSHOT.jar to …/bundler/versions/spigot-26.4-R0.1-SNAPSHOT.jar
+This server is running Spigot version 4678-Spigot-5a3158f-c0953e4 (MC: 26.4) (Implementing API version 26.4-R0.1-SNAPSHOT)
+[JadeBridgeBukkit] Enabling JadeBridgeBukkit vpr.7
+[JadeBridgeBukkit] Unknown or custom server identity 'Spigot' / '4678-Spigot-5a3158f-c0953e4 (MC: 26.4)'; only exact official Spigot or CraftBukkit coordinates are eligible.
+[JadeBridgeBukkit] Disabling JadeBridgeBukkit vpr.7
+Done (…)! … Stopping server
+```
+
+`craftbukkit-26.4` (pinned bootstrap JAR sha256
+`3ee2e0dfa2e0ff2247365ad9083ba2cb6d476dd06f076ff1b217d5b2c5e0cf02`):
+
+```
+Unpacking craftbukkit-26.4-R0.1-SNAPSHOT.jar to …/bundler/versions/craftbukkit-26.4-R0.1-SNAPSHOT.jar
+This server is running CraftBukkit version 4678-Bukkit-c0953e4 (MC: 26.4) (Implementing API version 26.4-R0.1-SNAPSHOT)
+[JadeBridgeBukkit] Enabling JadeBridgeBukkit vpr.7
+[JadeBridgeBukkit] Unknown or custom server identity 'CraftBukkit' / '4678-Bukkit-c0953e4 (MC: 26.4)'; only exact official Spigot or CraftBukkit coordinates are eligible.
+[JadeBridgeBukkit] Disabling JadeBridgeBukkit vpr.7
+Done (…)! … Stopping server
+```
+
+Per cell, additionally asserted: `activation_markers=absent` (no
+`Experimental JadeBridge adapter active …`, no `adapter registered;`, no
+`target payload enabled …`), the `test-metadata.txt` identity/version/Java
+checks (`expect=disabled`, plugin SHA matches), and zero `SEVERE`/`ERROR` log
+lines other than the expected `[JadeBridgeBukkit]` denial. Both cells exited 0
+(plugin JAR SHA-256
+`070070f3f731144fb1911fd019fe3ac5196c4700e57d389eab28df845b0759ae`).
+
+CI note: the run's fetch step initially failed because upstream
+`paper-server-jars` restructured its tree (root `paper-*.jar`/`mojang_*.jar`
+moved under `Paper/`/`Mojang/`); commit `21c6ed6` repointed the checkout, the
+pinned SHA-256 list, and the 15 `run_smoke` arguments to the new paths. All 23
+pinned paper/mojang SHA-256 values were re-verified byte-for-byte under the new
+layout before the green run — the 15 Paper cells remain on identical artifacts.
 
 The JVM dry-run probes for both families stay in place and still assert
 `BUKKIT_DRY_RUN_RESULT platform=… expectation=disabled actual=disabled`.
