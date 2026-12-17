@@ -27,8 +27,8 @@ Operator-supplied non-Paper negative server probe:
 SERVER_PLATFORM is paper|purpur|folia|spigot|craftbukkit. Every non-Paper path requires
 SERVER_BOOTSTRAP_KIND=direct-jar; Paperclip inputs are valid only on the Paper control path.
 Real non-Paper probes require operator JARs, exact SHA-256 values, and EULA_ACCEPTED=yes.
-EXPECT_ADAPTER=disabled requires the family-specific selector rejection marker and forbids
-activation. Set SMOKE_OUTPUT_DIR to retain logs and metadata. JVM dry-runs default to
+EXPECT_ADAPTER=disabled requires the exact fail-closed preflight rejection verdict and
+forbids activation. Set SMOKE_OUTPUT_DIR to retain logs and metadata. JVM dry-runs default to
 bukkit-plugin/build/reports/harness/<platform>-<MC>-jvm-dry-run.
 EOF
 }
@@ -194,18 +194,52 @@ fi
 if ! grep -Eq "Starting minecraft server version ${EXPECTED_MINECRAFT//./\\.}|MC: ${EXPECTED_MINECRAFT//./\\.}" "$server_log"; then
   echo "Server log did not identify expected Minecraft $EXPECTED_MINECRAFT" >&2; tail -n 100 "$server_log" >&2; exit 1
 fi
-if [[ $SERVER_PLATFORM == spigot || $SERVER_PLATFORM == craftbukkit ]]; then
-  rejection_marker="No qualified Bukkit-family adapter is registered for ${SERVER_PLATFORM^^} Minecraft $EXPECTED_MINECRAFT API "
+if [[ $SERVER_PLATFORM == spigot ]]; then
+  # Exact preflight verdict for the pinned Spigot 26.4 bootstrap JAR: its official
+  # identity 4678-Spigot-5a3158f-c0953e4 (MC: 26.4) does not satisfy the exact
+  # git-Spigot coordinate grammar, so BukkitCoordinateParser fails closed before
+  # adapter selection; no channel can be registered.
+  rejection_marker="Unknown or custom server identity 'Spigot' / '4678-Spigot-5a3158f-c0953e4 (MC: $EXPECTED_MINECRAFT)'; only exact official Spigot or CraftBukkit coordinates are eligible."
+elif [[ $SERVER_PLATFORM == craftbukkit ]]; then
+  # Exact preflight verdict for the pinned CraftBukkit 26.4 bootstrap JAR:
+  # 4678-Bukkit-c0953e4 (MC: 26.4) fails the git-CraftBukkit grammar the same way.
+  rejection_marker="Unknown or custom server identity 'CraftBukkit' / '4678-Bukkit-c0953e4 (MC: $EXPECTED_MINECRAFT)'; only exact official Spigot or CraftBukkit coordinates are eligible."
 else
   rejection_marker="No experimental JadeBridge adapter for Minecraft $EXPECTED_MINECRAFT on ${SERVER_PLATFORM^^}."
 fi
 grep -Fq "$rejection_marker" "$server_log" || {
-  echo "Exact fail-closed rejection marker absent: $rejection_marker" >&2; tail -n 100 "$server_log" >&2; exit 1;
+  echo "Exact fail-closed preflight verdict absent: $rejection_marker" >&2; tail -n 100 "$server_log" >&2; exit 1;
 }
 if grep -Fq 'Experimental JadeBridge adapter active for Minecraft ' "$server_log" \
   || grep -Fq 'adapter registered;' "$server_log" \
   || grep -Fq 'target payload enabled through its isolated plugin classloader.' "$server_log"; then
   echo 'Unsupported server unexpectedly activated or registered an adapter' >&2; tail -n 100 "$server_log" >&2; exit 1
+fi
+if [[ $SERVER_PLATFORM == spigot || $SERVER_PLATFORM == craftbukkit ]]; then
+  evidence_fail() { echo "$1" >&2; tail -n 100 "$server_log" >&2; exit 1; }
+  # The pinned bootstrap JAR extracts and SHA-256 self-verifies its embedded libraries
+  # before launch; the pinned inner server JAR unpack line must be present (the
+  # bootstrap exits with 'Expected file ... to have hash ...' on any mismatch).
+  grep -Eq "Unpacking .*${EXPECTED_MINECRAFT//./\\.}-R0\\.1-SNAPSHOT\\.jar " "$server_log" \
+    || evidence_fail 'Pinned bootstrap inner-JAR extraction line absent'
+  # Server brand/version line must show the pinned MC version and Bukkit API revision.
+  grep -Eq "This server is running ${identity_marker} version .* \\(MC: ${EXPECTED_MINECRAFT//./\\.}\\) \\(Implementing API version ${EXPECTED_MINECRAFT//./\\.}-R0\\.1-SNAPSHOT\\)" "$server_log" \
+    || evidence_fail 'Server brand/version line showing 26.4 and R0.1-SNAPSHOT absent'
+  # Real PluginClassLoader loaded the pinned Bukkit skeleton JAR.
+  grep -Fq 'Enabling JadeBridgeBukkit v' "$server_log" \
+    || evidence_fail 'Plugin-load line (Enabling JadeBridgeBukkit) absent'
+  # Fail-closed self-disable during onEnable: CraftBukkit unregisters every channel the
+  # plugin could hold on disable, and the no-activation greps above prove none existed.
+  grep -Fq 'Disabling JadeBridgeBukkit v' "$server_log" \
+    || evidence_fail 'Plugin self-disable line (Disabling JadeBridgeBukkit) absent'
+  # Clean startup: no SEVERE/ERROR lines other than the expected [JadeBridgeBukkit] denial.
+  unexpected_errors=$(grep -E '/(SEVERE|ERROR)\]' "$server_log" | grep -vF '[JadeBridgeBukkit]' || true)
+  if [[ -n $unexpected_errors ]]; then
+    echo 'Unexpected SEVERE/ERROR lines in server log:' >&2
+    printf '%s\n' "$unexpected_errors" >&2
+    tail -n 100 "$server_log" >&2
+    exit 1
+  fi
 fi
 printf 'stop\n' >&3
 exec 3>&-
@@ -216,6 +250,21 @@ set -e
 trap - EXIT
 [[ $server_status == 0 ]] || { echo "Server exited with status $server_status" >&2; tail -n 100 "$server_log" >&2; exit 1; }
 grep -Fq 'Stopping server' "$server_log" || { echo 'Normal server shutdown marker absent' >&2; tail -n 100 "$server_log" >&2; exit 1; }
+{
+  echo "cell=${SERVER_PLATFORM}-${EXPECTED_MINECRAFT}"
+  echo "server_jar_sha256=$actual_server_sha"
+  echo "plugin_jar_sha256=$actual_plugin_sha"
+  echo "bootstrap_extraction_line=$(grep -E -m1 'Unpacking .*R0\.1-SNAPSHOT\.jar ' "$server_log" || true)"
+  echo "brand_version_line=$(grep -E -m1 'This server is running .*R0\.1-SNAPSHOT\)' "$server_log" || true)"
+  echo "plugin_load_line=$(grep -F -m1 'Enabling JadeBridgeBukkit v' "$server_log" || true)"
+  echo "preflight_denial_line=$(grep -F -m1 "$rejection_marker" "$server_log" || true)"
+  echo "plugin_disable_line=$(grep -F -m1 'Disabling JadeBridgeBukkit v' "$server_log" || true)"
+  echo "activation_markers=absent"
+  echo "channel_evidence=plugin self-disabled during onEnable; no activation or channel markers present"
+  echo "done_line=$(grep -F -m1 'Done (' "$server_log" || true)"
+  echo "stop_line=$(grep -F -m1 'Stopping server' "$server_log" || true)"
+} > "$SMOKE_OUTPUT_DIR/runtime-evidence.txt"
 printf 'PASS: %s Minecraft %s, Java %s, adapter expectation %s\n' "$SERVER_PLATFORM" "$EXPECTED_MINECRAFT" "$actual_java" "$EXPECT_ADAPTER"
-printf 'Logs and metadata: %s\n' "$SMOKE_OUTPUT_DIR"
+printf 'Logs, metadata, and runtime evidence: %s\n' "$SMOKE_OUTPUT_DIR"
 cat "$SMOKE_OUTPUT_DIR/test-metadata.txt"
+cat "$SMOKE_OUTPUT_DIR/runtime-evidence.txt"
