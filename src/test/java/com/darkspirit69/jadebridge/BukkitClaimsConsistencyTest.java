@@ -56,9 +56,22 @@ class BukkitClaimsConsistencyTest {
     }
 
     private static String readUtf8(String relative) throws IOException {
-        Path path = Path.of(relative);
+        Path path = locateRepositoryFile(relative);
         assertTrue(Files.isRegularFile(path), "missing " + path.toAbsolutePath());
         return Files.readString(path, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    /** Finds the checkout file regardless of the test JVM working directory. */
+    private static Path locateRepositoryFile(String relative) {
+        Path candidate = Path.of("").toAbsolutePath();
+        while (candidate != null) {
+            Path resolved = candidate.resolve(relative);
+            if (Files.isRegularFile(resolved)) {
+                return resolved;
+            }
+            candidate = candidate.getParent();
+        }
+        return Path.of(relative);
     }
 
     /** Extracts markdown table data rows whose text carries the claim marker, in file order. */
