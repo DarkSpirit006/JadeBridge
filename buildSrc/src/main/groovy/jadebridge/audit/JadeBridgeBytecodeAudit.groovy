@@ -18,10 +18,6 @@ final class JadeBridgeBytecodeAudit {
         'net.minecraft.', 'org.bukkit.craftbukkit.', 'io.papermc.', 'org.spigotmc.',
         'com.mojang.', 'io.netty.', 'net.kyori.', 'org.slf4j.'
     ]
-    private static final List<String> REQUIRED_DESCRIPTOR_LINES = [
-        'name: JadeBridgeBukkit', "api-version: '1.21'",
-        'main: com.darkspirit69.jadebridge.bukkit.JadeBridgeBukkitPlugin'
-    ]
 
     static void verifySources(File sourceRoot) {
         if (!sourceRoot.isDirectory()) return
@@ -78,23 +74,7 @@ final class JadeBridgeBytecodeAudit {
         return "Verified ${count} classes in ${root.name} have no symbolic references to ${forbiddenPrefix}"
     }
 
-    static String verifyNoDescriptorEntries(File jarFile) {
-        def archive = new ZipFile(jarFile)
-        try {
-            def entries = archive.entries()
-            while (entries.hasMoreElements()) {
-                def name = entries.nextElement().name
-                if (name ==~ /(.*\/)?descriptors-[^\/]+\.properties/) {
-                    throw new IllegalStateException("Populated production descriptor ${name} in ${jarFile.name}")
-                }
-            }
-        } finally {
-            archive.close()
-        }
-        return "Verified zero descriptors-*.properties entries in ${jarFile.name}"
-    }
-
-    static List<String> verifyJar(File jarFile, boolean allowBukkitSymbolic, boolean requirePluginDescriptor) {
+    static List<String> verifyJar(File jarFile, boolean allowBukkitSymbolic) {
         if (!jarFile.isFile() || jarFile.length() == 0) {
             throw new IllegalStateException("Missing artifact ${jarFile}")
         }
@@ -115,9 +95,6 @@ final class JadeBridgeBytecodeAudit {
                 }
             }
             verifyEntryCounts(counts, classCount, jarFile.name)
-            if (requirePluginDescriptor) {
-                verifyPluginDescriptor(archive, counts, jarFile.name)
-            }
         } finally {
             archive.close()
         }
@@ -154,19 +131,6 @@ final class JadeBridgeBytecodeAudit {
             throw new IllegalStateException("Duplicate entries in ${archiveName}: ${duplicates.take(20)}")
         }
         if (classCount == 0) throw new IllegalStateException("No classes in ${archiveName}")
-    }
-
-    private static void verifyPluginDescriptor(ZipFile archive, Map counts, String archiveName) {
-        def descriptor = archive.getEntry('plugin.yml')
-        if (descriptor == null || counts['plugin.yml'] != 1) {
-            throw new IllegalStateException("${archiveName} must contain exactly one root plugin.yml")
-        }
-        def lines = archive.getInputStream(descriptor).getText('UTF-8').readLines()
-        REQUIRED_DESCRIPTOR_LINES.each { required ->
-            if (!lines.contains(required)) {
-                throw new IllegalStateException("Missing exact descriptor line '${required}'")
-            }
-        }
     }
 
     private static void auditClass(byte[] bytes, String owner, boolean allowBukkitSymbolic,

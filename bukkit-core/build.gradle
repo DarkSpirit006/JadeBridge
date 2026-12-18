@@ -6,7 +6,7 @@ plugins {
 
 group = rootProject.group
 version = rootProject.version
-description = 'B1 neutral Java 21 core shared by Paper controls and the fail-closed Bukkit skeleton'
+description = 'B1 neutral Java 21 core shared by the Paper controls and universal JAR'
 
 repositories {
     mavenCentral()
@@ -85,7 +85,7 @@ def verifyCoreJar = tasks.register('verifyCoreJar') {
     outputs.file(report)
     doLast {
         def lines = JadeBridgeBytecodeAudit.verifyJar(
-                tasks.named('jar').get().archiveFile.get().asFile, true, false)
+                tasks.named('jar').get().archiveFile.get().asFile, true)
         lines << 'Oldest compile API: org.spigotmc:spigot-api:1.21.1-R0.1-SNAPSHOT (Bukkit-only symbolic policy)'
         lines << 'Cross-checked compile API: org.spigotmc:spigot-api:1.21.11-R0.2-SNAPSHOT'
         report.get().asFile.with { file -> file.parentFile.mkdirs(); file.setText(lines.join('\n') + '\n', 'UTF-8') }

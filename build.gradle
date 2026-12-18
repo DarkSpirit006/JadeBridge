@@ -513,7 +513,7 @@ tasks.named('assemble') {
 }
 
 tasks.named('check') {
-    dependsOn(':bukkit-core:check', ':bukkit-plugin:check', ':compat-bootstrap:test', verifyExperimentalUniversalJar)
+    dependsOn(':bukkit-core:check', ':compat-bootstrap:test', verifyExperimentalUniversalJar)
     legacyAdapterProjectPaths.each { projectName -> dependsOn(":${projectName}:check") }
 }
 
@@ -524,7 +524,7 @@ tasks.named('check') {
 }
 
 tasks.named('clean') {
-    dependsOn(':bukkit-core:clean', ':bukkit-plugin:clean', ':compat-bootstrap:clean')
+    dependsOn(':bukkit-core:clean', ':compat-bootstrap:clean')
     legacyAdapterProjectPaths.each { projectName -> dependsOn(":${projectName}:clean") }
     targetProjects.each { entry ->
         dependsOn(entry.project.tasks.named('clean'))

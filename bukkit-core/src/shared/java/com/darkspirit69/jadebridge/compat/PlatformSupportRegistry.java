@@ -83,8 +83,6 @@ public final class PlatformSupportRegistry {
         addPaper(entries, "26.2", 25);
         addPaper(entries, "26.3", 25);
         addPaper(entries, "26.4", 25);
-        addBukkit(entries, RuntimePlatform.SPIGOT, "26.4", 21);
-        addBukkit(entries, RuntimePlatform.CRAFTBUKKIT, "26.4", 21);
         return new PlatformSupportRegistry(entries);
     }
 
@@ -103,37 +101,6 @@ public final class PlatformSupportRegistry {
                 build, artifact, startup, shutdown, handshake, requests, visibleBehavior, threading);
         entries.add(new RegistryEntry(
                 new SupportTuple(ArtifactKind.PAPER_FAMILY, RuntimePlatform.PAPER, version, javaFloor), evidence));
-    }
-
-    /**
-     * Owner-approved lifecycle-level Bukkit-family tuples (B3 pass-2a): build, artifact,
-     * startup, and shutdown evidence pass from the exact-target real-server cells; the four
-     * client-facing categories remain NOT_TESTED with explicit reasons.
-     */
-    private static void addBukkit(
-            List<RegistryEntry> entries, RuntimePlatform family, String version, int javaFloor) {
-        String target = "Bukkit-family " + family + " Minecraft " + version + " / Java " + javaFloor + "+";
-        EvidenceItem build = EvidenceItem.passed(
-                "GitHub Actions Build 50039337894 (B3 pass-1) and the PR #7 B3 pass-2a run: "
-                        + "skeleton build, unit tests, and JVM probes; " + target);
-        EvidenceItem artifact = EvidenceItem.passed(
-                "PR #7 B3: reproducible JadeBridge-experimental-bukkit-b1-skeleton rebuild "
-                        + "(bukkit-hash step) with the SHA-256 recorded in the run artifacts; " + target);
-        EvidenceItem startup = EvidenceItem.passed(
-                "PR #7 B3 pass-2a real-server cells spigot-26.4 and craftbukkit-26.4: pinned "
-                        + "bootstrap JAR boot (SHA-256 pre-boot), plugin load, and adapter activation "
-                        + "smoke; " + target);
-        EvidenceItem shutdown = EvidenceItem.passed(
-                "PR #7 B3 pass-2a real-server cells: clean adapter/server shutdown smoke "
-                        + "(exit 0 and Stopping server); " + target);
-        EvidenceItem handshake = EvidenceItem.notTested("No matching Jade-client handshake capture is checked in.");
-        EvidenceItem requests = EvidenceItem.notTested("No matching Jade-client block/entity request capture is checked in.");
-        EvidenceItem visibleBehavior = EvidenceItem.notTested("No Jade-client tooltip/provider-value observation is checked in.");
-        EvidenceItem threading = EvidenceItem.notTested("No dedicated concurrent request or region-ownership stress evidence is checked in.");
-        EvidenceRecord evidence = new EvidenceRecord(
-                build, artifact, startup, shutdown, handshake, requests, visibleBehavior, threading);
-        entries.add(new RegistryEntry(
-                new SupportTuple(ArtifactKind.BUKKIT_FAMILY, family, version, javaFloor), evidence));
     }
 
     public record SupportTuple(
@@ -194,15 +161,19 @@ public final class PlatformSupportRegistry {
             return threading.status() == EvidenceStatus.PASS;
         }
 
+        private boolean fullEvidencePassed() {
+            return lifecycleGatePassed()
+                    && handshakeAndRequestsPassed()
+                    && visibleBehavior.status() == EvidenceStatus.PASS
+                    && threadingPassed();
+        }
+
         private boolean runtimeGatePassed(SupportTuple tuple) {
+            if (tuple.artifactKind() == ArtifactKind.BUKKIT_FAMILY) {
+                return fullEvidencePassed();
+            }
             if (!lifecycleGatePassed()) {
                 return false;
-            }
-            if (tuple.artifactKind() == ArtifactKind.BUKKIT_FAMILY) {
-                // Owner-approved lifecycle-level qualification (B3 pass-2a): handshake,
-                // request, visible-behavior, and threading evidence stay NOT_TESTED and
-                // are never inferred from lifecycle smoke.
-                return true;
             }
             if (tuple.family() != RuntimePlatform.PAPER && !handshakeAndRequestsPassed()) {
                 return false;
@@ -217,12 +188,9 @@ public final class PlatformSupportRegistry {
             Objects.requireNonNull(tuple, "tuple");
             Objects.requireNonNull(evidence, "evidence");
             if (tuple.artifactKind() == ArtifactKind.BUKKIT_FAMILY) {
-                // Owner-approved lifecycle-level gate (B3 pass-2a): the four lifecycle
-                // categories must pass; the client-facing categories stay independently
-                // recorded as NOT_TESTED and are never inferred.
-                if (!evidence.lifecycleGatePassed()) {
+                if (!evidence.fullEvidencePassed()) {
                     throw new IllegalArgumentException(
-                            "Bukkit-family tuples require build, artifact, startup, and shutdown evidence to pass");
+                            "Bukkit-family tuples require all eight evidence categories to pass");
                 }
             } else {
                 if (!evidence.lifecycleGatePassed()) {

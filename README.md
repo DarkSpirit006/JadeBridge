@@ -71,18 +71,9 @@ The four normal release outputs remain unchanged and are not replaced by this ex
 
 At startup, each target implementation validates the exact Minecraft version. The experimental bootstrap only selects Paper. The normal Paper descriptor now sets `folia-supported: false`, and the shared implementation fails closed on Purpur, Folia, Spigot, CraftBukkit, and unknown servers until those exact families are qualified.
 
-### Bukkit-family claims
-
-Two lifecycle-level claims only, matching the registry's two `BUKKIT_FAMILY` tuples exactly. No Jade client handshake, request, provider decode, or tooltip has been verified on these servers.
-
-| Server coordinate | Claim |
-| --- | --- |
-| Spigot 26.4 (bukkit) | Spigot 26.4 (bukkit): adapter active — lifecycle evidence, no Jade-client verification |
-| CraftBukkit 26.4 (bukkit) | CraftBukkit 26.4 (bukkit): adapter active — lifecycle evidence, no Jade-client verification |
-
 ### Other server families
 
-Purpur and Folia are not verified or advertised as supported. Spigot and CraftBukkit are claimed only for the exact 26.4 coordinate in the table above (lifecycle evidence only); every other Spigot/CraftBukkit version stays fail-closed. Folia scheduler calls in the implementation are not evidence of correct region ownership; no multi-region/concurrency run has been performed. These families need exact server builds, mapping/lifecycle work where required, and runtime/client tests.
+Purpur, Folia, Spigot, and CraftBukkit are not verified or advertised as supported. Folia scheduler calls in the implementation are not evidence of correct region ownership; no multi-region/concurrency run has been performed. These families need exact server builds, mapping/lifecycle work where required, and runtime/client tests.
 
 ## Installation
 

@@ -3,9 +3,6 @@ rootProject.name = 'JadeBridge'
 include ':bukkit-core'
 project(':bukkit-core').projectDir = file('bukkit-core')
 
-include ':bukkit-plugin'
-project(':bukkit-plugin').projectDir = file('bukkit-plugin')
-
 include ':compat-bootstrap'
 project(':compat-bootstrap').projectDir = file('compat-bootstrap')
 

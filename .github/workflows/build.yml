@@ -68,7 +68,6 @@ jobs:
           test_reports.extend(Path('.').glob('compat-mc1_21_*/build/test-results/test/TEST-*.xml'))
           test_reports.extend(Path('compat-bootstrap').glob('build/test-results/test/TEST-*.xml'))
           test_reports.extend(Path('bukkit-core').glob('build/test-results/test/TEST-*.xml'))
-          test_reports.extend(Path('bukkit-plugin').glob('build/test-results/*/TEST-*.xml'))
           for report in test_reports:
               try:
                   suite = ET.parse(report).getroot()
@@ -143,92 +142,8 @@ jobs:
           lines = Path('build/reports/b1-test-split.txt').read_text(encoding='utf-8').splitlines()
           message = '\n'.join(lines[-8:])
           escaped = message.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
-          print(f'::notice title=Phase B1/B2a XML test counts::{escaped}')
+          print(f'::notice title=Phase B1 XML test counts::{escaped}')
           PY
-
-      - name: Verify reproducible Bukkit B1 skeleton and JVM-only probes
-        id: bukkit-hash
-        shell: bash
-        env:
-          BUILD_VERSION: ${{ github.event_name == 'pull_request' && format('pr.{0}', github.event.pull_request.number) || '' }}
-        run: |
-          set -euo pipefail
-          jar=bukkit-plugin/build/libs/JadeBridge-experimental-bukkit-b1-skeleton.jar
-          probes=bukkit-plugin/build/reports/bukkit-rejection-probes.txt
-          test -s "$jar"
-          test -s "$probes"
-          grep -F 'PASS unknown identity' "$probes"
-          grep -F 'PASS Purpur derivative' "$probes"
-          grep -F 'PASS Paper derivative' "$probes"
-          grep -F 'PASS Bukkit-entry conflict guard rejects installed JadeBridge' "$probes"
-          grep -F 'PASS Bukkit-entry conflict guard rejects installed JadeBridgeExperimental' "$probes"
-          grep -F 'PASS Paper-entry conflict guard rejects installed JadeBridgeBukkit' "$probes"
-          first=$(sha256sum "$jar" | awk '{print $1}')
-          gradle_args=(--no-build-cache)
-          if [ -n "$BUILD_VERSION" ]; then
-            gradle_args+=("-Pversion=$BUILD_VERSION")
-          fi
-          rm -f "$jar"
-          bash ./gradlew :bukkit-plugin:jar "${gradle_args[@]}"
-          second=$(sha256sum "$jar" | awk '{print $1}')
-          test "$first" = "$second"
-          printf '%s  %s\n' "$second" "$(basename "$jar")" > bukkit-plugin/build/reports/bukkit-skeleton.sha256
-          echo "sha256=$second" >> "$GITHUB_OUTPUT"
-          echo "Experimental Bukkit B1 skeleton SHA-256 (reproducible rebuild verified): $second" >> "$GITHUB_STEP_SUMMARY"
-          echo 'Bukkit evidence is JVM-only packaging/parser/conflict proof; no non-Paper server or client was run.' >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Validate non-Paper harness inputs and JVM-only Bukkit disabled paths
-        shell: bash
-        run: |
-          set -euo pipefail
-          bash -n scripts/smoke-experimental-platform.sh
-          expect_reject() {
-            local expected="$1"
-            shift
-            local log="$RUNNER_TEMP/harness-negative.log"
-            if env "$@" >"$log" 2>&1; then
-              echo "Harness input unexpectedly accepted; expected: $expected" >&2
-              exit 1
-            fi
-            grep -Fq "$expected" "$log" || { cat "$log" >&2; exit 1; }
-            printf 'PASS harness rejection: %s\n' "$expected"
-          }
-          base=(EXPECTED_MINECRAFT=26.4 EXPECTED_JAVA=25 EXPECT_ADAPTER=disabled)
-          expect_reject 'Paperclip is only valid for SERVER_PLATFORM=paper' \
-            SERVER_PLATFORM=spigot SERVER_BOOTSTRAP_KIND=paperclip "${base[@]}" \
-            scripts/smoke-experimental-platform.sh --jvm-dry-run
-          expect_reject 'Paperclip is only valid for SERVER_PLATFORM=paper' \
-            SERVER_PLATFORM=craftbukkit SERVER_BOOTSTRAP_KIND=paperclip "${base[@]}" \
-            scripts/smoke-experimental-platform.sh --jvm-dry-run
-          expect_reject 'must use EXPECT_ADAPTER=disabled' \
-            SERVER_PLATFORM=purpur SERVER_BOOTSTRAP_KIND=direct-jar \
-            EXPECTED_MINECRAFT=26.4 EXPECTED_JAVA=25 EXPECT_ADAPTER=active \
-            scripts/smoke-experimental-platform.sh --jvm-dry-run
-          expect_reject 'Set SERVER_JAR' \
-            SERVER_PLATFORM=craftbukkit SERVER_BOOTSTRAP_KIND=direct-jar "${base[@]}" \
-            scripts/smoke-experimental-platform.sh
-          expect_reject 'Set EULA_ACCEPTED=yes' \
-            SERVER_PLATFORM=spigot SERVER_BOOTSTRAP_KIND=direct-jar "${base[@]}" \
-            SERVER_JAR=/not-supplied.jar SERVER_JAR_SHA256=0000000000000000000000000000000000000000000000000000000000000000 \
-            EXPERIMENTAL_PLUGIN_JAR=/not-supplied.jar EXPERIMENTAL_PLUGIN_SHA256=0000000000000000000000000000000000000000000000000000000000000000 \
-            scripts/smoke-experimental-platform.sh
-          expect_reject 'Expected SHA-256 values must contain exactly 64 hexadecimal characters' \
-            SERVER_PLATFORM=spigot SERVER_BOOTSTRAP_KIND=direct-jar "${base[@]}" EULA_ACCEPTED=yes \
-            SERVER_JAR=gradlew SERVER_JAR_SHA256=invalid \
-            EXPERIMENTAL_PLUGIN_JAR=gradlew EXPERIMENTAL_PLUGIN_SHA256=0000000000000000000000000000000000000000000000000000000000000000 \
-            scripts/smoke-experimental-platform.sh
-          for platform in spigot craftbukkit; do
-            env SERVER_PLATFORM="$platform" SERVER_BOOTSTRAP_KIND=direct-jar "${base[@]}" \
-              EXPECT_ADAPTER=active scripts/smoke-experimental-platform.sh --jvm-dry-run
-            env SERVER_PLATFORM="$platform" SERVER_BOOTSTRAP_KIND=direct-jar \
-              EXPECTED_MINECRAFT=26.3 EXPECTED_JAVA=25 EXPECT_ADAPTER=disabled \
-              scripts/smoke-experimental-platform.sh --jvm-dry-run
-          done
-          {
-            echo 'Bukkit harness JVM dry-runs: spigot + craftbukkit direct-jar, EXPECT_ADAPTER=active on registered 26.4 and EXPECT_ADAPTER=disabled on unqualified 26.3 PASS.'
-            echo 'Negative Paperclip, purpur active-adapter, missing-JAR, EULA, and SHA-256 input gates PASS.'
-            echo 'No non-Paper server, plugin classloader, world, or Jade client was started.'
-          } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: ./.github/actions/find-jar
         id: jars
@@ -241,28 +156,13 @@ jobs:
             ${{ steps.jars.outputs.manifest }}
             build/experimental/JadeBridge-experimental-universal.jar
             build/reports/experimental-universal.sha256
-          if-no-files-found: error
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: bukkit-b1-skeleton-${{ steps.bukkit-hash.outputs.sha256 }}
-          path: |
-            bukkit-plugin/build/libs/JadeBridge-experimental-bukkit-b1-skeleton.jar
-            bukkit-plugin/build/reports/bukkit-skeleton.sha256
-            bukkit-plugin/build/reports/bukkit-rejection-probes.txt
-            bukkit-plugin/build/reports/bukkit-artifact-audit.txt
-            bukkit-plugin/build/test-results/test/TEST-*.xml
-            bukkit-plugin/build/test-results/era26_4Test/TEST-*.xml
-            bukkit-plugin/build/reports/era26_4-classfile-audit.txt
-            bukkit-plugin/build/reports/era26_4-test-classpath.txt
-            bukkit-plugin/build/reports/harness/**
+            build/reports/b1-test-split.txt
             bukkit-core/build/reports/core-artifact-audit.txt
             bukkit-core/build/reports/core-test-classpath.txt
             bukkit-core/build/test-results/test/TEST-*.xml
-            build/reports/b1-test-split.txt
           if-no-files-found: error
 
-      - name: Fetch pinned Paper, Mojang, and Bukkit-family smoke JARs from GitHub
+      - name: Fetch pinned Paper and Mojang smoke JARs from GitHub
         shell: bash
         run: |
           set -euo pipefail
@@ -277,8 +177,7 @@ jobs:
             Mojang/mojang_1.21.jar Mojang/mojang_1.21.1.jar Mojang/mojang_1.21.3.jar \
             Mojang/mojang_1.21.4.jar Mojang/mojang_1.21.5.jar Mojang/mojang_1.21.6.jar Mojang/mojang_1.21.7.jar \
             Mojang/mojang_1.21.8.jar Mojang/mojang_1.21.9.jar Mojang/mojang_1.21.10.jar Mojang/mojang_1.21.11.jar \
-            Mojang/mojang_26.1.2.jar Mojang/mojang_26.2.jar Mojang/mojang_26.3.jar Mojang/mojang_26.4.jar \
-            Spigot/spigot-26.4.jar CraftBukkit/craftbukkit-26.4.jar
+            Mojang/mojang_26.1.2.jar Mojang/mojang_26.2.jar Mojang/mojang_26.3.jar Mojang/mojang_26.4.jar
           cd "$repo_dir"
           cat <<'EOF' | sha256sum --check --strict
           ab9bb1afc3cea6978a0c03ce8448aa654fe8a9c4dddf341e7cbda1b0edaa73f5  Paper/paper-1.21-130.jar
@@ -304,8 +203,6 @@ jobs:
           ef3dbc68b013deafdbbee3bebf1ba351671ebcda94a8f136809b7532d5ba2fe1  Paper/paper-26.2-135.jar
           7b1ede07ecd07adea3b6fa1f6438a4e05c9ad7884306f9f91529e702be66c425  Paper/paper-26.3-277.jar
           ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215  Paper/paper-26.4-67.jar
-          779450d3e7d4c1412dd3347941df60de5d775856124e4a992fa4aa701edf6028  Spigot/spigot-26.4.jar
-          3ee2e0dfa2e0ff2247365ad9083ba2cb6d476dd06f076ff1b217d5b2c5e0cf02  CraftBukkit/craftbukkit-26.4.jar
           EOF
 
       - name: Run real Paper adapter smoke tests
@@ -406,90 +303,6 @@ jobs:
             "$JAVA_HOME_21_X64/bin/java" active
           run_smoke paper-1.21.11 Paper/paper-1.21.11-133.jar Mojang/mojang_1.21.11.jar 1.21.11 21 \
             "$JAVA_HOME_21_X64/bin/java" active
-
-      - name: Run real Bukkit-family adapter smoke cells (spigot-26.4, craftbukkit-26.4)
-        shell: bash
-        env:
-          EXPECTED_BUKKIT_PLUGIN_SHA256: ${{ steps.bukkit-hash.outputs.sha256 }}
-        run: |
-          set -euo pipefail
-          repo_dir="$RUNNER_TEMP/paper-server-jars"
-          plugin="$GITHUB_WORKSPACE/bukkit-plugin/build/libs/JadeBridge-experimental-bukkit-b1-skeleton.jar"
-          actual_plugin_sha=$(sha256sum "$plugin" | awk '{print $1}')
-          if [[ "$actual_plugin_sha" != "$EXPECTED_BUKKIT_PLUGIN_SHA256" ]]; then
-            echo "::error title=Bukkit baseline smoke failure::skeleton JAR SHA-256 drift: expected $EXPECTED_BUKKIT_PLUGIN_SHA256, got $actual_plugin_sha"
-            exit 1
-          fi
-
-          report_bukkit_failure() {
-            local name="$1" status="$2"
-            local smoke_dir="$GITHUB_WORKSPACE/build/smoke/$name"
-            echo "::error title=Real Bukkit smoke failure::$name exited $status; see server log tail in this step."
-            echo "::group::Failed Bukkit smoke diagnostics: $name (exit $status)"
-            if [[ -f "$smoke_dir/test-metadata.txt" ]]; then cat "$smoke_dir/test-metadata.txt"; fi
-            if [[ -f "$smoke_dir/runtime-evidence.txt" ]]; then cat "$smoke_dir/runtime-evidence.txt"; fi
-            if [[ -f "$smoke_dir/server.log" ]]; then
-              echo "--- server.log tail: $name ---"
-              tail -n 160 "$smoke_dir/server.log"
-            else
-              echo "No server.log was created for $name"
-            fi
-            echo '::endgroup::'
-            {
-              echo "### Real Bukkit smoke: $name — FAIL (exit $status)"
-              echo '```text'
-              if [[ -f "$smoke_dir/test-metadata.txt" ]]; then cat "$smoke_dir/test-metadata.txt"; fi
-              if [[ -f "$smoke_dir/runtime-evidence.txt" ]]; then cat "$smoke_dir/runtime-evidence.txt"; fi
-              if [[ -f "$smoke_dir/server.log" ]]; then tail -n 160 "$smoke_dir/server.log"; else echo 'server.log missing'; fi
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-          }
-
-          run_bukkit_smoke() {
-            local name="$1" jar_rel="$2" jar_sha="$3" platform="$4"
-            local smoke_dir="$GITHUB_WORKSPACE/build/smoke/$name" status=0
-            EULA_ACCEPTED=yes \
-            JAVA_BIN="$JAVA_HOME_25_X64/bin/java" \
-            SERVER_PLATFORM="$platform" \
-            SERVER_BOOTSTRAP_KIND=direct-jar \
-            SERVER_JAR="$repo_dir/$jar_rel" \
-            SERVER_JAR_SHA256="$jar_sha" \
-            EXPERIMENTAL_PLUGIN_JAR="$plugin" \
-            EXPERIMENTAL_PLUGIN_SHA256="$EXPECTED_BUKKIT_PLUGIN_SHA256" \
-            EXPECTED_MINECRAFT=26.4 \
-            EXPECTED_JAVA=25 \
-            EXPECT_ADAPTER=active \
-            SMOKE_OUTPUT_DIR="$smoke_dir" \
-              ./scripts/smoke-experimental-platform.sh || status=$?
-            if [[ $status -ne 0 ]]; then
-              report_bukkit_failure "$name" "$status"
-              return "$status"
-            fi
-            if ! grep -Fq "plugin_jar_sha256=$EXPECTED_BUKKIT_PLUGIN_SHA256" "$smoke_dir/test-metadata.txt"; then
-              report_bukkit_failure "$name" 1
-              return 1
-            fi
-            {
-              echo "### Real Bukkit smoke: $name — PASS"
-              echo '```text'
-              echo 'smoke_result=PASS'
-              cat "$smoke_dir/test-metadata.txt"
-              echo '--- runtime evidence ---'
-              cat "$smoke_dir/runtime-evidence.txt"
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-            echo "::notice title=Real Bukkit smoke PASS::$name (Minecraft 26.4, Java 25, adapter active) used pinned bootstrap JAR $jar_rel (sha256 $jar_sha) with skeleton JAR SHA-256 $EXPECTED_BUKKIT_PLUGIN_SHA256; lifecycle only, no Jade-client test."
-          }
-
-          run_bukkit_smoke spigot-26.4 Spigot/spigot-26.4.jar \
-            779450d3e7d4c1412dd3347941df60de5d775856124e4a992fa4aa701edf6028 spigot
-          run_bukkit_smoke craftbukkit-26.4 CraftBukkit/craftbukkit-26.4.jar \
-            3ee2e0dfa2e0ff2247365ad9083ba2cb6d476dd06f076ff1b217d5b2c5e0cf02 craftbukkit
-
-          {
-            echo 'Real Bukkit-family adapter cells: spigot-26.4 + craftbukkit-26.4 PASS (adapter active).'
-            echo 'Both pinned bootstrap JARs booted on Java 25 after SHA-256 verification; the pinned skeleton JAR loaded through a real PluginClassLoader, activated lifecycle-only on the registered tuples, and held the five Jade channels with zero ERROR/SEVERE lines; no Jade client was tested.'
-          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload real-server smoke logs
         if: always()
