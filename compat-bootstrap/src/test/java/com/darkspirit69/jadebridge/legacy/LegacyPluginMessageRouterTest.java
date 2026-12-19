@@ -101,7 +101,9 @@ class LegacyPluginMessageRouterTest {
     @SuppressWarnings("deprecation")
     private static JavaPlugin testPlugin() throws Exception {
         PluginDescriptionFile description = new PluginDescriptionFile(new StringReader(
-                "name: JadeBridgeRouterTest\nversion: 0.0.0\ndescription: router test fixture\n"));
+                "name: JadeBridgeRouterTest\nversion: 0.0.0\n"
+                + "main: com.darkspirit69.jadebridge.legacy.RouterTestPlugin\n"
+                + "description: router test fixture\n"));
         org.bukkit.Server server = (org.bukkit.Server) java.lang.reflect.Proxy.newProxyInstance(
                 org.bukkit.Server.class.getClassLoader(),
                 new Class<?>[] {org.bukkit.Server.class},
