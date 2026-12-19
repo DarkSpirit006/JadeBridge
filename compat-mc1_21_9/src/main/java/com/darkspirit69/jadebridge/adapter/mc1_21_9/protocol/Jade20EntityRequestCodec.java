@@ -16,7 +16,7 @@ public class Jade20EntityRequestCodec {
     public static final int MAX_PROVIDERS = 256;
     public static final int MAX_PACKET_BYTES = 32 * 1024;
 
-    private Jade20EntityRequestCodec() {
+    protected Jade20EntityRequestCodec() {
     }
 
     public static Request decode(byte[] bytes, RegistryAccess registryAccess) {
