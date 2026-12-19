@@ -30,9 +30,10 @@ dependencies {
         transitive = false
     }
     // spigot-api is consumed non-transitively above, but PluginDescriptionFile (used by
-    // the LegacyPluginMessageRouter test fixture) parses descriptors with snakeyaml;
-    // real servers always ship snakeyaml themselves.
+    // the LegacyPluginMessageRouter test fixture) parses descriptors with snakeyaml and
+    // initializes its fields with Guava collections; real servers always ship both.
     testImplementation 'org.yaml:snakeyaml:2.2'
+    testImplementation 'com.google.guava:guava:32.1.3-jre'
     testImplementation platform('org.junit:junit-bom:6.1.3')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
