@@ -325,7 +325,7 @@ version: '${rootProject.version}'
 main: com.darkspirit69.jadebridge.JadeBridge
 api-version: '${target.paperApiVersion}'
 description: JadeBridge exact Paper ${target.minecraftVersion} runtime payload
-folia-supported: false
+folia-supported: true
 permissions:
   jadebridge.admin:
     description: Allows JadeBridge administration

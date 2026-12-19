@@ -163,9 +163,30 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
 
     @Override
     public void onPluginMessageReceived(String channel, Player player, byte[] bytes) {
-        LegacyPluginMessageRouter.route(plugin, channel, REQUEST_BLOCK, REQUEST_ENTITY, bytes,
-                (active, payload) -> handleBlockRequest(player, payload),
-                (active, payload) -> handleEntityRequest(player, payload));
+        JavaPlugin active = plugin;
+        LegacyPluginMessageRouter.route(active, channel, REQUEST_BLOCK, REQUEST_ENTITY, bytes,
+                regionSafeExecutor(active, player),
+                (pluginInstance, payload) -> handleBlockRequest(player, payload),
+                (pluginInstance, payload) -> handleEntityRequest(player, payload));
+    }
+
+    /**
+     * Region-safe dispatch for incoming plugin messages: run inline when the current
+     * thread owns the player's region (the Paper main thread always does), otherwise
+     * schedule on the player's region scheduler. {@code Bukkit.getScheduler().runTask}
+     * throws {@link UnsupportedOperationException} on Folia (CraftScheduler.handle is
+     * region-disabled) and {@code Bukkit.isPrimaryThread()} does not identify the owning
+     * region, so neither is used here.
+     */
+    protected static java.util.function.Consumer<Runnable> regionSafeExecutor(
+            JavaPlugin active, Player player) {
+        return work -> {
+            if (Bukkit.isOwnedByCurrentRegion(player)) {
+                work.run();
+            } else {
+                player.getScheduler().run(active, schedulerTask -> work.run());
+            }
+        };
     }
 
     /** Era-neutral view of a decoded block request. */
@@ -218,6 +239,12 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
 
     protected void respondWithBlockData(ServerPlayer player, BlockRequestView request) {
         BlockPos pos = request.hit().getBlockPos();
+        // Cross-region hover reads are refused before any block state or block-entity
+        // access (chest menu display names create menu state on the owning region).
+        if (!Bukkit.isOwnedByCurrentRegion(serverLevel(player).getWorld(),
+                pos.getX() >> 4, pos.getZ() >> 4, 1)) {
+            return;
+        }
         boolean loaded = serverLevel(player).hasChunkAt(pos);
         if (!LegacyRequestPolicy.canReadBlock(pos.distToCenterSqr(player.position()),
                 player.blockInteractionRange(), loaded)) {
@@ -273,6 +300,10 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
             EntityRequestView request = decodeEntityRequest(bytes, serverLevel(serverPlayer).registryAccess());
             Entity target = serverLevel(serverPlayer).getEntity(request.entityId());
             if (target == null) {
+                return;
+            }
+            // Cross-region entity reads are refused before any target field access.
+            if (!Bukkit.isOwnedByCurrentRegion(target.getBukkitEntity())) {
                 return;
             }
             boolean targetable = target != serverPlayer && canBeTarget(target, serverPlayer);

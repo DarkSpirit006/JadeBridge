@@ -32,9 +32,11 @@ target JARs are embedded in the universal JAR as isolated nested payloads, and 2
 directly. The universal JAR also carries a Java 21 bootstrap, direct legacy adapters for Paper
 1.21.1/Jade 15.11.1 and Paper 1.21.3/Jade 16.0.4, and direct Paper adapters for 1.21.0 and
 1.21.4–1.21.11. Same-artifact real-Paper startup/selection/payload-load/clean-shutdown smoke passes
-for all 15 matrix versions on every PR build. Jade client handshake, request/response, and tooltip
-behavior remain unverified for every version, and non-Paper families remain fail-closed and
-untested.
+for all 15 matrix versions on every PR build, and a separate derivative-fixture job boots 23 more
+cells: the registry qualifies 38 qualified cells (15 Paper, 15 Purpur, 8 Folia), each claim worded
+lifecycle smoke; not client-verified. Jade client handshake, request/response, and tooltip
+behavior remain unverified for every version; Spigot, CraftBukkit, and unknown identities remain
+fail-closed and untested.
 
 The NMS surface is deliberately narrow: the request handlers touch
 `ServerPlayer`/`ServerLevel`, providers read block entities and entities, and
@@ -97,17 +99,17 @@ server's order during the handshake, they only need to be deterministic.
 `VanillaProviders.create()` registers the vanilla set in the same order Jade's
 plugins do.
 
-## Threading (Paper; Folia not qualified)
+## Threading (qualified cells; Spigot/CraftBukkit not qualified)
 
-The normal Paper descriptor declares `folia-supported: false`, and startup rejects Folia, Purpur,
-Spigot, CraftBukkit, and unknown server identities. The implementation uses Paper APIs and has not
-been validated for Folia region ownership. No Folia, Purpur, Spigot, or CraftBukkit runtime tests are
-reported for this checkout.
-
-The current plugin-message handler assumes callbacks occur on a thread allowed to read the player;
-block/entity target reads have explicit region ownership checks. Those checks do not qualify Folia.
-Multi-region, movement, disconnect, reload, concurrency, and shutdown tests remain required before
-Folia can be advertised.
+All descriptors declare `folia-supported: true`, and startup accepts only the 38 qualified cells
+(15 Paper, 15 Purpur, and 8 Folia exact tuples); Spigot, CraftBukkit, unknown identities, and any
+family/version combination without a registry tuple are rejected fail-closed. Folia cells are
+gated on the checked-in threading audit (`docs/FOLIA_THREADING_AUDIT.md`), which verdicts every
+player/world/entity read, provider callback, plugin-message handler, scheduled response, reload
+path, quit/disable path, session cleanup, and profile-cache/EffectTimes usage, together with the
+structural region-ownership fixes and off-server race tests. Those are lifecycle claims only —
+lifecycle smoke; not client-verified. No Spigot or CraftBukkit runtime tests are reported for
+this checkout, and no Jade client has run against any derivative cell (client evidence is C5).
 
 ## Security model
 
@@ -143,5 +145,6 @@ Reflection is confined to `Nms`, `ShearableBlocks`, and target `PlatformCompat`:
 The repository contains unit tests for the current protocol, handshake ordering, trimming, provider
 registry, rate limiting, and update-checking code. Every PR runs the full Gradle build and test suite
 in CI (the workflow reports the core/native test split), followed by the 15-cell real-Paper smoke
-matrix. Test counts and runtime coverage are confirmed by the CI run; no server family or version is
-marked runtime-tested by this document.
+matrix and the separate 23-cell derivative-fixture smoke matrix — 38 boot-level cells total,
+lifecycle smoke; not client-verified. Test counts and runtime coverage are confirmed by the CI run;
+no server family or version is marked runtime-tested by this document.

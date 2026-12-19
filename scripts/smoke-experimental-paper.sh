@@ -15,6 +15,8 @@ Usage:
 EXPECT_ADAPTER is either 'active' (26.1.2/26.2/26.3/26.4 Paper / Java 25+,
 or 1.21/1.21.1/1.21.3-1.21.11 Paper / Java 21+) or 'unsupported' (the plugin must log a fail-closed diagnostic
 and never load an adapter). Set SMOKE_OUTPUT_DIR to preserve server files/logs.
+EXPECT_PLATFORM optionally names the server family marker in the adapter-active assertion
+(PAPER, PURPUR, or FOLIA); it defaults to PAPER, which is byte-identical for Paper cells.
 EOF
 }
 
@@ -27,6 +29,13 @@ if [[ ${1:-} == --help || $# -gt 0 ]]; then usage; exit 0; fi
 : "${EXPECT_ADAPTER:?Set EXPECT_ADAPTER=active or unsupported}"
 [[ ${EULA_ACCEPTED:-} == yes ]] || { echo 'Refusing to accept the Minecraft EULA implicitly; set EULA_ACCEPTED=yes only if you accept it.' >&2; exit 2; }
 [[ $EXPECT_ADAPTER == active || $EXPECT_ADAPTER == unsupported ]] || { echo 'EXPECT_ADAPTER must be active or unsupported' >&2; exit 2; }
+# Optional server-family marker for the adapter-active assertion. Paper is the default
+# and keeps every existing Paper cell's assertion byte-identical; derivative cells pass
+# PURPUR or Folia's marker (PAPER/PURPUR/FOLIA) to match selection.platform().
+EXPECT_PLATFORM=${EXPECT_PLATFORM:-PAPER}
+[[ $EXPECT_PLATFORM == PAPER || $EXPECT_PLATFORM == PURPUR || $EXPECT_PLATFORM == FOLIA ]] || {
+  echo 'EXPECT_PLATFORM must be PAPER, PURPUR, or FOLIA' >&2; exit 2
+}
 [[ -f $PAPER_SERVER_JAR && -f $PAPERCLIP_MOJANG_JAR && -f $EXPERIMENTAL_PLUGIN_JAR ]] || {
   echo 'Paper server, Paperclip Mojang, or plugin JAR path does not exist' >&2; exit 2;
 }
@@ -165,8 +174,8 @@ if ! grep -Eq "Starting minecraft server version ${EXPECTED_MINECRAFT//./\\.}|MC
 fi
 
 if [[ $EXPECT_ADAPTER == active ]]; then
-  grep -Fq "Experimental JadeBridge adapter active for Minecraft $EXPECTED_MINECRAFT on PAPER" "$server_log" || {
-    echo 'Expected adapter activation marker absent' >&2; tail -n 100 "$server_log" >&2; exit 1;
+  grep -Fq "Experimental JadeBridge adapter active for Minecraft $EXPECTED_MINECRAFT on $EXPECT_PLATFORM" "$server_log" || {
+    echo "Expected adapter activation marker absent (expected on $EXPECT_PLATFORM)" >&2; tail -n 100 "$server_log" >&2; exit 1;
   }
   if [[ $EXPECTED_MINECRAFT == 26.4 ]]; then
     grep -Fq 'Paper 26.4 Jade adapter registered:' "$server_log" || {

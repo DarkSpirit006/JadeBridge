@@ -36,6 +36,12 @@ public final class JadeBridgeUniversalPlugin extends JavaPlugin {
         Optional<AdapterSelection> selected = AdapterSelector.select(
                 minecraftVersion, serverName, serverVersion, javaFeature);
         if (selected.isEmpty()) {
+            // Paper-lane selection is tried first and is byte-identical for every Paper cell;
+            // Purpur/Folia cells resolve only through the registry-gated derivative path.
+            selected = AdapterSelector.selectQualified(
+                    minecraftVersion, serverName, serverVersion, javaFeature);
+        }
+        if (selected.isEmpty()) {
             getLogger().severe(AdapterSelector.unsupportedReason(minecraftVersion, serverName, javaFeature));
             getServer().getPluginManager().disablePlugin(this);
             return;

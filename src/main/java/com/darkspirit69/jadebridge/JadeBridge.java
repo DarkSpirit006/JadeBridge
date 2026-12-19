@@ -104,6 +104,13 @@ public final class JadeBridge extends JavaPlugin implements Listener {
         // mismatched versions before initializing the target-specific NMS bridge.
         String runningVersion = getServer().getMinecraftVersion();
         RuntimePlatform runtimePlatform = RuntimePlatform.detect(getServer().getName(), getServer().getVersion());
+        // The embedded JadeBridgeRuntime payload is a Paper-NMS artifact already qualified by
+        // the universal bootstrap's registry gate (Purpur/Folia cells select it only when the
+        // exact tuple is allowed). Its host brand does not change the NMS lane, so the
+        // fixed-target preflight evaluates the payload as PAPER.
+        if ("JadeBridgeRuntime".equals(getPluginMeta().getName())) {
+            runtimePlatform = RuntimePlatform.PAPER;
+        }
         String expectedVersion = com.darkspirit69.jadebridge.compat.PlatformCompat.targetMinecraftVersion();
         int javaFeature = Runtime.version().feature();
         PreflightDecision decision = preflightDecision(

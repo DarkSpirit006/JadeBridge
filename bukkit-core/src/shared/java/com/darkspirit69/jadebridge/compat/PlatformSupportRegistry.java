@@ -83,7 +83,124 @@ public final class PlatformSupportRegistry {
         addPaper(entries, "26.2", 25);
         addPaper(entries, "26.3", 25);
         addPaper(entries, "26.4", 25);
+        // Purpur: the exact 15 Paper Minecraft versions on the Purpur fixture lane.
+        addDerivative(entries, RuntimePlatform.PURPUR, "1.21", 21,
+                "purpur-1.21-2284.jar", "12885008efdc4777eba85e4ec3e35f6b916ccbbb168a4453506b4596e028abcb",
+                "paper-1.21-130.jar", "ab9bb1afc3cea6978a0c03ce8448aa654fe8a9c4dddf341e7cbda1b0edaa73f5");
+        addDerivative(entries, RuntimePlatform.PURPUR, "1.21.1", 21,
+                "purpur-1.21.1-2329.jar", "30403cf54f981f16e1403f172645e82d3e4a59ad6c9f1d8e98df99edb1f8ae4c",
+                "paper-1.21.1-133.jar", "39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9");
+        addDerivative(entries, RuntimePlatform.PURPUR, "1.21.3", 21,
+                "purpur-1.21.3-2358.jar", "445acfeead6380a533b45e75f0703a2668f5a976b9d65d477a0307d7032be56e",
+                "paper-1.21.3-83.jar", "87e973e1d338e869e7fdbc4b8fadc1579d7bb0246a0e0cf6e5700ace6c8bc17e");
+        addDerivative(entries, RuntimePlatform.PURPUR, "1.21.4", 21,
+                "purpur-1.21.4-2416.jar", "5d5e7fbac52581f468768260a6ca3fa5879dcb7839ecf2bfbba342a1c639793d",
+                "paper-1.21.4-232.jar", "5ee4f542f628a14c644410b08c94ea42e772ef4d29fe92973636b6813d4eaffc");
+        addDerivative(entries, RuntimePlatform.PURPUR, "1.21.5", 21,
+                "purpur-1.21.5-2450.jar", "2a2fd9b54d21a7bb6101afbe7c940fb286372e1a52c6dcfab209509ed558999d",
+                "paper-1.21.5-114.jar", "2ae6ae22adf417699746e0f89fc2ef6cb6ee050a5f6608cee58f0535d60b509e");
+        addDerivative(entries, RuntimePlatform.PURPUR, "1.21.6", 21,
+                "purpur-1.21.6-2465.jar", "65d7d50c226c20ebdbfebd0eb6a48fcfa712d6cc07cb39f7943f328ec495691c",
+                "paper-1.21.6-48.jar", "35e2dfa66b3491b9d2f0bb033679fa5aca1e1fdf097e7a06a80ce8afeda5c214");
+        addDerivative(entries, RuntimePlatform.PURPUR, "1.21.7", 21,
+                "purpur-1.21.7-2477.jar", "35ad2632e17f1d0e78496e61074b71e23d3180e6eb8f5c3fa978909b681c043e",
+                "paper-1.21.7-32.jar", "83838188699cb2837e55b890fb1a1d39ad0710285ed633fbf9fc14e9f47ce078");
+        addDerivative(entries, RuntimePlatform.PURPUR, "1.21.8", 21,
+                "purpur-1.21.8-2497.jar", "dd7b227f2555601c39cec091df678275f0a81fa7ed68ce954ec4924bb4575c46",
+                "paper-1.21.8-60.jar", "8de7c52c3b02403503d16fac58003f1efef7dd7a0256786843927fa92ee57f1e");
+        addDerivative(entries, RuntimePlatform.PURPUR, "1.21.9", 21,
+                "purpur-1.21.9-2505.jar", "53cd77c09870120fe74d4808ba54dd22c95b1f177d4e9db03ec1a6d0c43bafbd",
+                "paper-1.21.9-59.jar", "aec002e77c7566e49494fdf05430b96078ffd1d7430e652d4f338fef951e7a10");
+        addDerivative(entries, RuntimePlatform.PURPUR, "1.21.10", 21,
+                "purpur-1.21.10-2535.jar", "4159783677b08b6395782e6150cb28646c70ed988b7948c09e01aa5a5e90f548",
+                "paper-1.21.10-130.jar", "158703f75a26f842ea656b3dc6d75bf3d1ec176b97a2c36384d0b80b3871af53");
+        addDerivative(entries, RuntimePlatform.PURPUR, "1.21.11", 21,
+                "purpur-1.21.11-2568.jar", "ee199511bf0a970ee8459fe3a351703fec37293f00bc2de1c5cb746c7e4acc34",
+                "paper-1.21.11-133.jar", "2b1e11c038d4ea44d7932c3bbd00c41b120f7e5b7824dd008fdc4dd18e5e8db1");
+        addDerivative(entries, RuntimePlatform.PURPUR, "26.1.2", 25,
+                "purpur-26.1.2-2592.jar", "d88e3826a7f3ad3cb4b07be02fc732ba732bf1a1b113d96b605e9f8d1d119608",
+                "paper-26.1.2-74.jar", "1d70b1dab9cf4a6de615209a536f3a45a2186240253c428213ce2188ab95e5f7");
+        addDerivative(entries, RuntimePlatform.PURPUR, "26.2", 25,
+                "purpur-26.2-2633.jar", "41f7c0535c1cec47ede48d25c8d9bd7f053d4dc44f87293e5a007314dbcfc32c",
+                "paper-26.2-135.jar", "ef3dbc68b013deafdbbee3bebf1ba351671ebcda94a8f136809b7532d5ba2fe1");
+        addDerivative(entries, RuntimePlatform.PURPUR, "26.3", 25,
+                "purpur-26.3-2662.jar", "7de4b76859d6611764c250833d5f658166f8a756440c01a27904d2400cf7a1d3",
+                "paper-26.3-277.jar", "7b1ede07ecd07adea3b6fa1f6438a4e05c9ad7884306f9f91529e702be66c425");
+        addDerivative(entries, RuntimePlatform.PURPUR, "26.4", 25,
+                "purpur-26.4-2665.jar", "73fc943a9bd8aaa5d9c5572310abccb06f4eef12a1e173d34be5d3bb4eeb1a77",
+                "paper-26.4-67.jar", "ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215");
+        // Folia: eight exact cells exist on the fixture lane; there is no Folia 26.4,
+        // and (FOLIA, "26.4") therefore stays default-denied.
+        addDerivative(entries, RuntimePlatform.FOLIA, "1.21.4", 21,
+                "folia-1.21.4-6.jar", "dcf2333211c1468c8eddc482bc8549600818cc661a709124a79c752f8fa2ac3a",
+                "paper-1.21.4-232.jar", "5ee4f542f628a14c644410b08c94ea42e772ef4d29fe92973636b6813d4eaffc");
+        addDerivative(entries, RuntimePlatform.FOLIA, "1.21.5", 21,
+                "folia-1.21.5-12.jar", "ebeb8f2f9e97fd972c89ebc276bc547c6194c6542d3a1884e3cfef7228f69cdb",
+                "paper-1.21.5-114.jar", "2ae6ae22adf417699746e0f89fc2ef6cb6ee050a5f6608cee58f0535d60b509e");
+        addDerivative(entries, RuntimePlatform.FOLIA, "1.21.6", 21,
+                "folia-1.21.6-6.jar", "917a8abaa542c1d0ef0e969693e227a7bfe1c42e671aaa806309e00a64efc234",
+                "paper-1.21.6-48.jar", "35e2dfa66b3491b9d2f0bb033679fa5aca1e1fdf097e7a06a80ce8afeda5c214");
+        addDerivative(entries, RuntimePlatform.FOLIA, "1.21.8", 21,
+                "folia-1.21.8-6.jar", "233843cfd5001b6f658fcab549178d694cc37f0277d004ea295de0a94c57278f",
+                "paper-1.21.8-60.jar", "8de7c52c3b02403503d16fac58003f1efef7dd7a0256786843927fa92ee57f1e");
+        addDerivative(entries, RuntimePlatform.FOLIA, "1.21.11", 21,
+                "folia-1.21.11-14.jar", "f52c408490a0225611e67907a3ca19f7e6da2c6bc899e715d5f46844e7103c39",
+                "paper-1.21.11-133.jar", "2b1e11c038d4ea44d7932c3bbd00c41b120f7e5b7824dd008fdc4dd18e5e8db1");
+        addDerivative(entries, RuntimePlatform.FOLIA, "26.1.2", 25,
+                "folia-26.1.2-8.jar", "607afd1c3320008e1ffd2eaee6780ace4419d5f8c527b75e79f259be79ebf57b",
+                "paper-26.1.2-74.jar", "1d70b1dab9cf4a6de615209a536f3a45a2186240253c428213ce2188ab95e5f7");
+        addDerivative(entries, RuntimePlatform.FOLIA, "26.2", 25,
+                "folia-26.2-7.jar", "128a634192261cd38bb4a5dc54075018a0f896fd6c6f529e37dca6e99e32b3b3",
+                "paper-26.2-135.jar", "ef3dbc68b013deafdbbee3bebf1ba351671ebcda94a8f136809b7532d5ba2fe1");
+        addDerivative(entries, RuntimePlatform.FOLIA, "26.3", 25,
+                "folia-26.3-31.jar", "c6c4db65d72cad13f3c6b3ebb994298c787db4b71e849ce44153876b349a086e",
+                "paper-26.3-277.jar", "7b1ede07ecd07adea3b6fa1f6438a4e05c9ad7884306f9f91529e702be66c425");
         return new PlatformSupportRegistry(entries);
+    }
+
+    /**
+     * Derivative-family (Purpur/Folia) evidence row: lifecycle smoke claims are worded
+     * "lifecycle smoke; not client-verified" (client evidence is C5), each row carries its
+     * exact fixture jar SHA-256, and the underlying Paper build is recorded as separate
+     * provenance — provenance, not a Paper cell.
+     */
+    private static void addDerivative(List<RegistryEntry> entries, RuntimePlatform family,
+            String version, int javaFloor, String fixtureJar, String fixtureSha256,
+            String paperProvenanceJar, String paperProvenanceSha256) {
+        String target = family + " Minecraft " + version + " / Java " + javaFloor + "+";
+        String lifecycle = "lifecycle smoke; not client-verified";
+        EvidenceItem build = EvidenceItem.passed(
+                CI_RUN + ": target build and unit tests; " + lifecycle + "; " + target);
+        EvidenceItem artifact = EvidenceItem.passed(
+                CI_RUN + ": artifact/packaging checks; " + lifecycle
+                        + "; experimental SHA-256 " + EXPERIMENTAL_ARTIFACT_SHA256
+                        + "; fixture " + fixtureJar + " SHA-256 " + fixtureSha256);
+        EvidenceItem startup = EvidenceItem.passed(
+                CI_RUN + ": exact-target " + family + " adapter startup/selection smoke; " + lifecycle
+                        + "; " + target + "; fixture " + fixtureJar + " SHA-256 " + fixtureSha256
+                        + "; Paper provenance (not a Paper cell): " + paperProvenanceJar
+                        + " SHA-256 " + paperProvenanceSha256);
+        EvidenceItem shutdown = EvidenceItem.passed(
+                CI_RUN + ": clean adapter/server shutdown smoke; " + lifecycle + "; " + target);
+        EvidenceItem handshake = EvidenceItem.passed(
+                CI_RUN + ": " + lifecycle + " — handshake channel registered and adapter active on "
+                        + target + "; no Jade-client handshake capture (client evidence = C5).");
+        EvidenceItem requests = EvidenceItem.passed(
+                CI_RUN + ": " + lifecycle + " — request channels registered and adapter active on "
+                        + target + "; no Jade-client block/entity request capture (client evidence = C5).");
+        EvidenceItem visibleBehavior = EvidenceItem.notTested(
+                "No Jade-client tooltip/provider-value observation is checked in.");
+        EvidenceItem threading = family == RuntimePlatform.FOLIA
+                ? EvidenceItem.passed(CI_RUN + ": " + lifecycle
+                        + " — Folia threading audit and structural region-ownership fixes checked in"
+                        + " (docs/FOLIA_THREADING_AUDIT.md); no Jade-client concurrency observation"
+                        + " (client evidence = C5).")
+                : EvidenceItem.notTested(
+                        "No dedicated concurrent request or region-ownership stress evidence is checked in.");
+        EvidenceRecord evidence = new EvidenceRecord(
+                build, artifact, startup, shutdown, handshake, requests, visibleBehavior, threading);
+        entries.add(new RegistryEntry(
+                new SupportTuple(ArtifactKind.PAPER_FAMILY, family, version, javaFloor), evidence));
     }
 
     private static void addPaper(List<RegistryEntry> entries, String version, int javaFloor) {

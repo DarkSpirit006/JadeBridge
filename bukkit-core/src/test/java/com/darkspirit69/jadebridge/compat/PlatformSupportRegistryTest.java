@@ -124,17 +124,31 @@ class PlatformSupportRegistryTest {
     }
 
     @Test
-    void currentRegistryContainsExactlyFifteenPaperFamilyEntries() {
+    void currentRegistryContainsExactlyThirtyEightQualifiedFamilyEntries() {
         PlatformSupportRegistry registry = PlatformSupportRegistry.current();
-        Set<String> expectedVersions = Set.of(
+        Set<String> paperVersions = Set.of(
                 "1.21", "1.21.1", "1.21.3", "1.21.4", "1.21.5", "1.21.6", "1.21.7",
                 "1.21.8", "1.21.9", "1.21.10", "1.21.11", "26.1.2", "26.2", "26.3", "26.4");
+        Set<String> foliaVersions = Set.of(
+                "1.21.4", "1.21.5", "1.21.6", "1.21.8", "1.21.11", "26.1.2", "26.2", "26.3");
 
-        assertEquals(15, registry.entries().size());
+        assertEquals(38, registry.entries().size());
+        assertTrue(registry.entries().stream()
+                .allMatch(entry -> entry.tuple().artifactKind() == ArtifactKind.PAPER_FAMILY));
         assertTrue(registry.entries().stream()
                 .allMatch(entry -> entry.tuple().family() == RuntimePlatform.PAPER
-                        && entry.tuple().artifactKind() == ArtifactKind.PAPER_FAMILY));
-        assertEquals(expectedVersions, registry.entries().stream()
+                        || entry.tuple().family() == RuntimePlatform.PURPUR
+                        || entry.tuple().family() == RuntimePlatform.FOLIA));
+        assertEquals(paperVersions, registry.entries().stream()
+                .filter(entry -> entry.tuple().family() == RuntimePlatform.PAPER)
+                .map(entry -> entry.tuple().minecraftVersion())
+                .collect(Collectors.toSet()));
+        assertEquals(paperVersions, registry.entries().stream()
+                .filter(entry -> entry.tuple().family() == RuntimePlatform.PURPUR)
+                .map(entry -> entry.tuple().minecraftVersion())
+                .collect(Collectors.toSet()));
+        assertEquals(foliaVersions, registry.entries().stream()
+                .filter(entry -> entry.tuple().family() == RuntimePlatform.FOLIA)
                 .map(entry -> entry.tuple().minecraftVersion())
                 .collect(Collectors.toSet()));
     }

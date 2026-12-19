@@ -62,6 +62,39 @@ public final class AdapterSelector {
         return Optional.empty();
     }
 
+    /**
+     * Registry-gated derivative-family selection for the universal bootstrap's fallback path.
+     * The exact Paper-lane {@link #select} contract is unchanged; Purpur and Folia cells are
+     * selected only when {@link com.darkspirit69.jadebridge.compat.PlatformSupportRegistry}
+     * allows the exact (family, Minecraft version, Java) tuple. Every other family, version,
+     * and Java combination fails closed with no tuple.
+     */
+    public static Optional<AdapterSelection> selectQualified(
+            String minecraftVersion,
+            String serverName,
+            String serverVersion,
+            int javaFeature) {
+        ServerPlatform platform = ServerPlatform.detect(serverName, serverVersion);
+        com.darkspirit69.jadebridge.compat.RuntimePlatform family = switch (platform) {
+            case PURPUR -> com.darkspirit69.jadebridge.compat.RuntimePlatform.PURPUR;
+            case FOLIA -> com.darkspirit69.jadebridge.compat.RuntimePlatform.FOLIA;
+            default -> null;
+        };
+        if (family == null) {
+            return Optional.empty();
+        }
+        if (!com.darkspirit69.jadebridge.compat.PlatformSupportRegistry.current()
+                .allows(family, minecraftVersion, javaFeature)) {
+            return Optional.empty();
+        }
+        // Resolve the exact adapter and Java floor through the unchanged Paper-lane catalogue,
+        // then re-tag the selection with the running derivative family.
+        return select(minecraftVersion, "Paper", "Paper " + minecraftVersion, javaFeature)
+                .map(paperLane -> new AdapterSelection(
+                        paperLane.minecraftVersion(), platform, paperLane.minimumJava(),
+                        paperLane.implementationClass()));
+    }
+
     private static boolean is26Target(String minecraftVersion) {
         return "26.1.2".equals(minecraftVersion) || "26.2".equals(minecraftVersion)
                 || "26.3".equals(minecraftVersion) || "26.4".equals(minecraftVersion);
@@ -90,7 +123,10 @@ public final class AdapterSelector {
         }
         return "No experimental JadeBridge adapter for Minecraft " + minecraftVersion + " on "
                 + platform + ". Selectable combinations are 1.21, 1.21.1, and 1.21.3 through 1.21.11 Paper/Java 21+, "
-                + "and 26.1.2, 26.2, 26.3, and 26.4 Paper/Java 25+. Jade client handshakes, "
+                + "and 26.1.2, 26.2, 26.3, and 26.4 Paper/Java 25+; qualified derivative cells are "
+                + "Purpur (those same 15 versions, same Java floors) and Folia (1.21.4, 1.21.5, 1.21.6, "
+                + "1.21.8, 1.21.11, 26.1.2, 26.2, and 26.3 — no Folia 26.4), selected only through the "
+                + "exact registry tuples. Jade client handshakes, "
                 + "requests, and tooltips remain unverified.";
     }
 }

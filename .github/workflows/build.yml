@@ -311,3 +311,317 @@ jobs:
             build/smoke/**/runtime-evidence.txt
           if-no-files-found: warn
           retention-days: 7
+
+  # Separate derivative-fixture boot matrix, parallel to the build job. It builds its
+  # own reproducible universal JAR (the build job proves byte-reproducibility), boots
+  # each pinned Purpur/Folia fixture with the adapter active, and uploads NOTHING on
+  # success — the only success artifact in this workflow remains the build job's single
+  # plugin-jars-<sha256> upload. On failure it logs only, with short retention.
+  derivative-smoke:
+    name: derivative-smoke (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: purpur-1.21
+            family: PURPUR
+            fixture: Purpur/purpur-1.21-2284.jar
+            fixture_sha256: 12885008efdc4777eba85e4ec3e35f6b916ccbbb168a4453506b4596e028abcb
+            mojang: Mojang/mojang_1.21.jar
+            minecraft: '1.21'
+            java: '21'
+            paper_provenance: paper-1.21-130.jar sha256 ab9bb1afc3cea6978a0c03ce8448aa654fe8a9c4dddf341e7cbda1b0edaa73f5
+          - name: purpur-1.21.1
+            family: PURPUR
+            fixture: Purpur/purpur-1.21.1-2329.jar
+            fixture_sha256: 30403cf54f981f16e1403f172645e82d3e4a59ad6c9f1d8e98df99edb1f8ae4c
+            mojang: Mojang/mojang_1.21.1.jar
+            minecraft: '1.21.1'
+            java: '21'
+            paper_provenance: paper-1.21.1-133.jar sha256 39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9
+          - name: purpur-1.21.3
+            family: PURPUR
+            fixture: Purpur/purpur-1.21.3-2358.jar
+            fixture_sha256: 445acfeead6380a533b45e75f0703a2668f5a976b9d65d477a0307d7032be56e
+            mojang: Mojang/mojang_1.21.3.jar
+            minecraft: '1.21.3'
+            java: '21'
+            paper_provenance: paper-1.21.3-83.jar sha256 87e973e1d338e869e7fdbc4b8fadc1579d7bb0246a0e0cf6e5700ace6c8bc17e
+          - name: purpur-1.21.4
+            family: PURPUR
+            fixture: Purpur/purpur-1.21.4-2416.jar
+            fixture_sha256: 5d5e7fbac52581f468768260a6ca3fa5879dcb7839ecf2bfbba342a1c639793d
+            mojang: Mojang/mojang_1.21.4.jar
+            minecraft: '1.21.4'
+            java: '21'
+            paper_provenance: paper-1.21.4-232.jar sha256 5ee4f542f628a14c644410b08c94ea42e772ef4d29fe92973636b6813d4eaffc
+          - name: purpur-1.21.5
+            family: PURPUR
+            fixture: Purpur/purpur-1.21.5-2450.jar
+            fixture_sha256: 2a2fd9b54d21a7bb6101afbe7c940fb286372e1a52c6dcfab209509ed558999d
+            mojang: Mojang/mojang_1.21.5.jar
+            minecraft: '1.21.5'
+            java: '21'
+            paper_provenance: paper-1.21.5-114.jar sha256 2ae6ae22adf417699746e0f89fc2ef6cb6ee050a5f6608cee58f0535d60b509e
+          - name: purpur-1.21.6
+            family: PURPUR
+            fixture: Purpur/purpur-1.21.6-2465.jar
+            fixture_sha256: 65d7d50c226c20ebdbfebd0eb6a48fcfa712d6cc07cb39f7943f328ec495691c
+            mojang: Mojang/mojang_1.21.6.jar
+            minecraft: '1.21.6'
+            java: '21'
+            paper_provenance: paper-1.21.6-48.jar sha256 35e2dfa66b3491b9d2f0bb033679fa5aca1e1fdf097e7a06a80ce8afeda5c214
+          - name: purpur-1.21.7
+            family: PURPUR
+            fixture: Purpur/purpur-1.21.7-2477.jar
+            fixture_sha256: 35ad2632e17f1d0e78496e61074b71e23d3180e6eb8f5c3fa978909b681c043e
+            mojang: Mojang/mojang_1.21.7.jar
+            minecraft: '1.21.7'
+            java: '21'
+            paper_provenance: paper-1.21.7-32.jar sha256 83838188699cb2837e55b890fb1a1d39ad0710285ed633fbf9fc14e9f47ce078
+          - name: purpur-1.21.8
+            family: PURPUR
+            fixture: Purpur/purpur-1.21.8-2497.jar
+            fixture_sha256: dd7b227f2555601c39cec091df678275f0a81fa7ed68ce954ec4924bb4575c46
+            mojang: Mojang/mojang_1.21.8.jar
+            minecraft: '1.21.8'
+            java: '21'
+            paper_provenance: paper-1.21.8-60.jar sha256 8de7c52c3b02403503d16fac58003f1efef7dd7a0256786843927fa92ee57f1e
+          - name: purpur-1.21.9
+            family: PURPUR
+            fixture: Purpur/purpur-1.21.9-2505.jar
+            fixture_sha256: 53cd77c09870120fe74d4808ba54dd22c95b1f177d4e9db03ec1a6d0c43bafbd
+            mojang: Mojang/mojang_1.21.9.jar
+            minecraft: '1.21.9'
+            java: '21'
+            paper_provenance: paper-1.21.9-59.jar sha256 aec002e77c7566e49494fdf05430b96078ffd1d7430e652d4f338fef951e7a10
+          - name: purpur-1.21.10
+            family: PURPUR
+            fixture: Purpur/purpur-1.21.10-2535.jar
+            fixture_sha256: 4159783677b08b6395782e6150cb28646c70ed988b7948c09e01aa5a5e90f548
+            mojang: Mojang/mojang_1.21.10.jar
+            minecraft: '1.21.10'
+            java: '21'
+            paper_provenance: paper-1.21.10-130.jar sha256 158703f75a26f842ea656b3dc6d75bf3d1ec176b97a2c36384d0b80b3871af53
+          - name: purpur-1.21.11
+            family: PURPUR
+            fixture: Purpur/purpur-1.21.11-2568.jar
+            fixture_sha256: ee199511bf0a970ee8459fe3a351703fec37293f00bc2de1c5cb746c7e4acc34
+            mojang: Mojang/mojang_1.21.11.jar
+            minecraft: '1.21.11'
+            java: '21'
+            paper_provenance: paper-1.21.11-133.jar sha256 2b1e11c038d4ea44d7932c3bbd00c41b120f7e5b7824dd008fdc4dd18e5e8db1
+          - name: purpur-26.1.2
+            family: PURPUR
+            fixture: Purpur/purpur-26.1.2-2592.jar
+            fixture_sha256: d88e3826a7f3ad3cb4b07be02fc732ba732bf1a1b113d96b605e9f8d1d119608
+            mojang: Mojang/mojang_26.1.2.jar
+            minecraft: '26.1.2'
+            java: '25'
+            paper_provenance: paper-26.1.2-74.jar sha256 1d70b1dab9cf4a6de615209a536f3a45a2186240253c428213ce2188ab95e5f7
+          - name: purpur-26.2
+            family: PURPUR
+            fixture: Purpur/purpur-26.2-2633.jar
+            fixture_sha256: 41f7c0535c1cec47ede48d25c8d9bd7f053d4dc44f87293e5a007314dbcfc32c
+            mojang: Mojang/mojang_26.2.jar
+            minecraft: '26.2'
+            java: '25'
+            paper_provenance: paper-26.2-135.jar sha256 ef3dbc68b013deafdbbee3bebf1ba351671ebcda94a8f136809b7532d5ba2fe1
+          - name: purpur-26.3
+            family: PURPUR
+            fixture: Purpur/purpur-26.3-2662.jar
+            fixture_sha256: 7de4b76859d6611764c250833d5f658166f8a756440c01a27904d2400cf7a1d3
+            mojang: Mojang/mojang_26.3.jar
+            minecraft: '26.3'
+            java: '25'
+            paper_provenance: paper-26.3-277.jar sha256 7b1ede07ecd07adea3b6fa1f6438a4e05c9ad7884306f9f91529e702be66c425
+          - name: purpur-26.4
+            family: PURPUR
+            fixture: Purpur/purpur-26.4-2665.jar
+            fixture_sha256: 73fc943a9bd8aaa5d9c5572310abccb06f4eef12a1e173d34be5d3bb4eeb1a77
+            mojang: Mojang/mojang_26.4.jar
+            minecraft: '26.4'
+            java: '25'
+            paper_provenance: paper-26.4-67.jar sha256 ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215
+          - name: folia-1.21.4
+            family: FOLIA
+            fixture: Folia/folia-1.21.4-6.jar
+            fixture_sha256: dcf2333211c1468c8eddc482bc8549600818cc661a709124a79c752f8fa2ac3a
+            mojang: Mojang/mojang_1.21.4.jar
+            minecraft: '1.21.4'
+            java: '21'
+            paper_provenance: paper-1.21.4-232.jar sha256 5ee4f542f628a14c644410b08c94ea42e772ef4d29fe92973636b6813d4eaffc
+          - name: folia-1.21.5
+            family: FOLIA
+            fixture: Folia/folia-1.21.5-12.jar
+            fixture_sha256: ebeb8f2f9e97fd972c89ebc276bc547c6194c6542d3a1884e3cfef7228f69cdb
+            mojang: Mojang/mojang_1.21.5.jar
+            minecraft: '1.21.5'
+            java: '21'
+            paper_provenance: paper-1.21.5-114.jar sha256 2ae6ae22adf417699746e0f89fc2ef6cb6ee050a5f6608cee58f0535d60b509e
+          - name: folia-1.21.6
+            family: FOLIA
+            fixture: Folia/folia-1.21.6-6.jar
+            fixture_sha256: 917a8abaa542c1d0ef0e969693e227a7bfe1c42e671aaa806309e00a64efc234
+            mojang: Mojang/mojang_1.21.6.jar
+            minecraft: '1.21.6'
+            java: '21'
+            paper_provenance: paper-1.21.6-48.jar sha256 35e2dfa66b3491b9d2f0bb033679fa5aca1e1fdf097e7a06a80ce8afeda5c214
+          - name: folia-1.21.8
+            family: FOLIA
+            fixture: Folia/folia-1.21.8-6.jar
+            fixture_sha256: 233843cfd5001b6f658fcab549178d694cc37f0277d004ea295de0a94c57278f
+            mojang: Mojang/mojang_1.21.8.jar
+            minecraft: '1.21.8'
+            java: '21'
+            paper_provenance: paper-1.21.8-60.jar sha256 8de7c52c3b02403503d16fac58003f1efef7dd7a0256786843927fa92ee57f1e
+          - name: folia-1.21.11
+            family: FOLIA
+            fixture: Folia/folia-1.21.11-14.jar
+            fixture_sha256: f52c408490a0225611e67907a3ca19f7e6da2c6bc899e715d5f46844e7103c39
+            mojang: Mojang/mojang_1.21.11.jar
+            minecraft: '1.21.11'
+            java: '21'
+            paper_provenance: paper-1.21.11-133.jar sha256 2b1e11c038d4ea44d7932c3bbd00c41b120f7e5b7824dd008fdc4dd18e5e8db1
+          - name: folia-26.1.2
+            family: FOLIA
+            fixture: Folia/folia-26.1.2-8.jar
+            fixture_sha256: 607afd1c3320008e1ffd2eaee6780ace4419d5f8c527b75e79f259be79ebf57b
+            mojang: Mojang/mojang_26.1.2.jar
+            minecraft: '26.1.2'
+            java: '25'
+            paper_provenance: paper-26.1.2-74.jar sha256 1d70b1dab9cf4a6de615209a536f3a45a2186240253c428213ce2188ab95e5f7
+          - name: folia-26.2
+            family: FOLIA
+            fixture: Folia/folia-26.2-7.jar
+            fixture_sha256: 128a634192261cd38bb4a5dc54075018a0f896fd6c6f529e37dca6e99e32b3b3
+            mojang: Mojang/mojang_26.2.jar
+            minecraft: '26.2'
+            java: '25'
+            paper_provenance: paper-26.2-135.jar sha256 ef3dbc68b013deafdbbee3bebf1ba351671ebcda94a8f136809b7532d5ba2fe1
+          - name: folia-26.3
+            family: FOLIA
+            fixture: Folia/folia-26.3-31.jar
+            fixture_sha256: c6c4db65d72cad13f3c6b3ebb994298c787db4b71e849ce44153876b349a086e
+            mojang: Mojang/mojang_26.3.jar
+            minecraft: '26.3'
+            java: '25'
+            paper_provenance: paper-26.3-277.jar sha256 7b1ede07ecd07adea3b6fa1f6438a4e05c9ad7884306f9f91529e702be66c425
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # PRs build the exact HEAD commit, not the merge preview
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - uses: gradle/actions/wrapper-validation@v6
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Build universal JAR (reproducible lane)
+        env:
+          BUILD_VERSION: ${{ github.event_name == 'pull_request' && format('pr.{0}', github.event.pull_request.number) || '' }}
+        run: |
+          set -euo pipefail
+          if [ -n "$BUILD_VERSION" ]; then
+            bash ./gradlew :universalJar "-Pversion=$BUILD_VERSION"
+          else
+            bash ./gradlew :universalJar
+          fi
+          jar=build/universal/JadeBridge-universal.jar
+          test -s "$jar"
+          echo "universal_jar_sha256=$(sha256sum "$jar" | awk '{print $1}')" >> "$GITHUB_ENV"
+
+      - name: Fetch pinned derivative and Mojang smoke JARs from GitHub
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo_dir="$RUNNER_TEMP/paper-server-jars"
+          git clone --filter=blob:none --no-checkout --depth 1 \
+            https://github.com/DarkSpirit006/paper-server-jars.git "$repo_dir"
+          git -C "$repo_dir" checkout HEAD -- "${{ matrix.fixture }}" "${{ matrix.mojang }}"
+          cd "$repo_dir"
+          # The derivative fixture is pinned here by name and SHA-256. The smoke script
+          # then verifies the derivative jar's own META-INF/download-context (name and
+          # hash) against the supplied Mojang jar before boot; a mismatch blocks the cell
+          # with the exact discrepancy and never substitutes a fixture.
+          echo "${{ matrix.fixture_sha256 }}  ${{ matrix.fixture }}" | sha256sum --check --strict
+
+      - name: Run real derivative adapter smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Exported to GITHUB_ENV by the universal-JAR build step above.
+          EXPECTED_PLUGIN_SHA256="${universal_jar_sha256:?universal JAR hash missing}"
+          repo_dir="$RUNNER_TEMP/paper-server-jars"
+          plugin="$GITHUB_WORKSPACE/build/universal/JadeBridge-universal.jar"
+          actual_plugin_sha=$(sha256sum "$plugin" | awk '{print $1}')
+          [[ "$actual_plugin_sha" == "$EXPECTED_PLUGIN_SHA256" ]]
+          smoke_dir="$GITHUB_WORKSPACE/build/smoke/${{ matrix.name }}"
+          set +e
+          EULA_ACCEPTED=yes \
+          JAVA_BIN="$JAVA_HOME_${{ matrix.java }}_X64/bin/java" \
+          PAPER_SERVER_JAR="$repo_dir/${{ matrix.fixture }}" \
+          PAPERCLIP_MOJANG_JAR="$repo_dir/${{ matrix.mojang }}" \
+          EXPERIMENTAL_PLUGIN_JAR="$plugin" \
+          EXPECTED_MINECRAFT="${{ matrix.minecraft }}" \
+          EXPECTED_JAVA="${{ matrix.java }}" \
+          EXPECT_ADAPTER=active \
+          EXPECT_PLATFORM="${{ matrix.family }}" \
+          SMOKE_OUTPUT_DIR="$smoke_dir" \
+            ./scripts/smoke-experimental-paper.sh
+          smoke_status=$?
+          set -e
+          if [[ $smoke_status -ne 0 ]]; then
+            echo "::error title=Derivative smoke failure::${{ matrix.name }} (Minecraft ${{ matrix.minecraft }}, Java ${{ matrix.java }}, ${{ matrix.family }}) exited $smoke_status; see server log tail in this step."
+            if [[ -f "$smoke_dir/test-metadata.txt" ]]; then cat "$smoke_dir/test-metadata.txt"; fi
+            if [[ -f "$smoke_dir/server.log" ]]; then tail -n 160 "$smoke_dir/server.log"; else echo 'No server.log was created'; fi
+            {
+              echo "### Derivative smoke: ${{ matrix.name }} — FAIL (exit $smoke_status)"
+              echo '```text'
+              if [[ -f "$smoke_dir/test-metadata.txt" ]]; then cat "$smoke_dir/test-metadata.txt"; fi
+              if [[ -f "$smoke_dir/server.log" ]]; then tail -n 160 "$smoke_dir/server.log"; else echo 'server.log missing'; fi
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit "$smoke_status"
+          fi
+          if ! grep -Fq "plugin_jar_sha256=$EXPECTED_PLUGIN_SHA256" "$smoke_dir/test-metadata.txt"; then
+            echo 'Universal JAR hash mismatch in smoke metadata' >&2
+            exit 1
+          fi
+          {
+            echo "### Derivative smoke: ${{ matrix.name }} — PASS"
+            echo '```text'
+            echo "smoke_result=PASS"
+            echo "family=${{ matrix.family }}"
+            echo "minecraft=${{ matrix.minecraft }}"
+            echo "java=${{ matrix.java }}"
+            echo "fixture=${{ matrix.fixture }}"
+            echo "fixture_sha256=${{ matrix.fixture_sha256 }}"
+            echo "paper_provenance=${{ matrix.paper_provenance }} (provenance, not a Paper cell)"
+            echo "universal_jar_sha256=$EXPECTED_PLUGIN_SHA256"
+            echo 'jade_client_handshake=not tested (lifecycle smoke; not client-verified)'
+            cat "$smoke_dir/test-metadata.txt"
+            grep -E 'Starting minecraft server version|This server is running|MC: |Done \(|Experimental JadeBridge adapter active|adapter registered|adapter stopped|Experimental JadeBridge adapter shutdown completed|Stopping server' "$smoke_dir/server.log" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Derivative smoke PASS::${{ matrix.name }} (Minecraft ${{ matrix.minecraft }}, Java ${{ matrix.java }}, ${{ matrix.family }}) used universal JAR SHA-256 $EXPECTED_PLUGIN_SHA256; lifecycle only, no Jade-client test."
+
+      - name: Upload derivative smoke logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: derivative-smoke-logs-${{ matrix.name }}-${{ github.run_id }}
+          path: |
+            build/smoke/**/server.log
+            build/smoke/**/test-metadata.txt
+            build/smoke/**/paperclip-metadata.txt
+          if-no-files-found: warn
+          retention-days: 3

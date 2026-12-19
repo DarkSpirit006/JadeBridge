@@ -35,10 +35,12 @@ JadeBridge uses bStats to collect anonymous, aggregate plugin usage statistics. 
 
 One universal JAR embeds exact 26.1.2, 26.2, and 26.3 plugin payloads as nested resources, keeps
 26.4's direct adapter, and contains independent Paper adapters for Minecraft 1.21.0, 1.21.1,
-1.21.3, and 1.21.4–1.21.11. Minecraft 1.21.2 remains excluded. All 15 exact Paper cells in this
-matrix passed the current CI build/tests and startup/selection/loading/shutdown smoke on the same
-JAR. This is lifecycle evidence only: no Jade client handshake, request, provider decode,
-or tooltip has been verified. See [`JADE_CLIENT_VALIDATION.md`](docs/JADE_CLIENT_VALIDATION.md) for the manual client protocol/tooltip procedure.
+1.21.3, and 1.21.4–1.21.11. Minecraft 1.21.2 remains excluded. The registry qualifies 38 exact
+cells — 15 Paper, 15 Purpur, and 8 Folia (there is no Folia 26.4) — and all of the
+38 qualified cells passed their CI build/tests and startup/selection/loading/shutdown smoke on
+the same JAR (lifecycle smoke; not client-verified). This is lifecycle evidence only: no Jade
+client handshake, request, provider decode, or tooltip has been verified. See
+[`JADE_CLIENT_VALIDATION.md`](docs/JADE_CLIENT_VALIDATION.md) for the manual client protocol/tooltip procedure.
 
 | Target ID | Minecraft | Exact Paper smoke fixture | Jade protocol era | Java |
 | --- | --- | --- | --- | --- |
@@ -64,11 +66,17 @@ is that JAR's SHA-256. None of the smoke cases used a Jade client. The adapters 
 selected provider subset, not full Jade provider parity; see
 [`PAPER_121_PROTOCOL_MATRIX.md`](docs/PAPER_121_PROTOCOL_MATRIX.md).
 
-At startup, each target implementation validates the exact Minecraft version. The experimental bootstrap only selects Paper. The normal Paper descriptor now sets `folia-supported: false`, and the shared implementation fails closed on Purpur, Folia, Spigot, CraftBukkit, and unknown servers until those exact families are qualified.
+At startup, each target implementation validates the exact Minecraft version. The experimental bootstrap selects Paper directly and selects Purpur/Folia only through the registry's exact (family, version, Java) tuples. All descriptors set `folia-supported: true`, and the shared implementation fails closed on Spigot, CraftBukkit, unknown servers, and any family/version combination without a registry tuple.
 
 ### Other server families
 
-Purpur, Folia, Spigot, and CraftBukkit are not verified or advertised as supported. Folia scheduler calls in the implementation are not evidence of correct region ownership; no multi-region/concurrency run has been performed. These families need exact server builds, mapping/lifecycle work where required, and runtime/client tests.
+The 15 Purpur and 8 Folia cells are lifecycle-smoke qualified only: every claim for them is
+worded "lifecycle smoke; not client-verified", and no Jade client has run against them (client
+evidence is tracked separately in [`JADE_CLIENT_VALIDATION.md`](docs/JADE_CLIENT_VALIDATION.md)).
+Folia additionally requires the checked-in threading audit
+([`FOLIA_THREADING_AUDIT.md`](docs/FOLIA_THREADING_AUDIT.md)); scheduler calls in the
+implementation are not by themselves evidence of correct region ownership. Spigot and
+CraftBukkit remain fail-closed and are not verified or advertised as supported.
 
 ## Installation
 

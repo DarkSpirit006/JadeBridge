@@ -180,10 +180,14 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
         byte[] copy = bytes.clone();
         Runnable task = REQUEST_BLOCK.equals(channel)
                 ? () -> handleBlock(player, copy) : () -> handleEntity(player, copy);
-        if (Bukkit.isPrimaryThread()) {
+        // Region-safe dispatch: run inline when the current thread owns the player's region
+        // (the Paper main thread always does), otherwise schedule on the player's region
+        // scheduler. Bukkit.getScheduler().runTask throws UnsupportedOperationException on
+        // Folia, and Bukkit.isPrimaryThread() does not identify the owning region.
+        if (Bukkit.isOwnedByCurrentRegion(player)) {
             task.run();
         } else {
-            Bukkit.getScheduler().runTask(active, task);
+            player.getScheduler().run(active, schedulerTask -> task.run());
         }
     }
 
@@ -203,6 +207,11 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
             ServerPlayer player = ((CraftPlayer) bukkitPlayer).getHandle();
             var request = Jade15_1_5BlockRequestCodec.decode(bytes, player.serverLevel().registryAccess());
             BlockPos pos = request.hit().getBlockPos();
+            // Cross-region hover reads are refused before any block state or block-entity access.
+            if (!Bukkit.isOwnedByCurrentRegion(player.serverLevel().getWorld(),
+                    pos.getX() >> 4, pos.getZ() >> 4, 1)) {
+                return;
+            }
             boolean loaded = player.serverLevel().hasChunkAt(pos);
             if (!LegacyRequestPolicy.canReadBlock(pos.distToCenterSqr(player.position()),
                     player.blockInteractionRange(), loaded)) return;
@@ -240,6 +249,8 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
             var request = Jade15_1_5EntityRequestCodec.decode(bytes, player.serverLevel().registryAccess());
             Entity entity = player.serverLevel().getEntity(request.entityId());
             if (entity == null || entity.isRemoved()) return;
+            // Cross-region entity reads are refused before any entity field access.
+            if (!Bukkit.isOwnedByCurrentRegion(entity.getBukkitEntity())) return;
             if (request.partIndex() >= 0) {
                 if (!(entity instanceof EnderDragon dragon)
                         || request.partIndex() >= dragon.getSubEntities().length) return;

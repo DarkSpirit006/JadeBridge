@@ -60,9 +60,9 @@ class RuntimePlatformTest {
     }
 
     @Test
-    void registryAllowsOnlyTheFifteenPaperTuplesWithTheirJavaFloor() {
+    void registryAllowsExactlyThirtyEightTuplesWithTheirJavaFloors() {
         PlatformSupportRegistry registry = PlatformSupportRegistry.current();
-        assertEquals(15, registry.entries().size());
+        assertEquals(38, registry.entries().size());
         assertTrue(registry.allows(RuntimePlatform.PAPER, "1.21", 21));
         assertTrue(registry.allows(ArtifactKind.PAPER_FAMILY, RuntimePlatform.PAPER, "1.21", 21));
         assertFalse(registry.allows(ArtifactKind.BUKKIT_FAMILY, RuntimePlatform.SPIGOT, "1.21", 21));
@@ -73,8 +73,13 @@ class RuntimePlatformTest {
         assertFalse(registry.allows(RuntimePlatform.PAPER, "1.21.0", 21));
         assertFalse(registry.allows(RuntimePlatform.PAPER, "1.21.2", 25));
         assertFalse(registry.allows(RuntimePlatform.PAPER, "26.4.0", 25));
-        assertFalse(registry.allows(RuntimePlatform.PURPUR, "26.4", 25));
+        assertTrue(registry.allows(RuntimePlatform.PURPUR, "26.4", 25));
+        assertTrue(registry.allows(RuntimePlatform.PURPUR, "1.21", 21));
+        assertFalse(registry.allows(RuntimePlatform.PURPUR, "26.4", 24));
+        assertTrue(registry.allows(RuntimePlatform.FOLIA, "1.21.4", 21));
         assertFalse(registry.allows(RuntimePlatform.FOLIA, "26.4", 25));
+        assertFalse(registry.allows(RuntimePlatform.FOLIA, "1.21.7", 21));
+        assertFalse(registry.allows(RuntimePlatform.PURPUR, "99.9", 25));
         assertFalse(registry.allows(RuntimePlatform.SPIGOT, "26.4", 25));
         assertFalse(registry.allows(RuntimePlatform.CRAFTBUKKIT, "26.4", 25));
         assertFalse(registry.allows(RuntimePlatform.UNKNOWN, "26.4", 25));
