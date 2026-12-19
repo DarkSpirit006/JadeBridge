@@ -82,6 +82,33 @@ The Actions smoke step runs each target sequentially and exits on the first fail
 
 The separate `derivative-smoke` job runs parallel to the build job as a matrix of 23 cells: 15 Purpur fixtures (the same Minecraft versions as the Paper matrix) and 8 Folia fixtures (1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2, 26.3 — the fixture repository contains no Folia 26.4, and no jar is ever inferred). Each cell builds its own reproducible universal JAR, checks the fixture jar against its pinned SHA-256, lets the smoke verify the derivative jar's `META-INF/download-context` against the supplied Mojang jar, and runs `EXPECT_ADAPTER=active` with `EXPECT_PLATFORM=PURPUR` or `FOLIA`. Evidence rows per cell record the family, exact Minecraft version, fixture jar SHA-256, the underlying Paper build as separate provenance (provenance, not a Paper cell), and the result — all lifecycle smoke; not client-verified. On success the job uploads nothing (the workflow's single success artifact remains the build job's `plugin-jars-<sha256>`); on failure it prints the metadata and a 160-line server-log tail and uploads only logs, with three-day retention.
 
-## Manual Jade client handshake, request, and tooltip procedure
+**First green run: workflow run 204 (`a140b2b`, 2026-12-15) — all 23 cells PASS.** Universal JAR SHA-256 for that run: `a91b4dbe16b44a5cb25ac3948d3b511cfa45261e01d7dfcfb348786ac2add411` (single `plugin-jars-<sha256>` artifact). Every cell booted its pinned fixture with the adapter active; the Jade-client handshake was not tested (lifecycle smoke only). Fixture pins are authoritative in `docs/PLATFORM_SUPPORT_REGISTRY.md` and the `derivative-smoke` matrix.
+
+| Cell | Family | Minecraft | Java | Fixture jar | Result |
+| --- | --- | --- | --- | --- | --- |
+| folia-1.21.11 | Folia | 1.21.11 | 21 | `Folia/folia-1.21.11-14.jar` | PASS |
+| folia-1.21.4 | Folia | 1.21.4 | 21 | `Folia/folia-1.21.4-6.jar` | PASS |
+| folia-1.21.5 | Folia | 1.21.5 | 21 | `Folia/folia-1.21.5-12.jar` | PASS |
+| folia-1.21.6 | Folia | 1.21.6 | 21 | `Folia/folia-1.21.6-6.jar` | PASS |
+| folia-1.21.8 | Folia | 1.21.8 | 21 | `Folia/folia-1.21.8-6.jar` | PASS |
+| folia-26.1.2 | Folia | 26.1.2 | 25 | `Folia/folia-26.1.2-8.jar` | PASS |
+| folia-26.2 | Folia | 26.2 | 25 | `Folia/folia-26.2-7.jar` | PASS |
+| folia-26.3 | Folia | 26.3 | 25 | `Folia/folia-26.3-31.jar` | PASS |
+| purpur-1.21 | Purpur | 1.21 | 21 | `Purpur/purpur-1.21-2284.jar` | PASS |
+| purpur-1.21.1 | Purpur | 1.21.1 | 21 | `Purpur/purpur-1.21.1-2329.jar` | PASS |
+| purpur-1.21.10 | Purpur | 1.21.10 | 21 | `Purpur/purpur-1.21.10-2535.jar` | PASS |
+| purpur-1.21.11 | Purpur | 1.21.11 | 21 | `Purpur/purpur-1.21.11-2568.jar` | PASS |
+| purpur-1.21.3 | Purpur | 1.21.3 | 21 | `Purpur/purpur-1.21.3-2358.jar` | PASS |
+| purpur-1.21.4 | Purpur | 1.21.4 | 21 | `Purpur/purpur-1.21.4-2416.jar` | PASS |
+| purpur-1.21.5 | Purpur | 1.21.5 | 21 | `Purpur/purpur-1.21.5-2450.jar` | PASS |
+| purpur-1.21.6 | Purpur | 1.21.6 | 21 | `Purpur/purpur-1.21.6-2465.jar` | PASS |
+| purpur-1.21.7 | Purpur | 1.21.7 | 21 | `Purpur/purpur-1.21.7-2477.jar` | PASS |
+| purpur-1.21.8 | Purpur | 1.21.8 | 21 | `Purpur/purpur-1.21.8-2497.jar` | PASS |
+| purpur-1.21.9 | Purpur | 1.21.9 | 21 | `Purpur/purpur-1.21.9-2505.jar` | PASS |
+| purpur-26.1.2 | Purpur | 26.1.2 | 25 | `Purpur/purpur-26.1.2-2592.jar` | PASS |
+| purpur-26.2 | Purpur | 26.2 | 25 | `Purpur/purpur-26.2-2633.jar` | PASS |
+| purpur-26.3 | Purpur | 26.3 | 25 | `Purpur/purpur-26.3-2662.jar` | PASS |
+| purpur-26.4 | Purpur | 26.4 | 25 | `Purpur/purpur-26.4-2665.jar` | PASS |
+
 
 The reproducible, version-by-version manual profile table, provider expectations, server commands, and report template are maintained in [`JADE_CLIENT_VALIDATION.md`](JADE_CLIENT_VALIDATION.md). The run must use a Jade client matching the exact target, retain the JAR hashes and logs, and record handshake, block request, entity request, and visible tooltip separately. None of those client-visible stages has passed yet.
