@@ -373,9 +373,12 @@ def verifySharedAdapterParity = tasks.register('verifySharedAdapterParity') {
             [ref: ':compat-mc1_21_9', consumer: ':compat-mc1_21_10',
              root: 'com/darkspirit69/jadebridge/adapter/mc1_21_9'],
         ]
+        // Contributors compile the shared protocol subtree; byte-identical output proves the
+        // shared wire/registry code is era-independent (the adapter base itself compiles per
+        // era for type-checking only — the universal JAR always packs module 6's copy).
         ['1', '3', '4', '5', '8', '9', '10', '11'].each { suffix ->
             pairs << [ref: ':compat-mc1_21_6', consumer: ":compat-mc1_21_${suffix}",
-                      root: 'com/darkspirit69/jadebridge/adapter/mc1_21_6']
+                      root: 'com/darkspirit69/jadebridge/adapter/mc1_21_6/protocol']
         }
         def sha256 = { File f ->
             def md = java.security.MessageDigest.getInstance('SHA-256')

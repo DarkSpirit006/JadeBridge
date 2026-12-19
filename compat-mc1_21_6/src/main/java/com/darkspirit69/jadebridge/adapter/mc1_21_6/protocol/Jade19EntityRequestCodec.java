@@ -28,7 +28,8 @@ public class Jade19EntityRequestCodec {
             boolean showDetails = ByteBufCodecs.BOOL.decode(input);
             int entityId = ByteBufCodecs.VAR_INT.decode(input);
             int partIndex = ByteBufCodecs.VAR_INT.decode(input);
-            Vector3f hitVector = ByteBufCodecs.VECTOR3F.decode(input);
+            Object decodedHitVector = ByteBufCodecs.VECTOR3F.decode(input);
+            Vector3f hitVector = new Vector3f((org.joml.Vector3fc) decodedHitVector);
             if (entityId < 0) {
                 throw new IllegalArgumentException("Negative Jade entity id: " + entityId);
             }
