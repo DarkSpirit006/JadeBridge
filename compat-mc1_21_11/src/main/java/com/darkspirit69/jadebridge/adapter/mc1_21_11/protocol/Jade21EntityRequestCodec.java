@@ -1,7 +1,6 @@
 package com.darkspirit69.jadebridge.adapter.mc1_21_11.protocol;
 
 import io.netty.buffer.Unpooled;
-import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
@@ -43,27 +42,8 @@ public final class Jade21EntityRequestCodec {
             if (!Float.isFinite(hitVector.x()) || !Float.isFinite(hitVector.y()) || !Float.isFinite(hitVector.z())) {
                 throw new IllegalArgumentException("Non-finite Jade entity hit vector");
             }
-            int count = input.readVarInt();
-            if (count < 0 || count > MAX_PROVIDERS) {
-                throw new IllegalArgumentException("Invalid Jade entity provider count: " + count);
-            }
-            List<Integer> providerIndices = new ArrayList<>(count);
-            for (int index = 0; index < count; index++) {
-                int providerIndex = input.readVarInt();
-                if (providerIndex != MOB_GROWTH_PROVIDER_INDEX
-                        && providerIndex != STATUS_EFFECTS_PROVIDER_INDEX) {
-                    throw new IllegalArgumentException("Unknown Jade entity provider index: " + providerIndex);
-                }
-                if (providerIndices.contains(providerIndex)) {
-                    throw new IllegalArgumentException("Duplicate Jade entity provider index: " + providerIndex);
-                }
-                providerIndices.add(providerIndex);
-            }
-            if (input.isReadable()) {
-                throw new IllegalArgumentException("Trailing bytes in Jade request_entity payload");
-            }
             return new Request(showDetails, entityId, partIndex, hitVector, syncData,
-                    List.copyOf(providerIndices));
+                    EntityRequestWire.readProviders(input));
         } catch (RuntimeException e) {
             if (e instanceof IllegalArgumentException illegal) {
                 throw illegal;

@@ -1,5 +1,6 @@
 package com.darkspirit69.jadebridge.compat;
 
+import com.darkspirit69.jadebridge.util.ReflectiveFields;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,14 +27,14 @@ import org.jspecify.annotations.Nullable;
  * {@code src/target-shared/mc26_3-mc26_4} source tree: block-hit serialization,
  * loot-condition matching, and capability flags used by both 26.3 and 26.4.
  */
-public final class PlatformCompatSupport {
+public class PlatformCompatSupport {
 
-    private static final Field POOL_CONDITION = field(LootPool.class, "condition");
-    private static final Field ENTRY_CONDITION = field(LootPoolEntryContainer.class, "condition");
-    private static final Field TERMS = field(AnyOfCondition.class.getSuperclass(), "terms");
-    private static final Field NESTED_TABLES = field(NestedLootTable.class, "value");
+    private static final Field POOL_CONDITION = ReflectiveFields.field(LootPool.class, "condition");
+    private static final Field ENTRY_CONDITION = ReflectiveFields.field(LootPoolEntryContainer.class, "condition");
+    private static final Field TERMS = ReflectiveFields.field(AnyOfCondition.class.getSuperclass(), "terms");
+    private static final Field NESTED_TABLES = ReflectiveFields.field(NestedLootTable.class, "value");
 
-    private PlatformCompatSupport() {
+    PlatformCompatSupport() {
     }
 
     public static BlockHitResult readBlockHitResult(FriendlyByteBuf buf) {
@@ -69,7 +70,7 @@ public final class PlatformCompatSupport {
     public static List<LootTable> nestedLootTables(
             NestedLootTable nested,
             ReloadableServerRegistries.Holder lootRegistries) {
-        HolderSet<LootTable> tables = value(NESTED_TABLES, nested);
+        HolderSet<LootTable> tables = ReflectiveFields.value(NESTED_TABLES, nested);
         if (tables == null) {
             return List.of();
         }
@@ -86,7 +87,7 @@ public final class PlatformCompatSupport {
             return predicate != null && predicate.test(tool);
         }
         if (condition instanceof AnyOfCondition) {
-            HolderSet<LootItemCondition> terms = value(TERMS, condition);
+            HolderSet<LootItemCondition> terms = ReflectiveFields.value(TERMS, condition);
             if (terms != null) {
                 for (Holder<LootItemCondition> child : terms) {
                     if (isCorrectConditions(child.value(), tool)) {
@@ -100,32 +101,9 @@ public final class PlatformCompatSupport {
 
     @Nullable
     private static LootItemCondition conditionOf(@Nullable Field field, Object owner) {
-        Optional<Holder<LootItemCondition>> condition = value(field, owner);
+        Optional<Holder<LootItemCondition>> condition = ReflectiveFields.value(field, owner);
         return condition == null ? null
                 : condition.map((@NonNull Holder<LootItemCondition> holder) -> holder.value()).orElse(null);
     }
 
-    @Nullable
-    @SuppressWarnings("unchecked")
-    private static <T> T value(@Nullable Field field, Object owner) {
-        if (field == null) {
-            return null;
-        }
-        try {
-            return (T) field.get(owner);
-        } catch (ReflectiveOperationException e) {
-            return null;
-        }
-    }
-
-    @Nullable
-    private static Field field(Class<?> owner, String name) {
-        try {
-            Field field = owner.getDeclaredField(name);
-            field.setAccessible(true);
-            return field;
-        } catch (ReflectiveOperationException e) {
-            return null;
-        }
-    }
 }

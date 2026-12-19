@@ -21,6 +21,7 @@ paperweight.reobfArtifactConfiguration =
 sourceSets {
     main {
         java.srcDir rootProject.file('compat-mc1_21_9/src/main/java')
+        java.srcDir rootProject.file('compat-mc1_21_6/src/main/java')
     }
 }
 

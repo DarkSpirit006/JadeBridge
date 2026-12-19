@@ -5,7 +5,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** JDK-only admission and reach policy shared by the experimental 1.21 protocol adapters. */
-public final class LegacyRequestPolicyCore {
+public class LegacyRequestPolicyCore {
     public static final int MAX_PACKET_BYTES = 32 * 1024;
     public static final int REQUESTS_PER_SECOND = 20;
 

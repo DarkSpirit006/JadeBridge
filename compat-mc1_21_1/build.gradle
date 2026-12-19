@@ -12,6 +12,12 @@ java {
     toolchain.languageVersion = JavaLanguageVersion.of(21)
 }
 
+sourceSets {
+    main {
+        java.srcDir rootProject.file('compat-mc1_21_6/src/main/java')
+    }
+}
+
 paperweight.reobfArtifactConfiguration =
         io.papermc.paperweight.userdev.ReobfArtifactConfiguration.getMOJANG_PRODUCTION()
 

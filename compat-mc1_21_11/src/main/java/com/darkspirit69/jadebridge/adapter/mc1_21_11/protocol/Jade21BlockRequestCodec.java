@@ -1,7 +1,6 @@
 package com.darkspirit69.jadebridge.adapter.mc1_21_11.protocol;
 
 import io.netty.buffer.Unpooled;
-import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
@@ -35,25 +34,8 @@ public final class Jade21BlockRequestCodec {
             BlockHitResult hit = input.readBlockHitResult();
             ItemStack fakeBlock = ItemStack.OPTIONAL_STREAM_CODEC.decode(input);
             CompoundTag syncData = ByteBufCodecs.COMPOUND_TAG.decode(input);
-            int count = input.readVarInt();
-            if (count < 0 || count > MAX_PROVIDERS) {
-                throw new IllegalArgumentException("Invalid Jade block provider count: " + count);
-            }
-            List<Integer> providerIndices = new ArrayList<>(count);
-            for (int index = 0; index < count; index++) {
-                int providerIndex = input.readVarInt();
-                if (providerIndex != OBJECT_NAME_PROVIDER_INDEX && providerIndex != REDSTONE_PROVIDER_INDEX) {
-                    throw new IllegalArgumentException("Unknown Jade block provider index: " + providerIndex);
-                }
-                if (providerIndices.contains(providerIndex)) {
-                    throw new IllegalArgumentException("Duplicate Jade block provider index: " + providerIndex);
-                }
-                providerIndices.add(providerIndex);
-            }
-            if (input.isReadable()) {
-                throw new IllegalArgumentException("Trailing bytes in Jade request_block payload");
-            }
-            return new Request(showDetails, hit, fakeBlock, syncData, List.copyOf(providerIndices));
+            return new Request(showDetails, hit, fakeBlock, syncData,
+                    BlockRequestWire.readProviders(input, OBJECT_NAME_PROVIDER_INDEX, REDSTONE_PROVIDER_INDEX));
         } catch (IndexOutOfBoundsException e) {
             throw new IllegalArgumentException("Truncated Jade request_block payload", e);
         } catch (RuntimeException e) {

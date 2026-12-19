@@ -9,10 +9,10 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 
 /** Encodes the CompoundTag body of Jade 19.0.1 ReceiveDataPacket.CODEC. */
-public final class Jade19BlockResponseCodec {
+public class Jade19BlockResponseCodec {
     public static final String OBJECT_NAME_PROVIDER_ID = "jade:object_name";
 
-    private Jade19BlockResponseCodec() {
+    protected Jade19BlockResponseCodec() {
     }
 
     public static byte[] encode(RegistryAccess registryAccess, BlockPos position, String blockId,

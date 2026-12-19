@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Objects;
 
 /** Bounded JDK-only VarInt and UTF-8 primitives matching FriendlyByteBuf's wire forms. */
-final class WirePrimitives {
+public final class WirePrimitives {
     static final int MAX_PACKET_BYTES = 32 * 1024;
     static final int MAX_STRING_BYTES = 32_767;
     static final int MAX_BLOCKS = 4_096;
@@ -102,6 +102,25 @@ final class WirePrimitives {
         return List.copyOf(ids);
     }
 
+    /**
+     * Validates and decodes one length-prefixed UTF-8 string at {@code cursor} without
+     * advancing it; the caller advances by the decoded length. Shared with the legacy
+     * ping/handshake reader in compat-bootstrap.
+     */
+    public static String decodeUtf8(byte[] bytes, int cursor, int length) {
+        if (length < 0 || length > MAX_STRING_BYTES || length > bytes.length - cursor) {
+            throw new IllegalArgumentException("Invalid UTF-8 byte length: " + length);
+        }
+        try {
+            return StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes, cursor, length)).toString();
+        } catch (CharacterCodingException e) {
+            throw new IllegalArgumentException("Malformed UTF-8 string", e);
+        }
+    }
+
     static final class Reader {
         private final byte[] bytes;
         private int cursor;
@@ -155,19 +174,9 @@ final class WirePrimitives {
 
         String readUtf() {
             int length = readVarInt();
-            if (length < 0 || length > MAX_STRING_BYTES || length > bytes.length - cursor) {
-                throw new IllegalArgumentException("Invalid UTF-8 byte length: " + length);
-            }
-            try {
-                String value = StandardCharsets.UTF_8.newDecoder()
-                        .onMalformedInput(CodingErrorAction.REPORT)
-                        .onUnmappableCharacter(CodingErrorAction.REPORT)
-                        .decode(ByteBuffer.wrap(bytes, cursor, length)).toString();
-                cursor += length;
-                return value;
-            } catch (CharacterCodingException e) {
-                throw new IllegalArgumentException("Malformed UTF-8 string", e);
-            }
+            String value = decodeUtf8(bytes, cursor, length);
+            cursor += length;
+            return value;
         }
 
         void requireExhausted(String packetName) {

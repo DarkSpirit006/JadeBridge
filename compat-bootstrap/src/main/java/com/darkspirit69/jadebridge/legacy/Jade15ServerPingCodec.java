@@ -1,9 +1,6 @@
 package com.darkspirit69.jadebridge.legacy;
 
 import java.io.ByteArrayOutputStream;
-import java.nio.ByteBuffer;
-import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
@@ -108,20 +105,9 @@ public final class Jade15ServerPingCodec {
         }
     }
 
-    private static final class Reader {
-        private final byte[] bytes;
-        private int cursor;
-
+    private static final class Reader extends LegacyPingWire.Reader {
         private Reader(byte[] bytes) {
-            this.bytes = bytes;
-        }
-
-        private int readCount(int maximum, String label) {
-            int count = readVarInt();
-            if (count < 0 || count > maximum) {
-                throw new IllegalArgumentException("Invalid " + label + " count: " + count);
-            }
-            return count;
+            super(bytes, "server ping");
         }
 
         private List<String> readIds(String label) {
@@ -137,24 +123,7 @@ public final class Jade15ServerPingCodec {
             return List.copyOf(values);
         }
 
-        private String readUtf() {
-            int length = readVarInt();
-            if (length < 0 || length > MAX_STRING_BYTES || length > bytes.length - cursor) {
-                throw new IllegalArgumentException("Invalid UTF-8 byte length: " + length);
-            }
-            try {
-                String result = StandardCharsets.UTF_8.newDecoder()
-                        .onMalformedInput(CodingErrorAction.REPORT)
-                        .onUnmappableCharacter(CodingErrorAction.REPORT)
-                        .decode(ByteBuffer.wrap(bytes, cursor, length)).toString();
-                cursor += length;
-                return result;
-            } catch (CharacterCodingException e) {
-                throw new IllegalArgumentException("Malformed UTF-8 string", e);
-            }
-        }
-
-        private int readVarInt() {
+        int readVarInt() {
             int result = 0;
             for (int position = 0; position < 35; position += 7) {
                 if (cursor >= bytes.length) {
@@ -170,7 +139,7 @@ public final class Jade15ServerPingCodec {
         }
 
         private boolean isExhausted() {
-            return cursor == bytes.length;
+            return exhausted();
         }
     }
 }

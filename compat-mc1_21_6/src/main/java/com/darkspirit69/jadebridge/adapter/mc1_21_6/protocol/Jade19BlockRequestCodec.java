@@ -12,12 +12,12 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 
 /** Decoder for Jade 19.0.1 BlockAccessorImpl.SyncData and RequestBlockPacket.CODEC. */
-public final class Jade19BlockRequestCodec {
+public class Jade19BlockRequestCodec {
     public static final int OBJECT_NAME_PROVIDER_INDEX = 0;
     public static final int MAX_PROVIDERS = 256;
     public static final int MAX_PACKET_BYTES = 32 * 1024;
 
-    private Jade19BlockRequestCodec() {
+    protected Jade19BlockRequestCodec() {
     }
 
     public static Request decode(byte[] bytes, RegistryAccess registryAccess) {

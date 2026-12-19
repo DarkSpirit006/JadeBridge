@@ -11,14 +11,14 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.effect.MobEffectInstance;
 
 /** Encodes Jade 19.0.1 ReceiveDataPacket data for the implemented entity providers. */
-public final class Jade19EntityResponseCodec {
+public class Jade19EntityResponseCodec {
     public static final String MOB_GROWTH_PROVIDER_ID = "minecraft:mob_growth";
     public static final String STATUS_EFFECTS_PROVIDER_ID = "minecraft:potion_effects";
     public static final int MAX_EFFECTS = 256;
     private static final StreamCodec<RegistryFriendlyByteBuf, List<MobEffectInstance>> EFFECTS_CODEC =
             ByteBufCodecs.<RegistryFriendlyByteBuf, MobEffectInstance>list().apply(MobEffectInstance.STREAM_CODEC);
 
-    private Jade19EntityResponseCodec() {
+    protected Jade19EntityResponseCodec() {
     }
 
     /**

@@ -85,6 +85,11 @@ subprojects { sub ->
                 // tree compiled by both targets against their own server APIs.
                 java.srcDir rootProject.file('src/target-shared/mc26_3-mc26_4/java')
             }
+            if (target.id in ['mc26_1_2', 'mc26_2']) {
+                // Shared version-identical loot-condition helpers: one physical source
+                // tree compiled by both targets against their own server APIs.
+                java.srcDir rootProject.file('src/target-shared/mc26_1_2-mc26_2/java')
+            }
             resources.srcDirs = [
                 rootProject.file('src/main/resources'),
                 sub.file('src/main/resources'),
@@ -368,6 +373,10 @@ def verifySharedAdapterParity = tasks.register('verifySharedAdapterParity') {
             [ref: ':compat-mc1_21_9', consumer: ':compat-mc1_21_10',
              root: 'com/darkspirit69/jadebridge/adapter/mc1_21_9'],
         ]
+        ['1', '3', '4', '5', '8', '9', '10', '11'].each { suffix ->
+            pairs << [ref: ':compat-mc1_21_6', consumer: ":compat-mc1_21_${suffix}",
+                      root: 'com/darkspirit69/jadebridge/adapter/mc1_21_6']
+        }
         def sha256 = { File f ->
             def md = java.security.MessageDigest.getInstance('SHA-256')
             f.withInputStream { input ->
@@ -438,18 +447,25 @@ def universalJar = tasks.register('universalJar', Jar) {
     from({ mc264AdapterClass.get().destinationDirectory.get().asFile })
     // Exact-version Java 21 adapters compile separately against their target Paper server APIs.
     legacyAdapterCompileTasks.each { compileTask ->
-        from({ compileTask.get().destinationDirectory.get().asFile }) {
             def consumingProject = compileTask.get().path
-            if (consumingProject == ':compat-mc1_21_7:compileJava') {
-                // Paper1217Adapter extends the shared Paper1216Adapter sources; only the
-                // 1.21.6-compiled copy is packed (byte-proven identical by verifySharedAdapterParity).
-                exclude 'com/darkspirit69/jadebridge/adapter/mc1_21_6/**'
-            } else if (consumingProject == ':compat-mc1_21_10:compileJava') {
-                // Paper12110Adapter extends the shared Paper1219Adapter sources; only the
-                // 1.21.9-compiled copy is packed (byte-proven identical by verifySharedAdapterParity).
-                exclude 'com/darkspirit69/jadebridge/adapter/mc1_21_9/**'
+            from({ compileTask.get().destinationDirectory.get().asFile }) {
+                // Modules that compile a shared producer tree pack only the producer's
+                // copy of that tree (byte-proven identical by verifySharedAdapterParity).
+                if (consumingProject != ':compat-mc1_21_6:compileJava'
+                        && consumingProject in [
+                        ':compat-mc1_21_1:compileJava', ':compat-mc1_21_3:compileJava',
+                        ':compat-mc1_21_4:compileJava', ':compat-mc1_21_5:compileJava',
+                        ':compat-mc1_21_7:compileJava', ':compat-mc1_21_8:compileJava',
+                        ':compat-mc1_21_9:compileJava', ':compat-mc1_21_10:compileJava',
+                        ':compat-mc1_21_11:compileJava']) {
+                    exclude 'com/darkspirit69/jadebridge/adapter/mc1_21_6/**'
+                }
+                if (consumingProject == ':compat-mc1_21_10:compileJava') {
+                    // Paper12110Adapter extends the shared Paper1219Adapter sources; only the
+                    // 1.21.9-compiled copy is packed (byte-proven identical by verifySharedAdapterParity).
+                    exclude 'com/darkspirit69/jadebridge/adapter/mc1_21_9/**'
+                }
             }
-        }
     }
     embeddedTargetJars.each { targetId, targetJar ->
         from(targetJar) {

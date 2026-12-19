@@ -29,13 +29,11 @@ public class Paper1217Adapter extends Paper1216Adapter {
     public void onJoin(PlayerJoinEvent event) {
         super.onJoin(event);
     }
-
     @EventHandler
     @Override
     public void onChannelRegistered(PlayerRegisterChannelEvent event) {
         super.onChannelRegistered(event);
     }
-
     @EventHandler
     @Override
     public void onQuit(PlayerQuitEvent event) {
