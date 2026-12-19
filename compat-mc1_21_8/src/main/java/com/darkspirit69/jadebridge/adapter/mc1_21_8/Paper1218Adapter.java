@@ -46,6 +46,7 @@ public class Paper1218Adapter extends Paper1216Adapter {
         super.disable();
     }
 
+    @EventHandler
     @Override
     public void onQuit(PlayerQuitEvent event) {
         effectTimes.clearEntity(event.getPlayer().getUniqueId());
@@ -92,10 +93,5 @@ public class Paper1218Adapter extends Paper1216Adapter {
     @Override
     public void onChannelRegistered(PlayerRegisterChannelEvent event) {
         super.onChannelRegistered(event);
-    }
-    @EventHandler
-    @Override
-    public void onQuit(PlayerQuitEvent event) {
-        super.onQuit(event);
     }
 }
