@@ -312,6 +312,33 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+      - name: Report failing test cases as annotations
+        if: failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          # CI step logs are not retrievable through the API from restricted clients, so
+          # surface every failing test case as an annotation (readable via check-runs).
+          python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+          any_fail = False
+          for path in glob.glob('**/build/test-results/test/*.xml', recursive=True):
+              try:
+                  tree = ET.parse(path)
+              except Exception:
+                  continue
+              for tc in tree.getroot().iter('testcase'):
+                  for child in tc:
+                      if child.tag in ('failure', 'error'):
+                          any_fail = True
+                          msg = (child.get('message') or child.text or '')
+                          msg = ' '.join(msg.split())[:700]
+                          print(f"::error title=Failing test::{tc.get('classname')}.{tc.get('name')}: {msg}")
+          if not any_fail:
+              print('::error title=Failing test::gradle failed but no failing testcases were found in test XML (failure before tests ran?)')
+          PY
+
   # Separate derivative-fixture boot matrix, parallel to the build job. It builds its
   # own reproducible universal JAR (the build job proves byte-reproducibility), boots
   # each pinned Purpur/Folia fixture with the adapter active, and uploads NOTHING on
