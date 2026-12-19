@@ -1,7 +1,7 @@
 package com.darkspirit69.jadebridge.adapter.mc1_21_6;
 
+import com.darkspirit69.jadebridge.adapter.mc1_21_6.protocol.LegacyPingHandshakeRegistry;
 import com.darkspirit69.jadebridge.legacy.Jade16ServerPingCodec;
-import com.darkspirit69.jadebridge.legacy.LegacyPingHandshakeRegistryCore;
 import java.util.List;
 import java.util.Map;
 import org.bukkit.Bukkit;
@@ -16,9 +16,9 @@ import org.bukkit.plugin.messaging.Messenger;
  * only the outgoing ping encoding differs per era (Jade16ServerPingCodec by default).
  */
 public abstract class Paper1216PingAdapter extends Paper1216Adapter {
-    protected static final String SERVER_PING = LegacyPingHandshakeRegistryCore.SERVER_PING_CHANNEL;
+    protected static final String SERVER_PING = LegacyPingHandshakeRegistry.SERVER_PING_CHANNEL;
 
-    private final LegacyPingHandshakeRegistryCore pingHandshakes = new LegacyPingHandshakeRegistryCore();
+    private final LegacyPingHandshakeRegistry pingHandshakes = new LegacyPingHandshakeRegistry();
 
     @Override
     public void enable(JavaPlugin plugin) {
