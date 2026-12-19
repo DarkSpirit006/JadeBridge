@@ -80,6 +80,11 @@ subprojects { sub ->
                 // keep the established mc26_4 target JAR unchanged.
                 java.exclude '**/adapter/mc26_4/Paper264Adapter.java'
             }
+            if (target.id in ['mc26_3', 'mc26_4']) {
+                // Shared version-identical compatibility helpers: one physical source
+                // tree compiled by both targets against their own server APIs.
+                java.srcDir rootProject.file('src/target-shared/mc26_3-mc26_4/java')
+            }
             resources.srcDirs = [
                 rootProject.file('src/main/resources'),
                 sub.file('src/main/resources'),
@@ -347,6 +352,65 @@ def mc264TargetJar = project(':targets:mc26_4').tasks.named('shadowJar')
 def mc264UniversalClasses = project(':targets:mc26_4').tasks.named('compileUniversalClassesJava21')
 def mc264AdapterClass = project(':targets:mc26_4').tasks.named('compileUniversalPaper264Adapter')
 def legacyAdapterCompileTasks = legacyAdapterProjectPaths.collect { project(":${it}").tasks.named('compileJava') }
+
+// The 1.21.6/1.21.7 and 1.21.9/1.21.10 adapter pairs share byte-identical sources: the
+// higher version's module compiles the lower version's source tree, and the universal JAR
+// packs only the lower version's compiled copy. This check proves both compilations emit
+// byte-identical classes, so the single packed copy links safely on both server versions.
+def verifySharedAdapterParity = tasks.register('verifySharedAdapterParity') {
+    group = 'verification'
+    description = 'Proves the shared exact-version adapter sources compile to byte-identical classes in both consuming modules.'
+    dependsOn(legacyAdapterCompileTasks)
+    doLast {
+        def pairs = [
+            [ref: ':compat-mc1_21_6', consumer: ':compat-mc1_21_7',
+             root: 'com/darkspirit69/jadebridge/adapter/mc1_21_6'],
+            [ref: ':compat-mc1_21_9', consumer: ':compat-mc1_21_10',
+             root: 'com/darkspirit69/jadebridge/adapter/mc1_21_9'],
+        ]
+        def sha256 = { File f ->
+            def md = java.security.MessageDigest.getInstance('SHA-256')
+            f.withInputStream { input ->
+                def buffer = new byte[8192]
+                int read
+                while ((read = input.read(buffer)) > 0) {
+                    md.update(buffer, 0, read)
+                }
+            }
+            md.digest().collect { String.format('%02x', it) }.join()
+        }
+        def collectClasses = { File root ->
+            def classes = [:]
+            root.eachFileRecurse { file ->
+                if (file.isFile()) {
+                    classes[file.absolutePath.substring(root.absolutePath.length())] = file
+                }
+            }
+            classes
+        }
+        pairs.each { pair ->
+            def refRoot = new File(project(pair.ref).layout.buildDirectory.dir('classes/java/main').get().asFile, pair.root)
+            def consumerRoot = new File(project(pair.consumer).layout.buildDirectory.dir('classes/java/main').get().asFile, pair.root)
+            if (!refRoot.isDirectory() || !consumerRoot.isDirectory()) {
+                throw new GradleException("Missing shared adapter classes: ${refRoot} / ${consumerRoot}")
+            }
+            def refClasses = collectClasses(refRoot)
+            def consumerClasses = collectClasses(consumerRoot)
+            def missing = refClasses.keySet() - consumerClasses.keySet()
+            def extra = consumerClasses.keySet() - refClasses.keySet()
+            if (!missing.isEmpty() || !extra.isEmpty()) {
+                throw new GradleException("Shared adapter class set mismatch for ${pair.root}: missing=${missing}, extra=${extra}")
+            }
+            def mismatched = refClasses.keySet().findAll { path ->
+                sha256(refClasses[path]) != sha256(consumerClasses[path])
+            }
+            if (!mismatched.isEmpty()) {
+                throw new GradleException("Shared adapter bytecode differs between ${pair.ref} and ${pair.consumer} for: ${mismatched}")
+            }
+            logger.lifecycle("Shared adapter parity OK (${pair.ref} == ${pair.consumer}): ${refClasses.size()} classes under ${pair.root}")
+        }
+    }
+}
 def universalJar = tasks.register('universalJar', Jar) {
     group = 'build'
     description = 'Builds the universal Java 21 Bukkit bootstrap plus exact Paper 1.21 legacy adapters and 26.4 payload.'
@@ -355,7 +419,7 @@ def universalJar = tasks.register('universalJar', Jar) {
     preserveFileTimestamps = false
     reproducibleFileOrder = true
     dependsOn(bootstrapJar, mc264TargetJar, mc264UniversalClasses, mc264AdapterClass,
-            legacyAdapterCompileTasks, embeddedTargetJars.values())
+            legacyAdapterCompileTasks, verifySharedAdapterParity, embeddedTargetJars.values())
     from({ zipTree(bootstrapJar.get().archiveFile.get().asFile) }) {
         exclude 'META-INF/MANIFEST.MF'
     }
@@ -374,7 +438,18 @@ def universalJar = tasks.register('universalJar', Jar) {
     from({ mc264AdapterClass.get().destinationDirectory.get().asFile })
     // Exact-version Java 21 adapters compile separately against their target Paper server APIs.
     legacyAdapterCompileTasks.each { compileTask ->
-        from({ compileTask.get().destinationDirectory.get().asFile })
+        from({ compileTask.get().destinationDirectory.get().asFile }) {
+            def consumingProject = compileTask.get().path
+            if (consumingProject == ':compat-mc1_21_7:compileJava') {
+                // Paper1217Adapter extends the shared Paper1216Adapter sources; only the
+                // 1.21.6-compiled copy is packed (byte-proven identical by verifySharedAdapterParity).
+                exclude 'com/darkspirit69/jadebridge/adapter/mc1_21_6/**'
+            } else if (consumingProject == ':compat-mc1_21_10:compileJava') {
+                // Paper12110Adapter extends the shared Paper1219Adapter sources; only the
+                // 1.21.9-compiled copy is packed (byte-proven identical by verifySharedAdapterParity).
+                exclude 'com/darkspirit69/jadebridge/adapter/mc1_21_9/**'
+            }
+        }
     }
     embeddedTargetJars.each { targetId, targetJar ->
         from(targetJar) {

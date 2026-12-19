@@ -2,7 +2,6 @@ package com.darkspirit69.jadebridge.protocol;
 
 import com.darkspirit69.jadebridge.ResourceId;
 import java.io.ByteArrayOutputStream;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -35,10 +34,10 @@ public final class LegacyServerPingFrameCodec {
         }
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         WirePrimitives.writeUtf(output, packet.serverConfigJson());
-        writeBlockIds(output, packet.shearableBlockRegistryIds());
+        WirePrimitives.writeBlockIds(output, packet.shearableBlockRegistryIds());
         if (layout.providerLists) {
-            writeIds(output, packet.blockProviderIds());
-            writeIds(output, packet.entityProviderIds());
+            WirePrimitives.writeIds(output, packet.blockProviderIds());
+            WirePrimitives.writeIds(output, packet.entityProviderIds());
         }
         return WirePrimitives.finish(output, "Jade server_ping_v1");
     }
@@ -47,56 +46,11 @@ public final class LegacyServerPingFrameCodec {
         Objects.requireNonNull(layout, "layout");
         WirePrimitives.Reader input = new WirePrimitives.Reader(bytes, "Jade server_ping_v1");
         String config = input.readUtf();
-        List<Integer> blocks = readBlockIds(input);
-        List<ResourceId> blockProviders = layout.providerLists ? readIds(input, "block provider") : List.of();
-        List<ResourceId> entityProviders = layout.providerLists ? readIds(input, "entity provider") : List.of();
+        List<Integer> blocks = WirePrimitives.readBlockIds(input);
+        List<ResourceId> blockProviders = layout.providerLists ? WirePrimitives.readIds(input, "block provider") : List.of();
+        List<ResourceId> entityProviders = layout.providerLists ? WirePrimitives.readIds(input, "entity provider") : List.of();
         input.requireExhausted("Jade server_ping_v1");
         return new ServerPing(config, blocks, blockProviders, entityProviders);
-    }
-
-    private static void writeBlockIds(ByteArrayOutputStream output, List<Integer> ids) {
-        if (ids.size() > WirePrimitives.MAX_BLOCKS) {
-            throw new IllegalArgumentException("Too many shearable block IDs");
-        }
-        WirePrimitives.writeVarInt(output, ids.size());
-        for (int id : ids) {
-            if (id < 0) {
-                throw new IllegalArgumentException("Negative block registry ID: " + id);
-            }
-            WirePrimitives.writeVarInt(output, id);
-        }
-    }
-
-    private static List<Integer> readBlockIds(WirePrimitives.Reader input) {
-        int count = input.readCount(WirePrimitives.MAX_BLOCKS, "shearable block");
-        List<Integer> ids = new ArrayList<>(count);
-        for (int i = 0; i < count; i++) {
-            int id = input.readVarInt();
-            if (id < 0) {
-                throw new IllegalArgumentException("Negative block registry ID at index " + i);
-            }
-            ids.add(id);
-        }
-        return List.copyOf(ids);
-    }
-
-    private static void writeIds(ByteArrayOutputStream output, List<ResourceId> ids) {
-        if (ids.size() > WirePrimitives.MAX_PROVIDERS) {
-            throw new IllegalArgumentException("Too many provider IDs");
-        }
-        WirePrimitives.writeVarInt(output, ids.size());
-        for (ResourceId id : ids) {
-            WirePrimitives.writeUtf(output, id.toString());
-        }
-    }
-
-    private static List<ResourceId> readIds(WirePrimitives.Reader input, String label) {
-        int count = input.readCount(WirePrimitives.MAX_PROVIDERS, label);
-        List<ResourceId> ids = new ArrayList<>(count);
-        for (int i = 0; i < count; i++) {
-            ids.add(ResourceId.parse(input.readUtf()));
-        }
-        return List.copyOf(ids);
     }
 
     public record ServerPing(

@@ -6,6 +6,8 @@ import java.nio.CharBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 /** Bounded JDK-only VarInt and UTF-8 primitives matching FriendlyByteBuf's wire forms. */
@@ -52,6 +54,51 @@ final class WirePrimitives {
             throw new IllegalArgumentException("Oversized " + packetName + ": " + output.size());
         }
         return output.toByteArray();
+    }
+
+    static void writeBlockIds(ByteArrayOutputStream output, List<Integer> ids) {
+        if (ids.size() > MAX_BLOCKS) {
+            throw new IllegalArgumentException("Too many shearable block IDs");
+        }
+        writeVarInt(output, ids.size());
+        for (int id : ids) {
+            if (id < 0) {
+                throw new IllegalArgumentException("Negative block registry ID: " + id);
+            }
+            writeVarInt(output, id);
+        }
+    }
+
+    static List<Integer> readBlockIds(Reader input) {
+        int count = input.readCount(MAX_BLOCKS, "shearable block");
+        List<Integer> ids = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            int id = input.readVarInt();
+            if (id < 0) {
+                throw new IllegalArgumentException("Negative block registry ID at index " + i);
+            }
+            ids.add(id);
+        }
+        return List.copyOf(ids);
+    }
+
+    static void writeIds(ByteArrayOutputStream output, List<ResourceId> ids) {
+        if (ids.size() > MAX_PROVIDERS) {
+            throw new IllegalArgumentException("Too many provider IDs");
+        }
+        writeVarInt(output, ids.size());
+        for (ResourceId id : ids) {
+            writeUtf(output, id.toString());
+        }
+    }
+
+    static List<ResourceId> readIds(Reader input, String label) {
+        int count = input.readCount(MAX_PROVIDERS, label);
+        List<ResourceId> ids = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            ids.add(ResourceId.parse(input.readUtf()));
+        }
+        return List.copyOf(ids);
     }
 
     static final class Reader {

@@ -15,6 +15,15 @@ java {
 paperweight.reobfArtifactConfiguration =
         io.papermc.paperweight.userdev.ReobfArtifactConfiguration.getMOJANG_PRODUCTION()
 
+// Paper12110Adapter extends Paper1219Adapter: the byte-identical 1.21.9 sources are
+// compiled here against the 1.21.10 server API (verifySharedAdapterParity proves both
+// compilations emit byte-identical classes); the universal JAR packs only the 1.21.9 copy.
+sourceSets {
+    main {
+        java.srcDir rootProject.file('compat-mc1_21_9/src/main/java')
+    }
+}
+
 repositories {
     maven {
         name = 'PaperPublic'
@@ -69,4 +78,5 @@ def verifyLegacyAdapterBytecode = tasks.register('verifyLegacyAdapterBytecode') 
 
 tasks.named('check') {
     dependsOn(verifyLegacyAdapterBytecode)
+    dependsOn(':verifySharedAdapterParity')
 }

@@ -2,7 +2,6 @@ package com.darkspirit69.jadebridge.protocol;
 
 import com.darkspirit69.jadebridge.ResourceId;
 import java.io.ByteArrayOutputStream;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,9 +33,9 @@ public final class ServerHandshakeFrameCodec {
             WirePrimitives.writeUtf(output, entry.getKey().toString());
             writeGoldenPrimitive(output, entry.getValue());
         }
-        writeBlockIds(output, packet.shearableBlockRegistryIds());
-        writeIds(output, packet.blockProviderIds());
-        writeIds(output, packet.entityProviderIds());
+        WirePrimitives.writeBlockIds(output, packet.shearableBlockRegistryIds());
+        WirePrimitives.writeIds(output, packet.blockProviderIds());
+        WirePrimitives.writeIds(output, packet.entityProviderIds());
         return WirePrimitives.finish(output, "Jade server_handshake");
     }
 
@@ -51,9 +50,9 @@ public final class ServerHandshakeFrameCodec {
                 throw new IllegalArgumentException("Duplicate Jade config key: " + key);
             }
         }
-        List<Integer> blocks = readBlockIds(input);
-        List<ResourceId> blockProviders = readIds(input, "block provider");
-        List<ResourceId> entityProviders = readIds(input, "entity provider");
+        List<Integer> blocks = WirePrimitives.readBlockIds(input);
+        List<ResourceId> blockProviders = WirePrimitives.readIds(input, "block provider");
+        List<ResourceId> entityProviders = WirePrimitives.readIds(input, "entity provider");
         input.requireExhausted("Jade server_handshake");
         return new ServerHandshake(config, blocks, blockProviders, entityProviders);
     }
@@ -98,51 +97,6 @@ public final class ServerHandshakeFrameCodec {
             return (int) tag - 20;
         }
         throw new IllegalArgumentException("Unknown Jade primitive type: " + tag);
-    }
-
-    private static void writeBlockIds(ByteArrayOutputStream output, List<Integer> ids) {
-        if (ids.size() > WirePrimitives.MAX_BLOCKS) {
-            throw new IllegalArgumentException("Too many shearable block IDs");
-        }
-        WirePrimitives.writeVarInt(output, ids.size());
-        for (int id : ids) {
-            if (id < 0) {
-                throw new IllegalArgumentException("Negative block registry ID: " + id);
-            }
-            WirePrimitives.writeVarInt(output, id);
-        }
-    }
-
-    private static List<Integer> readBlockIds(WirePrimitives.Reader input) {
-        int count = input.readCount(WirePrimitives.MAX_BLOCKS, "shearable block");
-        List<Integer> ids = new ArrayList<>(count);
-        for (int i = 0; i < count; i++) {
-            int id = input.readVarInt();
-            if (id < 0) {
-                throw new IllegalArgumentException("Negative block registry ID at index " + i);
-            }
-            ids.add(id);
-        }
-        return List.copyOf(ids);
-    }
-
-    private static void writeIds(ByteArrayOutputStream output, List<ResourceId> ids) {
-        if (ids.size() > WirePrimitives.MAX_PROVIDERS) {
-            throw new IllegalArgumentException("Too many provider IDs");
-        }
-        WirePrimitives.writeVarInt(output, ids.size());
-        for (ResourceId id : ids) {
-            WirePrimitives.writeUtf(output, id.toString());
-        }
-    }
-
-    private static List<ResourceId> readIds(WirePrimitives.Reader input, String label) {
-        int count = input.readCount(WirePrimitives.MAX_PROVIDERS, label);
-        List<ResourceId> ids = new ArrayList<>(count);
-        for (int i = 0; i < count; i++) {
-            ids.add(ResourceId.parse(input.readUtf()));
-        }
-        return List.copyOf(ids);
     }
 
     public record ServerHandshake(

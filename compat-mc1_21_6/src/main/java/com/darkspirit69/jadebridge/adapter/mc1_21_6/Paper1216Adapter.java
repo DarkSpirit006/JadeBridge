@@ -47,7 +47,17 @@ import org.bukkit.plugin.messaging.Messenger;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 
 /** Paper 1.21.6 adapter for Jade 19.0.1 legacy server_handshake and request channels. */
-public final class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageListener {
+public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageListener {
+    /** Paper/Jade version label for log lines; the 1.21.7 subclass overrides it. */
+    protected String adapterLabel() {
+        return "Paper 1.21.6 Jade 19.0.1";
+    }
+
+    /** Jade version label for log lines; the 1.21.7 subclass overrides it. */
+    protected String jadeVersionLabel() {
+        return "19.0.1";
+    }
+
     private static final String SERVER_HANDSHAKE = LegacyHandshakeRegistry.SERVER_HANDSHAKE_CHANNEL;
     private static final String REQUEST_BLOCK = "jade:request_block";
     private static final String REQUEST_ENTITY = "jade:request_entity";
@@ -73,7 +83,7 @@ public final class Paper1216Adapter implements JadeAdapter, Listener, PluginMess
         for (Player player : Bukkit.getOnlinePlayers()) {
             sendServerHandshakeIfReady(player);
         }
-        plugin.getLogger().info("Paper 1.21.6 Jade 19.0.1 adapter registered; block object_name and entity mob_growth/potion_effects enabled.");
+        plugin.getLogger().info(adapterLabel() + " adapter registered; block object_name and entity mob_growth/potion_effects enabled.");
     }
 
     @Override
@@ -91,7 +101,7 @@ public final class Paper1216Adapter implements JadeAdapter, Listener, PluginMess
         handshakes.clear();
         requestPolicy.clear();
         plugin = null;
-        active.getLogger().info("Paper 1.21.6 Jade 19.0.1 adapter stopped; channels and listeners unregistered.");
+        active.getLogger().info(adapterLabel() + " adapter stopped; channels and listeners unregistered.");
     }
 
     @EventHandler
@@ -125,7 +135,7 @@ public final class Paper1216Adapter implements JadeAdapter, Listener, PluginMess
         Jade19ServerHandshakeCodec.ServerHandshake ping = new Jade19ServerHandshakeCodec.ServerHandshake(
                 Map.of(), List.of(), BLOCK_PROVIDERS, ENTITY_PROVIDERS);
         player.sendPluginMessage(plugin, SERVER_HANDSHAKE, Jade19ServerHandshakeCodec.encode(ping));
-        plugin.getLogger().info("Sent Jade 19.0.1 server_handshake to " + player.getName());
+        plugin.getLogger().info("Sent Jade " + jadeVersionLabel() + " server_handshake to " + player.getName());
     }
 
     @Override
@@ -254,7 +264,7 @@ public final class Paper1216Adapter implements JadeAdapter, Listener, PluginMess
         JavaPlugin active = plugin;
         if (active != null) {
             active.getLogger().log(Level.FINE,
-                    "Rejected malformed Jade 19.0.1 " + kind + " request from " + player.getName(), e);
+                    "Rejected malformed Jade " + jadeVersionLabel() + " " + kind + " request from " + player.getName(), e);
         }
     }
 

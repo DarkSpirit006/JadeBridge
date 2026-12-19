@@ -8,6 +8,7 @@ import com.darkspirit69.jadebridge.adapter.mc1_21_4.protocol.LegacyEntityProvide
 import com.darkspirit69.jadebridge.adapter.mc1_21_4.protocol.LegacyHandshakeRegistry;
 import com.darkspirit69.jadebridge.adapter.mc1_21_4.protocol.LegacyRequestPolicy;
 import com.darkspirit69.jadebridge.legacy.Jade17ServerHandshakeCodec;
+import com.darkspirit69.jadebridge.legacy.LegacyPluginMessageRouter;
 import com.darkspirit69.jadebridge.universal.JadeAdapter;
 import io.netty.buffer.Unpooled;
 import java.util.List;
@@ -129,19 +130,9 @@ public final class Paper1214Adapter implements JadeAdapter, Listener, PluginMess
 
     @Override
     public void onPluginMessageReceived(String channel, Player player, byte[] bytes) {
-        JavaPlugin active = plugin;
-        if (active == null || (!REQUEST_BLOCK.equals(channel) && !REQUEST_ENTITY.equals(channel))) {
-            return;
-        }
-        byte[] payload = bytes.clone();
-        Runnable work = REQUEST_BLOCK.equals(channel)
-                ? () -> handleBlockRequest(player, payload)
-                : () -> handleEntityRequest(player, payload);
-        if (Bukkit.isPrimaryThread()) {
-            work.run();
-        } else {
-            Bukkit.getScheduler().runTask(active, work);
-        }
+        LegacyPluginMessageRouter.route(plugin, channel, REQUEST_BLOCK, REQUEST_ENTITY, bytes,
+                (active, payload) -> handleBlockRequest(player, payload),
+                (active, payload) -> handleEntityRequest(player, payload));
     }
 
     private void handleBlockRequest(Player player, byte[] bytes) {
