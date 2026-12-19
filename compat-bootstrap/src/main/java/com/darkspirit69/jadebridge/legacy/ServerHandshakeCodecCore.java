@@ -15,7 +15,7 @@ import java.util.Objects;
  * The per-Jade-era codec classes keep only their era identity and inherit this
  * byte-identical encode/decode skeleton.
  */
-final class ServerHandshakeCodecCore {
+abstract class ServerHandshakeCodecCore {
     public static final int MAX_STRING_BYTES = 32_767;
     public static final int MAX_BLOCKS = 4_096;
     public static final int MAX_PROVIDERS = 256;
