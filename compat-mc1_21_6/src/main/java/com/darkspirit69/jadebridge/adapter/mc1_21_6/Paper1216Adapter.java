@@ -184,7 +184,7 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
             if (Bukkit.isOwnedByCurrentRegion(player)) {
                 work.run();
             } else {
-                player.getScheduler().run(active, schedulerTask -> work.run());
+                player.getScheduler().run(active, schedulerTask -> work.run(), null);
             }
         };
     }

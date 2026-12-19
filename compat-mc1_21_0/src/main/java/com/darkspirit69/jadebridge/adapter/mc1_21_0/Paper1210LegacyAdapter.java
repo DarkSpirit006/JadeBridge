@@ -187,7 +187,7 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
         if (Bukkit.isOwnedByCurrentRegion(player)) {
             task.run();
         } else {
-            player.getScheduler().run(active, schedulerTask -> task.run());
+            player.getScheduler().run(active, schedulerTask -> task.run(), null);
         }
     }
 
