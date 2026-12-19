@@ -1,9 +1,9 @@
 package com.darkspirit69.jadebridge.provider.entity;
 
+import com.darkspirit69.jadebridge.ResourceId;
 import com.darkspirit69.jadebridge.provider.EntityContext;
 import com.darkspirit69.jadebridge.provider.EntityDataProvider;
 import com.darkspirit69.jadebridge.util.Nms;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.animal.armadillo.Armadillo;
 import net.minecraft.world.entity.animal.chicken.Chicken;
 import net.minecraft.world.entity.animal.sniffer.Sniffer;
@@ -16,7 +16,7 @@ import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 public final class NextEntityDropProvider implements EntityDataProvider {
 
     public static final NextEntityDropProvider INSTANCE = new NextEntityDropProvider();
-    public static final Identifier ID = Identifier.withDefaultNamespace("next_entity_drop");
+    public static final ResourceId ID = ResourceId.withDefaultNamespace("next_entity_drop");
 
     private static final int MAX_TRACKED_TICKS = 24000 * 2;
 
@@ -24,7 +24,7 @@ public final class NextEntityDropProvider implements EntityDataProvider {
     }
 
     @Override
-    public Identifier id() {
+    public ResourceId id() {
         return ID;
     }
 

@@ -1,11 +1,11 @@
 package com.darkspirit69.jadebridge.provider.block;
 
+import com.darkspirit69.jadebridge.ResourceId;
 import com.darkspirit69.jadebridge.provider.BlockContext;
 import com.darkspirit69.jadebridge.provider.BlockDataProvider;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
 import org.jspecify.annotations.NonNull;
 
@@ -13,7 +13,7 @@ import org.jspecify.annotations.NonNull;
 public final class BrewingStandProvider implements BlockDataProvider {
 
     public static final BrewingStandProvider INSTANCE = new BrewingStandProvider();
-    public static final Identifier ID = Identifier.withDefaultNamespace("brewing_stand");
+    public static final ResourceId ID = ResourceId.withDefaultNamespace("brewing_stand");
 
     private record Data(int fuel, int time) {
         static final StreamCodec<ByteBuf, Data> CODEC = StreamCodec.composite(
@@ -28,7 +28,7 @@ public final class BrewingStandProvider implements BlockDataProvider {
     }
 
     @Override
-    public Identifier id() {
+    public ResourceId id() {
         return ID;
     }
 

@@ -1,10 +1,10 @@
 package com.darkspirit69.jadebridge.provider.entity;
 
+import com.darkspirit69.jadebridge.ResourceId;
 import com.darkspirit69.jadebridge.provider.EntityContext;
 import com.darkspirit69.jadebridge.provider.EntityDataProvider;
 import com.darkspirit69.jadebridge.util.Nms;
 import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.animal.frog.Tadpole;
 
@@ -15,13 +15,13 @@ import net.minecraft.world.entity.animal.frog.Tadpole;
 public final class MobGrowthProvider implements EntityDataProvider {
 
     public static final MobGrowthProvider INSTANCE = new MobGrowthProvider();
-    public static final Identifier ID = Identifier.withDefaultNamespace("mob_growth");
+    public static final ResourceId ID = ResourceId.withDefaultNamespace("mob_growth");
 
     private MobGrowthProvider() {
     }
 
     @Override
-    public Identifier id() {
+    public ResourceId id() {
         return ID;
     }
 

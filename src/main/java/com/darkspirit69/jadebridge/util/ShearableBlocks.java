@@ -28,35 +28,25 @@ import org.jspecify.annotations.Nullable;
  */
 public final class ShearableBlocks {
 
-    private static volatile List<Block> blocks = List.of();
-
-    private static final Field POOLS = field(LootTable.class, "pools");
-    private static final Field ENTRIES = field(LootPool.class, "entries");
-    private static final Field CHILDREN = field(AlternativesEntry.class.getSuperclass(), "children");
+    private static final Field POOLS = ReflectiveFields.field(LootTable.class, "pools");
+    private static final Field ENTRIES = ReflectiveFields.field(LootPool.class, "entries");
+    private static final Field CHILDREN = ReflectiveFields.field(AlternativesEntry.class.getSuperclass(), "children");
 
     private ShearableBlocks() {
     }
 
-    public static List<Block> get() {
-        return blocks;
-    }
-
-    public static void invalidate() {
-        blocks = List.of();
-    }
-
-    public static void compute(MinecraftServer server) {
+    public static List<Integer> compute(MinecraftServer server) {
         ItemStack shears = Items.SHEARS.getDefaultInstance();
         ReloadableServerRegistries.Holder lootRegistries = server.reloadableRegistries();
-        List<Block> result = new ArrayList<>();
+        List<Integer> result = new ArrayList<>();
         for (Block block : BuiltInRegistries.BLOCK) {
             Optional<ResourceKey<LootTable>> key = block.getLootTable();
             if (key.isPresent() && matches(lootRegistries.getLootTable(key.get()), lootRegistries, shears)) {
-                result.add(block);
+                result.add(BuiltInRegistries.BLOCK.getId(block));
             }
         }
-        result.add(Blocks.TRIPWIRE);
-        blocks = List.copyOf(result);
+        result.add(BuiltInRegistries.BLOCK.getId(Blocks.TRIPWIRE));
+        return List.copyOf(result);
     }
 
     private static boolean matches(
@@ -117,41 +107,18 @@ public final class ShearableBlocks {
     }
 
     private static List<LootPool> poolsOf(LootTable table) {
-        List<LootPool> pools = value(POOLS, table);
+        List<LootPool> pools = ReflectiveFields.value(POOLS, table);
         return pools == null ? List.of() : pools;
     }
 
     private static List<LootPoolEntryContainer> entriesOf(LootPool pool) {
-        List<LootPoolEntryContainer> entries = value(ENTRIES, pool);
+        List<LootPoolEntryContainer> entries = ReflectiveFields.value(ENTRIES, pool);
         return entries == null ? List.of() : entries;
     }
 
     private static List<LootPoolEntryContainer> childrenOf(LootPoolEntryContainer entry) {
-        List<LootPoolEntryContainer> children = value(CHILDREN, entry);
+        List<LootPoolEntryContainer> children = ReflectiveFields.value(CHILDREN, entry);
         return children == null ? List.of() : children;
     }
 
-    @Nullable
-    @SuppressWarnings("unchecked")
-    private static <T> T value(@Nullable Field field, Object owner) {
-        if (field == null) {
-            return null;
-        }
-        try {
-            return (T) field.get(owner);
-        } catch (ReflectiveOperationException e) {
-            return null;
-        }
-    }
-
-    @Nullable
-    private static Field field(Class<?> owner, String name) {
-        try {
-            Field field = owner.getDeclaredField(name);
-            field.setAccessible(true);
-            return field;
-        } catch (ReflectiveOperationException e) {
-            return null;
-        }
-    }
 }

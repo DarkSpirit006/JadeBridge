@@ -1,12 +1,14 @@
 package com.darkspirit69.jadebridge;
 
+import com.darkspirit69.jadebridge.session.SessionSettings;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import net.minecraft.resources.Identifier;
+import java.util.logging.Logger;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.plugin.java.JavaPlugin;
 
-public final class Settings {
+public final class Settings implements SessionSettings {
 
     private volatile boolean enabled = true;
     private volatile boolean debug;
@@ -14,9 +16,9 @@ public final class Settings {
     private volatile int blockRequestLimit = 20;
     private volatile int entityRequestLimit = 20;
     private volatile int positionDeviation = 21;
-    private volatile Map<Identifier, Object> configOverrides = Map.of();
+    private volatile Map<ResourceId, Object> configOverrides = Map.of();
 
-    public void load(JadeBridge plugin) {
+    public void load(JavaPlugin plugin) {
         plugin.reloadConfig();
         var config = plugin.getConfig();
         enabled = config.getBoolean("enabled", true);
@@ -25,21 +27,21 @@ public final class Settings {
         blockRequestLimit = clamp(config.getInt("rate-limit.block-requests", 20));
         entityRequestLimit = clamp(config.getInt("rate-limit.entity-requests", 20));
         positionDeviation = Math.max(0, config.getInt("max-position-deviation", 21));
-        configOverrides = readOverrides(config.getConfigurationSection("config-overrides"), plugin.getSLF4JLogger());
+        configOverrides = readOverrides(config.getConfigurationSection("config-overrides"), plugin.getLogger());
     }
 
     private static int clamp(int value) {
         return Math.max(1, value);
     }
 
-    private static Map<Identifier, Object> readOverrides(ConfigurationSection section, org.slf4j.Logger logger) {
+    private static Map<ResourceId, Object> readOverrides(ConfigurationSection section, Logger logger) {
         if (section == null) {
             return Map.of();
         }
-        Map<Identifier, Object> values = new LinkedHashMap<>();
+        Map<ResourceId, Object> values = new LinkedHashMap<>();
         for (String key : section.getKeys(false)) {
             try {
-                Identifier id = Identifier.parse(key);
+                ResourceId id = ResourceId.parse(key);
                 Object value = section.getValues(false).get(key);
                 if (value instanceof Boolean || value instanceof Number || value instanceof String) {
                     values.put(id, value);
@@ -47,7 +49,7 @@ public final class Settings {
                     throw new IllegalArgumentException("not a boolean, number or string");
                 }
             } catch (Exception e) {
-                logger.warn("Ignoring invalid config override '{}': {}", key, e.getMessage());
+                logger.warning("Ignoring invalid config override '" + key + "': " + e.getMessage());
             }
         }
         return Collections.unmodifiableMap(values);
@@ -81,7 +83,7 @@ public final class Settings {
         return positionDeviation;
     }
 
-    public Map<Identifier, Object> configOverrides() {
+    public Map<ResourceId, Object> configOverrides() {
         return configOverrides;
     }
 }

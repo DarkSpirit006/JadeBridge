@@ -1,17 +1,29 @@
 # Multi-Target Jade & Paper Compatibility
 
-JadeBridge implements the server half of Jade across multiple Minecraft 26.x releases. Every
-configured target compiles independently against its own Mojang-mapped Paper development bundle via
-`io.papermc.paperweight.userdev` (`2.0.0-beta.24`).
+The catalogue records Minecraft 1.21, 1.21.1, 1.21.3–1.21.11, and 26.1.2–26.4, but only the
+four 26.x targets are currently Gradle projects. The 1.21 rows are protocol research metadata, not
+implemented builds. Each 26.x target currently compiles independently against its Paperweight
+Userdev bundle; this is not a single-JAR architecture or a runtime compatibility claim.
 
 ## Target catalogue (`gradle/targets.gradle`)
 
-| Target ID | Minecraft | `paper-plugin.yml` `api-version` | Pinned Paper Dev Bundle | Paper Channel | Upstream Jade Reference | Jade Protocol | Java |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `mc26_1_2` | `26.1.2` | `'26.1.2'` | `26.1.2.build.74-stable` | `STABLE` | `26.1-fabric` (`26.1.9+fabric` / `26.1.12+neoforge`) | `"9"` | 25 |
-| `mc26_2` | `26.2` | `'26.2'` | `26.2.build.135-stable` | `STABLE` | `26.2-fabric` (`26.2.11+fabric` / `26.2.10+neoforge`) | `"9"` | 25 |
-| `mc26_3` | `26.3` | `'26.3'` | `26.3.build.273-stable` | `STABLE` | `26.3-fabric` (`26.3.5+fabric` / `26.3.5+neoforge`) | `"9"` | 25 |
-| `mc26_4` | `26.4` | `'26.4'` | `26.4.build.58-alpha` | `ALPHA` | `26.4-fabric` (`26.4.1+fabric` / `26.4.1+neoforge`) | `"9"` | 25 |
+| Target ID | Minecraft | Paper Dev Bundle metadata | Jade reference / protocol | Java | Build status |
+| --- | --- | --- | --- | --- | --- |
+| `mc1_21` | `1.21` | `1.21-R0.1-SNAPSHOT` | Jade 15.1.5 / legacy ping v1 | 21  | Catalogue only; no adapter/build |
+| `mc1_21_1` | `1.21.1` | `1.21.1-R0.1-SNAPSHOT` | Jade 15.8–15.11 / legacy ping v1 | 21  | Catalogue only; no adapter/build |
+| `mc1_21_3` | `1.21.3` | `1.21.3-R0.1-SNAPSHOT` | Jade 16.0.4 / legacy ping v1 | 21  | Catalogue only; no adapter/build |
+| `mc1_21_4` | `1.21.4` | `1.21.4-R0.1-SNAPSHOT` | Jade 17.x / protocol 7 | 21  | Catalogue only; no adapter/build |
+| `mc1_21_5` | `1.21.5` | `1.21.5-R0.1-SNAPSHOT` | Jade 18.x / protocol 7 | 21  | Catalogue only; no adapter/build |
+| `mc1_21_6` | `1.21.6` | `1.21.6-R0.1-SNAPSHOT` | Jade 19.3.x / protocol 8 | 21  | Catalogue only; no adapter/build |
+| `mc1_21_7` | `1.21.7` | `1.21.7-R0.1-SNAPSHOT` | Jade 19.3.x / protocol 8 | 21  | Catalogue only; no adapter/build |
+| `mc1_21_8` | `1.21.8` | `1.21.8-R0.1-SNAPSHOT` | Jade 19.3.x / protocol 8 | 21  | Catalogue only; no adapter/build |
+| `mc1_21_9` | `1.21.9` | `1.21.9-R0.1-SNAPSHOT` | Jade 20.1.x / protocol 9 | 21  | Catalogue only; no adapter/build |
+| `mc1_21_10` | `1.21.10` | `1.21.10-R0.1-SNAPSHOT` | Jade 20.1.x / protocol 9 | 21  | Catalogue only; no adapter/build |
+| `mc1_21_11` | `1.21.11` | `1.21.11-R0.1-SNAPSHOT` | Jade 21.1.x / protocol 9 | 21  | Catalogue only; no adapter/build |
+| `mc26_1_2` | `26.1.2` | `26.1.2.build.74-stable` | Jade 26.1.x / protocol 9 | 25  | Configured separate target JAR; latest PR CI build/test pass, runtime untested |
+| `mc26_2` | `26.2` | `26.2.build.135-stable` | Jade 26.2.x / protocol 9 | 25  | Configured separate target JAR; latest PR CI build/test pass, runtime untested |
+| `mc26_3` | `26.3` | `26.3.build.273-stable` | Jade 26.3.x / protocol 9 | 25  | Configured separate target JAR; latest PR CI build/test pass, runtime untested |
+| `mc26_4` | `26.4` | `26.4.build.58-alpha` | Jade 26.4.x / protocol 9 | 25  | Configured separate target JAR; latest PR CI build/test pass, runtime untested |
 
 > Note on `26.1.x` patch versions: Paper's `apiVersioning.json` defines distinct `currentApiVersion`
 > strings for patch releases (`"26.1.1"` vs `"26.1.2"`), and Paper has no `26.1` (`.0`) release.
@@ -30,13 +42,21 @@ configured target compiles independently against its own Mojang-mapped Paper dev
   - On `26.1.2` and `26.2`, `BlockHitResult` is serialized via `FriendlyByteBuf::writeBlockHitResult`
     / `readBlockHitResult`; on `26.3` and `26.4`, Mojang extracted that exact wire format into
     `BlockHitResult.STREAM_CODEC`.
-- All four targets compile and pass the full JUnit test suite against their respective Mojang-mapped
-  Paper server JARs. Live runtime smoke testing was previously performed on Paper `26.3` (build 142);
-  the newly added `26.1.2`, `26.2`, `26.3` (build 273) and `26.4` (build 58-alpha) targets were
-  verified via Paperweight compilation and in-process vanilla `Bootstrap` unit tests rather than live
-  Paper/Purpur/Folia server instances.
+- PR #6’s first Build check failed during root-project evaluation because Groovy could not resolve
+  the Kotlin companion property `MOJANG_PRODUCTION`; the build script now calls the generated getter.
+- An intermediate CI run reached `mc26_1_2:test` and exposed two handshake tests that assumed a
+  Bukkit server existed. Protocol selection now uses the target version directly, and the latest CI
+  run passes all four configured target suites.
+- The initial PR build graph included 11 1.21 metadata rows as projects with placeholder target
+  directories. They would have compiled the shared latest source tree against older APIs; they now
+  remain metadata-only and are excluded from the Gradle project graph.
+- Latest PR CI passes all four 26.x targets’ build/test and server-class artifact scan. No live runtime
+  compatibility has been tested.
+- No local Gradle build or JUnit run was possible: the environment has Java runtimes but no `javac`,
+  and the wrapper cannot download Gradle from `services.gradle.org` here. CI is the current build/test
+  evidence; no server runtime tests are implied.
 
-## Version-specific server differences isolated in `PlatformCompat`
+## Version-specific server differences in existing 26.x `PlatformCompat`
 
 Each target subproject supplies a small `com.darkspirit69.jadebridge.compat.PlatformCompat` class:
 

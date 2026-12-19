@@ -55,7 +55,7 @@ public final class JadeMessageListener implements PluginMessageListener, Listene
             handshake.flushPendingReply(event.getPlayer());
         }
         if (settings.isDebug() && JadeProtocol.CHANNEL_RECEIVE_DATA.equals(event.getChannel())) {
-            plugin.getSLF4JLogger().info("Jade client detected: " + event.getPlayer().getName());
+            plugin.getLogger().info("Jade client detected: " + event.getPlayer().getName());
         }
     }
 

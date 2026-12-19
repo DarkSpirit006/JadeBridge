@@ -3,9 +3,9 @@ package com.darkspirit69.jadebridge.provider;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import com.darkspirit69.jadebridge.ResourceId;
 import com.darkspirit69.jadebridge.TestEnv;
 import java.util.List;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -26,9 +26,9 @@ class ProviderRegistryTest {
         TestEnv.boot();
     }
 
-    private record Provider(Identifier id, int priority) implements BlockDataProvider, EntityDataProvider {
+    private record Provider(ResourceId id, int priority) implements BlockDataProvider, EntityDataProvider {
         @Override
-        public Identifier id() {
+        public ResourceId id() {
             return id;
         }
 
@@ -47,7 +47,7 @@ class ProviderRegistryTest {
     }
 
     private static Provider provider(String path, int priority) {
-        return new Provider(Identifier.parse(path), priority);
+        return new Provider(ResourceId.parse(path), priority);
     }
 
     @Test

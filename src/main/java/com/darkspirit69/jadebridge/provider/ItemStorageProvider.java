@@ -5,6 +5,7 @@ import java.util.Map;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
+import com.darkspirit69.jadebridge.ResourceId;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.Container;
 import net.minecraft.world.LockCode;
@@ -35,7 +36,7 @@ public final class ItemStorageProvider implements BlockDataProvider, EntityDataP
     public static final ItemStorageProvider BLOCK = new ItemStorageProvider();
     public static final ItemStorageProvider ENTITY = new ItemStorageProvider();
 
-    public static final Identifier ID = Identifier.withDefaultNamespace("item_storage");
+    public static final ResourceId ID = ResourceId.withDefaultNamespace("item_storage");
     private static final Identifier DEFAULT_EXTENSION_ID = Identifier.withDefaultNamespace("item_storage.default");
 
     /**
@@ -70,7 +71,7 @@ public final class ItemStorageProvider implements BlockDataProvider, EntityDataP
     }
 
     @Override
-    public Identifier id() {
+    public ResourceId id() {
         return ID;
     }
 

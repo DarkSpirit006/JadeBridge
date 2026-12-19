@@ -1,5 +1,8 @@
 package com.darkspirit69.jadebridge;
 
+import com.darkspirit69.jadebridge.compat.ArtifactConflictGuard;
+import com.darkspirit69.jadebridge.compat.PlatformSupportRegistry;
+import com.darkspirit69.jadebridge.compat.RuntimePlatform;
 import com.darkspirit69.jadebridge.protocol.BlockRequestHandler;
 import com.darkspirit69.jadebridge.protocol.EntityRequestHandler;
 import com.darkspirit69.jadebridge.protocol.HandshakeHandler;
@@ -7,6 +10,7 @@ import com.darkspirit69.jadebridge.protocol.JadeMessageListener;
 import com.darkspirit69.jadebridge.provider.ProviderRegistry;
 import com.darkspirit69.jadebridge.provider.VanillaProviders;
 import com.darkspirit69.jadebridge.session.SessionManager;
+import com.darkspirit69.jadebridge.shearable.ShearableState;
 import com.darkspirit69.jadebridge.update.UpdateNotifier;
 import com.darkspirit69.jadebridge.util.EffectTimes;
 import com.darkspirit69.jadebridge.util.Nms;
@@ -14,6 +18,8 @@ import com.darkspirit69.jadebridge.util.ReachCheck;
 import com.darkspirit69.jadebridge.util.ShearableBlocks;
 import org.bstats.bukkit.Metrics;
 import io.papermc.paper.event.server.ServerResourcesReloadedEvent;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -27,24 +33,102 @@ public final class JadeBridge extends JavaPlugin implements Listener {
     private Settings settings;
     private ProviderRegistry providers;
     private SessionManager sessions;
+    private ShearableState shearables;
+    private EffectTimes effectTimes;
     private UpdateNotifier updateNotifier;
 
-    @Override
-    public void onLoad() {
-        Nms.init();
+    enum PreflightDecision {
+        ALLOWED,
+        UNSUPPORTED_PLATFORM,
+        WRONG_JAR,
+        NO_EVIDENCE
+    }
+
+    /**
+     * Evaluates a fixed-target artifact in fail-closed priority order. Artifact version
+     * equality is independent of whether the running server is otherwise a qualified tuple.
+     */
+    static PreflightDecision preflightDecision(
+            RuntimePlatform family,
+            String runningVersion,
+            int javaFeature,
+            String expectedVersion) {
+        if (family != RuntimePlatform.PAPER) {
+            return PreflightDecision.UNSUPPORTED_PLATFORM;
+        }
+        if (!RuntimePlatform.matchesMinecraftVersion(expectedVersion, runningVersion)) {
+            return PreflightDecision.WRONG_JAR;
+        }
+        if (!PlatformSupportRegistry.current().allows(family, runningVersion, javaFeature)) {
+            return PreflightDecision.NO_EVIDENCE;
+        }
+        return PreflightDecision.ALLOWED;
+    }
+
+    static boolean preflightAllows(
+            RuntimePlatform family,
+            String runningVersion,
+            int javaFeature,
+            String expectedVersion) {
+        return preflightDecision(family, runningVersion, javaFeature, expectedVersion)
+                == PreflightDecision.ALLOWED;
+    }
+
+    /** Defense in depth at the sole fixed-target NMS initialization handoff. */
+    static void initializeFixedTargetNms(
+            RuntimePlatform family,
+            String runningVersion,
+            int javaFeature,
+            String expectedVersion,
+            Runnable nmsInitialization) {
+        if (!preflightAllows(family, runningVersion, javaFeature, expectedVersion)) {
+            throw new IllegalStateException("Fixed-target NMS initialization refused by platform preflight");
+        }
+        nmsInitialization.run();
+    }
+
+    static String paperArtifactConflict(java.util.function.Predicate<String> installedPlugin) {
+        return ArtifactConflictGuard.paperEntryRejection(installedPlugin);
     }
 
     @Override
     public void onEnable() {
-        String runningVersion = getServer().getMinecraftVersion();
-        String expectedVersion = com.darkspirit69.jadebridge.compat.PlatformCompat.targetMinecraftVersion();
-        if (!expectedVersion.equals(runningVersion)) {
-            getSLF4JLogger().error("This JadeBridge build targets Minecraft " + expectedVersion
-                    + ", but the server is running Minecraft " + runningVersion
-                    + ". Install JadeBridge-" + getPluginMeta().getVersion() + "-mc" + runningVersion + ".jar instead.");
+        String artifactConflict = paperArtifactConflict(
+                name -> getServer().getPluginManager().getPlugin(name) != null);
+        if (artifactConflict != null) {
+            getLogger().severe(artifactConflict);
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+        // This preflight uses only public server metadata. Reject unsupported platforms and
+        // mismatched versions before initializing the target-specific NMS bridge.
+        String runningVersion = getServer().getMinecraftVersion();
+        RuntimePlatform runtimePlatform = RuntimePlatform.detect(getServer().getName(), getServer().getVersion());
+        String expectedVersion = com.darkspirit69.jadebridge.compat.PlatformCompat.targetMinecraftVersion();
+        int javaFeature = Runtime.version().feature();
+        PreflightDecision decision = preflightDecision(
+                runtimePlatform, runningVersion, javaFeature, expectedVersion);
+        String rejectionMessage = switch (decision) {
+            case ALLOWED -> null;
+            case UNSUPPORTED_PLATFORM ->
+                    "This JadeBridge artifact currently requires a qualified Paper server; detected "
+                            + runtimePlatform + " (" + getServer().getName()
+                            + "). NMS initialization was not attempted.";
+            case WRONG_JAR -> "This JadeBridge build targets Minecraft " + expectedVersion
+                    + ", but the server is running Minecraft " + runningVersion
+                    + ". Install JadeBridge-" + getPluginMeta().getVersion() + "-mc" + runningVersion + ".jar instead.";
+            case NO_EVIDENCE -> "No evidence-backed JadeBridge tuple for Paper Minecraft " + runningVersion
+                    + " on Java " + javaFeature + "; NMS initialization was not attempted.";
+        };
+        if (rejectionMessage != null) {
+            getLogger().severe(rejectionMessage);
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+
+        // NMS initialization must not happen in onLoad: the version/platform preflight above
+        // has to complete before the target-specific implementation is initialized.
+        initializeFixedTargetNms(runtimePlatform, runningVersion, javaFeature, expectedVersion, Nms::init);
         registerPermissions();
         saveDefaultConfig();
         settings = new Settings();
@@ -56,9 +140,10 @@ public final class JadeBridge extends JavaPlugin implements Listener {
 
         providers = VanillaProviders.create();
         sessions = new SessionManager();
+        shearables = new ShearableState();
         ReachCheck reach = new ReachCheck(settings::positionDeviation);
 
-        HandshakeHandler handshake = new HandshakeHandler(this, settings, providers, sessions);
+        HandshakeHandler handshake = new HandshakeHandler(this, settings, providers, sessions, shearables);
         BlockRequestHandler blockRequests = new BlockRequestHandler(this, settings, providers, sessions, reach);
         EntityRequestHandler entityRequests = new EntityRequestHandler(this, settings, providers, sessions, reach);
         JadeMessageListener listener = new JadeMessageListener(this, settings, handshake, blockRequests, entityRequests);
@@ -70,12 +155,13 @@ public final class JadeBridge extends JavaPlugin implements Listener {
         messenger.registerOutgoingPluginChannel(this, JadeProtocol.CHANNEL_SERVER_HANDSHAKE);
         messenger.registerOutgoingPluginChannel(this, JadeProtocol.CHANNEL_RECEIVE_DATA);
 
-        getServer().getPluginManager().registerEvents(sessions, this);
         getServer().getPluginManager().registerEvents(listener, this);
         getServer().getPluginManager().registerEvents(this, this);
-        EffectTimes effectTimes = new EffectTimes();
-        EffectTimes.activate(effectTimes);
+        effectTimes = new EffectTimes(providers.runtime().effectClock());
         getServer().getPluginManager().registerEvents(effectTimes, this);
+        // An embedded target plugin may be enabled after ServerLoadEvent has already fired.
+        // Computing here is safe once plugins are enabled and ensures its first Jade ping is useful.
+        recomputeShearableBlocks();
 
         getServer().getGlobalRegionScheduler().runDelayed(this, task -> {
             for (var player : getServer().getOnlinePlayers()) {
@@ -87,15 +173,87 @@ public final class JadeBridge extends JavaPlugin implements Listener {
             }
         }, 20L * 10L);
 
+        String protocol = JadeProtocol.protocolVersion();
         getSLF4JLogger().info("JadeBridge enabled for Minecraft " + expectedVersion + ": protocol "
-                + JadeProtocol.PROTOCOL_VERSION + ", "
+                + (protocol == null ? "legacy server_ping_v1" : protocol) + ", "
                 + providers.blockProviderCount() + " block and "
                 + providers.entityProviderCount() + " entity data providers");
     }
 
     @Override
     public void onDisable() {
-        ShearableBlocks.invalidate();
+        if (updateNotifier != null) {
+            updateNotifier.close();
+        }
+        if (providers != null) {
+            providers.runtime().close();
+        }
+        if (shearables != null) {
+            shearables.invalidate();
+        }
+        if (sessions != null) {
+            sessions.clear();
+        }
+        settings = null;
+        providers = null;
+        sessions = null;
+        shearables = null;
+        effectTimes = null;
+        updateNotifier = null;
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (!"jadebridge".equalsIgnoreCase(command.getName())) {
+            return false;
+        }
+        if (!sender.hasPermission("jadebridge.admin")) {
+            sender.sendMessage("You do not have permission to use this command.");
+            return true;
+        }
+        String subcommand = args.length == 0 ? "status" : args[0].toLowerCase(java.util.Locale.ROOT);
+        switch (subcommand) {
+            case "status" -> {
+                String protocol = JadeProtocol.protocolVersion();
+                sender.sendMessage("JadeBridge " + getDescription().getVersion() + " — Minecraft "
+                        + getServer().getMinecraftVersion() + " / Jade "
+                        + (protocol == null ? "legacy server_ping_v1" : "protocol " + protocol));
+                sender.sendMessage("Providers: " + (providers == null ? 0 : providers.blockProviderCount())
+                        + " block, " + (providers == null ? 0 : providers.entityProviderCount())
+                        + " entity; sessions: " + (sessions == null ? 0 : sessions.activeSessions()));
+            }
+            case "providers" -> {
+                sender.sendMessage("Block providers: " + providers.blockProviderIds().stream()
+                        .map(Object::toString).collect(java.util.stream.Collectors.joining(", ")));
+                sender.sendMessage("Entity providers: " + providers.entityProviderIds().stream()
+                        .map(Object::toString).collect(java.util.stream.Collectors.joining(", ")));
+            }
+            case "reload" -> {
+                settings.load(this);
+                sessions.clearCounters();
+                sender.sendMessage("JadeBridge configuration reloaded.");
+            }
+            case "update" -> updateNotifier.checkNow(sender);
+            case "debug" -> {
+                if (args.length == 2 && (args[1].equalsIgnoreCase("on") || args[1].equalsIgnoreCase("off"))) {
+                    settings.setDebug(args[1].equalsIgnoreCase("on"));
+                }
+                sender.sendMessage("JadeBridge debug logging is " + (settings.isDebug() ? "on" : "off")
+                        + ". Use /jadebridge debug <on|off>.");
+            }
+            default -> sender.sendMessage("Usage: /jadebridge <status|providers|reload|update|debug [on|off]>");
+        }
+        return true;
+    }
+
+    @EventHandler
+    public void onPlayerQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        if (sessions != null) {
+            sessions.remove(event.getPlayer().getUniqueId());
+        }
+        if (providers != null) {
+            providers.runtime().playerQuit(event.getPlayer().getUniqueId());
+        }
     }
 
     @EventHandler
@@ -118,7 +276,7 @@ public final class JadeBridge extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onResourcesReloaded(ServerResourcesReloadedEvent event) {
-        ShearableBlocks.invalidate();
+        shearables.invalidate();
         recomputeShearableBlocks();
     }
 
@@ -130,14 +288,15 @@ public final class JadeBridge extends JavaPlugin implements Listener {
     }
 
     private void recomputeShearableBlocks() {
-        if (!ShearableBlocks.get().isEmpty()) {
+        if (shearables == null || shearables.snapshot().valid()) {
             return;
         }
         try {
-            ShearableBlocks.compute(net.minecraft.server.MinecraftServer.getServer());
-            getSLF4JLogger().info("Collected " + ShearableBlocks.get().size() + " shearable blocks for the Jade handshake");
+            var collected = ShearableBlocks.compute(net.minecraft.server.MinecraftServer.getServer());
+            shearables.replace(collected);
+            getSLF4JLogger().info("Collected " + collected.size() + " shearable blocks for the Jade handshake");
         } catch (Exception e) {
-            getSLF4JLogger().warn("Could not collect shearable blocks; the handshake will carry an empty list", e);
+            getSLF4JLogger().warn("Could not collect shearable blocks; Jade handshakes will be rejected until a valid snapshot is collected", e);
         }
     }
 

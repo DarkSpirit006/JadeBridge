@@ -1,0 +1,104 @@
+plugins {
+    id 'java'
+    id 'io.papermc.paperweight.userdev'
+}
+
+group = rootProject.group
+version = rootProject.version
+description = 'Jade 15.1.5 Paper 1.21.0 adapter and protocol fixtures'
+
+java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
+
+paperweight.reobfArtifactConfiguration =
+        io.papermc.paperweight.userdev.ReobfArtifactConfiguration.getMOJANG_PRODUCTION()
+
+repositories {
+    maven { name = 'PaperPublic'; url = uri('https://repo.papermc.io/repository/maven-public/') }
+    mavenCentral()
+}
+
+dependencies {
+    paperweight.paperDevBundle('1.21-R0.1-SNAPSHOT')
+    compileOnly project(':compat-bootstrap')
+    testImplementation project(':compat-bootstrap')
+    testImplementation platform('org.junit:junit-bom:6.1.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}
+
+tasks.named('test', Test) { useJUnitPlatform() }
+
+def verifyAdapterBytecode = tasks.register('verifyAdapterBytecode') {
+    group = 'verification'
+    dependsOn(tasks.named('compileJava'))
+    doLast {
+        def mainClasses = layout.buildDirectory.dir('classes/java/main').get().asFile
+        def adapterClass = new File(mainClasses,
+                'com/darkspirit69/jadebridge/adapter/mc1_21_0/Paper1210LegacyAdapter.class')
+        if (!adapterClass.isFile()) throw new GradleException("Missing Paper 1.21.0 adapter: ${adapterClass}")
+        fileTree(mainClasses).matching { include '**/*.class' }.files.each { classFile ->
+            def major = new java.io.DataInputStream(new java.io.FileInputStream(classFile)).withCloseable {
+                it.readInt(); it.readUnsignedShort(); it.readUnsignedShort()
+            }
+            if (major != 65) throw new GradleException("${classFile} must target Java 21 classfile 65, found ${major}")
+        }
+
+        // Guard the Paper 1.21 missing-root-registry failure: datapack loot tables must
+        // come from the live reloadable registry holder, not the server's static RegistryAccess.
+        def collectorClass = new File(mainClasses,
+                'com/darkspirit69/jadebridge/adapter/mc1_21_0/protocol/Jade15_1_5ShearableBlockCollector.class')
+        if (!collectorClass.isFile()) throw new GradleException("Missing shearable-block collector: ${collectorClass}")
+        def methodRefs = new java.io.DataInputStream(new java.io.FileInputStream(collectorClass)).withCloseable { input ->
+            if (input.readInt() != -889275714) throw new GradleException("Invalid class file: ${collectorClass}")
+            input.readUnsignedShort(); input.readUnsignedShort()
+            def count = input.readUnsignedShort()
+            def cp = new Object[count]
+            def index = 1
+            while (index < count) {
+                def tag = input.readUnsignedByte()
+                switch (tag) {
+                    case 1: cp[index] = [tag: tag, text: input.readUTF()]; break
+                    case 7: cp[index] = [tag: tag, name: input.readUnsignedShort()]; break
+                    case 9: case 10: case 11:
+                        cp[index] = [tag: tag, owner: input.readUnsignedShort(), nameType: input.readUnsignedShort()]
+                        break
+                    case 12: cp[index] = [tag: tag, name: input.readUnsignedShort(), descriptor: input.readUnsignedShort()]; break
+                    case 3: case 4: input.skipBytes(4); break
+                    case 5: case 6: input.skipBytes(8); index++; break
+                    case 8: case 16: case 19: case 20: input.skipBytes(2); break
+                    case 17: case 18: input.skipBytes(4); break
+                    case 15: input.skipBytes(3); break
+                    default: throw new GradleException("Unknown constant-pool tag ${tag} in ${collectorClass}")
+                }
+                index++
+            }
+            def utf8 = { int i -> cp[i]?.text }
+            (1..<count).findAll { i -> cp[i]?.tag in [10, 11] }.collect { i ->
+                def ref = cp[i]
+                def owner = utf8(cp[ref.owner]?.name)
+                def nameAndType = cp[ref.nameType]
+                [owner: owner, name: utf8(nameAndType?.name), descriptor: utf8(nameAndType?.descriptor)]
+            }
+        }
+        def unsafeRefs = methodRefs.findAll { ref ->
+            ref.owner == 'net/minecraft/core/RegistryAccess' && ref.name == 'registryOrThrow'
+        }
+        if (!unsafeRefs.isEmpty()) {
+            throw new GradleException("Collector must not read datapack loot tables from base RegistryAccess: ${unsafeRefs}")
+        }
+        def reloadableLookups = methodRefs.findAll { ref ->
+            ref.owner == 'net/minecraft/server/ReloadableServerRegistries$Holder' && ref.name == 'getLootTable'
+        }
+        if (reloadableLookups.isEmpty()) {
+            throw new GradleException('Collector must resolve loot tables through ReloadableServerRegistries.Holder.getLootTable(ResourceKey)')
+        }
+        logger.lifecycle('Verified Paper 1.21 collector uses the reloadable loot-table registry holder, not base RegistryAccess.')
+    }
+}
+
+tasks.named('check') { dependsOn(verifyAdapterBytecode) }

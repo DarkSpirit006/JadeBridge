@@ -4,9 +4,10 @@
 
 # JadeBridge
 
-Server-side support for the [Jade](https://github.com/Snownee/Jade) client mod on
-[Paper](https://papermc.io/), Purpur and [Folia](https://papermc.io/software/folia)
-across Minecraft 26.1.2, 26.2, 26.3 and 26.4 — one target JAR per Minecraft release for all three server platforms.
+Server-side support for the [Jade](https://github.com/Snownee/Jade) client mod. One Paper-family
+universal JAR covers Minecraft 1.21.0, 1.21.1, 1.21.3–1.21.11, and 26.1.2–26.4. Its real
+server tests verify startup, exact selection, adapter/payload loading, and shutdown—not Jade client
+handshakes or tooltip behavior. It is not a claim of complete support.
 
 [![Build][build-badge]][build-link]
 [![Code Quality][codefactor-badge]][codefactor-link]
@@ -23,8 +24,8 @@ across Minecraft 26.1.2, 26.2, 26.3 and 26.4 — one target JAR per Minecraft re
 </div>
 
 JadeBridge supplies the server-side data that the Jade client cannot read on its own,
-including container contents, brewing progress, beehive contents, animal ownership,
-breeding cooldowns and (on 26.3+) villager restock timers. Players still need the Jade client mod;
+including container contents, brewing progress, beehive contents, animal ownership and
+breeding cooldowns. Provider details are version-dependent; see the Jade compatibility notes. Players still need the Jade client mod;
 players without Jade are ignored.
 
 JadeBridge uses bStats to collect anonymous, aggregate plugin usage statistics. Set
@@ -32,33 +33,47 @@ JadeBridge uses bStats to collect anonymous, aggregate plugin usage statistics. 
 
 ## Compatibility
 
-Each Minecraft target compiles independently against its own Mojang-mapped Paper development bundle
-and produces a dedicated JAR (`JadeBridge-<version>-mc<minecraft>.jar`). Always install the JAR
-whose `-mc<minecraft>` suffix matches your server's exact Minecraft version.
+One universal JAR embeds exact 26.1.2, 26.2, and 26.3 plugin payloads as nested resources, keeps
+26.4's direct adapter, and contains independent Paper adapters for Minecraft 1.21.0, 1.21.1,
+1.21.3, and 1.21.4–1.21.11. Minecraft 1.21.2 remains excluded. All 15 exact Paper cells in this
+matrix passed the current CI build/tests and startup/selection/loading/shutdown smoke on the same
+JAR. This is lifecycle evidence only: no Jade client handshake, request, provider decode,
+or tooltip has been verified. See [`JADE_CLIENT_VALIDATION.md`](docs/JADE_CLIENT_VALIDATION.md) for the manual client protocol/tooltip procedure.
 
-| Target ID | Minecraft | Artifact Filename | `paper-plugin.yml` `api-version` | Pinned Paper Dev Bundle | Jade Client & Protocol | Java |
-| --- | --- | --- | --- | --- | --- | --- |
-| `mc26_1_2` | `26.1.2` | `JadeBridge-<version>-mc26.1.2.jar` | `'26.1.2'` | `26.1.2.build.74-stable` | Jade 26.1.x (protocol `9`) | 25 |
-| `mc26_2` | `26.2` | `JadeBridge-<version>-mc26.2.jar` | `'26.2'` | `26.2.build.135-stable` | Jade 26.2.x (protocol `9`) | 25 |
-| `mc26_3` | `26.3` | `JadeBridge-<version>-mc26.3.jar` | `'26.3'` | `26.3.build.273-stable` | Jade 26.3.x (protocol `9`) | 25 |
-| `mc26_4` | `26.4` | `JadeBridge-<version>-mc26.4.jar` | `'26.4'` | `26.4.build.58-alpha` | Jade 26.4.x (protocol `9`) | 25 |
+| Target ID | Minecraft | Exact Paper smoke fixture | Jade protocol era | Java |
+| --- | --- | --- | --- | --- |
+| `mc1_21` | `1.21.0` | `paper-1.21-130.jar` | Jade 15.1.5, `server_ping_v1` | 21 |
+| `mc1_21_1` | `1.21.1` | `paper-1.21.1-133.jar` | Jade 15.11.1, `server_ping_v1` | 21 |
+| `mc1_21_3` | `1.21.3` | `paper-1.21.3-83.jar` | Jade 16.0.4, `server_ping_v1` | 21 |
+| `mc1_21_4` | `1.21.4` | `paper-1.21.4-232.jar` | Jade 17.2.2, handshake 7 | 21 |
+| `mc1_21_5` | `1.21.5` | `paper-1.21.5-114.jar` | Jade 18.2.0, handshake 7 | 21 |
+| `mc1_21_6` | `1.21.6` | `paper-1.21.6-48.jar` | Jade 19.0.1, handshake 8 | 21 |
+| `mc1_21_7` | `1.21.7` | `paper-1.21.7-32.jar` | Jade 19.1.1, handshake 8 | 21 |
+| `mc1_21_8` | `1.21.8` | `paper-1.21.8-60.jar` | Jade 19.3.2, handshake 8 | 21 |
+| `mc1_21_9` | `1.21.9` | `paper-1.21.9-59.jar` | Jade 20.1.0, handshake 9 | 21 |
+| `mc1_21_10` | `1.21.10` | `paper-1.21.10-130.jar` | Jade 20.x, handshake 9 | 21 |
+| `mc1_21_11` | `1.21.11` | `paper-1.21.11-133.jar` | Jade 21.1.6, handshake 9 | 21 |
+| `mc26_1_2` | `26.1.2` | `paper-26.1.2-74.jar` | Jade protocol 9 era | 25 |
+| `mc26_2` | `26.2` | `paper-26.2-135.jar` | Jade protocol 9 era | 25 |
+| `mc26_3` | `26.3` | `paper-26.3-277.jar` | Jade protocol 9 era | 25 |
+| `mc26_4` | `26.4` | `paper-26.4-67.jar` | Jade protocol 9 era | 25 |
 
-Purpur and Folia for each target Minecraft version use the same target JAR (`folia-supported: true`).
-At startup, JadeBridge verifies `Bukkit.getServer().getMinecraftVersion()` against its compiled target
-and disables itself cleanly if the wrong target JAR was installed.
+Every PR build runs Gradle build/tests, artifact checks, and the real-Paper smoke matrix for the
+exact fixtures above against the same universal JAR; the `plugin-jars-<sha256>` artifact name suffix
+is that JAR's SHA-256. None of the smoke cases used a Jade client. The adapters implement a
+selected provider subset, not full Jade provider parity; see
+[`PAPER_121_PROTOCOL_MATRIX.md`](docs/PAPER_121_PROTOCOL_MATRIX.md).
 
-### Folia
+At startup, each target implementation validates the exact Minecraft version. The experimental bootstrap only selects Paper. The normal Paper descriptor now sets `folia-supported: false`, and the shared implementation fails closed on Purpur, Folia, Spigot, CraftBukkit, and unknown servers until those exact families are qualified.
 
-Each target JAR runs on Paper, Purpur and Folia — `paper-plugin.yml` declares `folia-supported: true`
-and no separate Folia build is needed. JadeBridge schedules through the region-aware Paper API, which
-Folia implements natively and Paper maps onto the main thread, so Paper behaviour is unchanged. Targets
-that live in another region get the same position-only / silent answer as out-of-reach targets; Jade
-re-requests while the player keeps looking, so full data appears once the target shares the player's region.
+### Other server families
+
+Purpur, Folia, Spigot, and CraftBukkit are not verified or advertised as supported. Folia scheduler calls in the implementation are not evidence of correct region ownership; no multi-region/concurrency run has been performed. These families need exact server builds, mapping/lifecycle work where required, and runtime/client tests.
 
 ## Installation
 
-1. Download the `JadeBridge-<version>-mc<minecraft>.jar` matching your server's exact Minecraft version
-   from [Modrinth][modrinth-link] or [GitHub Releases][release-link], or build it from source.
+1. Download the `JadeBridge-<version>.jar` universal JAR from [GitHub Releases][release-link]
+   (published as a pre-release), or build it from source.
 2. Put that single JAR in the server's `plugins` directory.
 3. Start or restart the server.
 4. Make sure players have the matching Jade client mod installed for that Minecraft version.
@@ -68,9 +83,9 @@ On first startup, JadeBridge creates `plugins/JadeBridge/config.yml`.
 ## Update Checker & Modrinth Versioning
 
 - **Plugin version (`paper-plugin.yml`)**: plain `MAJOR.MINOR.PATCH` (for example `1.1.0`).
-- **GitHub Releases**: one tag `v<PLUGIN_VERSION>` attaching all target JARs (`JadeBridge-<PLUGIN_VERSION>-mc<MINECRAFT_VERSION>.jar`).
+- **GitHub Releases**: one pre-release tag `v<PLUGIN_VERSION>` attaching the universal JAR (`JadeBridge-<PLUGIN_VERSION>.jar`).
 - **Modrinth Releases**: one release entry per target JAR with `version_number` `<PLUGIN_VERSION>+mc<MINECRAFT_VERSION>`
-  (for example `1.1.0+mc26.3`), `version_type: "release"`, exact `game_versions` (`["26.3"]`), and loaders `["paper", "purpur", "folia"]`.
+  (for example `1.1.0+mc26.3`), `version_type: "release"`, exact `game_versions` (`["26.3"]`), and loader `["paper"]`; unverified forks are not declared.
 - **Compatibility-aware `/jadebridge update`**: queries Modrinth for the server's exact `Bukkit.getServer().getMinecraftVersion()`,
   validates `version_type == "release"`, exact `game_versions` membership, and SemVer precedence (ignoring `+mc...` build metadata while
   still accepting legacy `X.Y.Z` releases with matching `game_versions`). A newer plugin release published only for another Minecraft
@@ -128,21 +143,20 @@ config-overrides:
 
 ## Build and test
 
-Use JDK 25. From the repository root, build and test all supported Minecraft targets:
+Use JDK 25 to build the four configured 26.x targets. The 11 exact-version 1.21 adapters are built and tested as part of the universal JAR workflow. The universal JAR is assembled with its dedicated Gradle task:
 
 ```bash
 ./gradlew clean build
 ```
 
-Or build and test a single target (`buildMc26_1_2`, `buildMc26_2`, `buildMc26_3`, `buildMc26_4`):
+Or build and test one configured target, for example `buildMc26_3`:
 
 ```bash
 ./gradlew buildMc26_3
 ```
 
 On Windows, run `gradlew.bat clean build` in PowerShell or Command Prompt. Target definitions live in
-`gradle/targets.gradle`, and each subproject (`:targets:mc26_1_2`, `:targets:mc26_2`, `:targets:mc26_3`,
-`:targets:mc26_4`) compiles independently against its own [Paperweight Userdev](https://docs.papermc.io/paper/dev/userdev/)
+`gradle/targets.gradle`, and each configured subproject (for example `:targets:mc26_3`) compiles independently against its own [Paperweight Userdev](https://docs.papermc.io/paper/dev/userdev/)
 bundle. No running Minecraft server is needed for the unit tests.
 
 All distributable JARs are collected into `build/libs/` alongside the generated Modrinth metadata manifest
@@ -150,9 +164,9 @@ at `build/modrinth/release-manifest.json`.
 
 ### Publishing Releases
 
-- **GitHub Releases**: run the **Release** workflow manually (`workflow_dispatch`). It validates the Gradle
-  `X.Y.Z` version, runs `clean build`, verifies that every target JAR from `build/modrinth/release-manifest.json`
-  is present, and attaches all target JARs to tag `v<version>`.
+- **GitHub Releases**: run the **Release** workflow manually (`workflow_dispatch`). It reads the
+  `X.Y.Z` version from `gradle.properties`, runs `clean build`, and publishes a GitHub pre-release
+  tag `v<version>` attaching exactly one universal JAR, `JadeBridge-<version>.jar`.
 - **Modrinth Releases**: upload each target JAR in `build/libs/` as a separate Modrinth version entry using
   the exact `version_number`, `game_versions`, `loaders` and `version_type` fields generated in
   `build/modrinth/release-manifest.json`.
@@ -160,7 +174,7 @@ at `build/modrinth/release-manifest.json`.
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md) — multi-target layout, lifecycle, request flow and security checks
-- [Protocol notes](docs/JADE_PROTOCOL.md) — channels, payloads and handshake ordering across 26.1.2–26.4
+- [Protocol notes](docs/JADE_PROTOCOL.md) — channels, payloads and handshake ordering across Minecraft 26.1.2–26.4
 - [Feature matrix](docs/JADE_FEATURE_MATRIX.md) — server-side providers and per-version differences
 - [Jade version notes](docs/JADE_VERSION.md) — verified Paper bundles, Jade versions and target matrix
 

@@ -3,6 +3,7 @@ package com.darkspirit69.jadebridge.protocol;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.darkspirit69.jadebridge.ResourceId;
 import com.darkspirit69.jadebridge.TestEnv;
 import com.darkspirit69.jadebridge.provider.JadeProvider;
 import io.netty.buffer.Unpooled;
@@ -10,7 +11,6 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -18,8 +18,8 @@ class EntityRequestTest {
 
     private static final JadeProvider PROVIDER = new JadeProvider() {
         @Override
-        public Identifier id() {
-            return Identifier.withDefaultNamespace("entity_health");
+        public ResourceId id() {
+            return ResourceId.withDefaultNamespace("entity_health");
         }
     };
 

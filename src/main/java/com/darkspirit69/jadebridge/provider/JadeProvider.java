@@ -1,6 +1,6 @@
 package com.darkspirit69.jadebridge.provider;
 
-import net.minecraft.resources.Identifier;
+import com.darkspirit69.jadebridge.ResourceId;
 
 /**
  * Base contract of a server-side data provider, the counterpart of Jade's
@@ -9,7 +9,7 @@ import net.minecraft.resources.Identifier;
  */
 public interface JadeProvider {
 
-    Identifier id();
+    ResourceId id();
 
     /** Lower values run first, mirroring Jade's tooltip priority ordering. */
     default int priority() {
