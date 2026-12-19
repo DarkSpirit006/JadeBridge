@@ -1,7 +1,7 @@
 package com.darkspirit69.jadebridge.adapter.mc1_21_6;
 
-import com.darkspirit69.jadebridge.adapter.mc1_21_6.protocol.LegacyHandshakeRegistry;
 import com.darkspirit69.jadebridge.legacy.Jade16ServerPingCodec;
+import com.darkspirit69.jadebridge.legacy.LegacyPingHandshakeRegistryCore;
 import java.util.List;
 import java.util.Map;
 import org.bukkit.Bukkit;
@@ -16,7 +16,9 @@ import org.bukkit.plugin.messaging.Messenger;
  * only the outgoing ping encoding differs per era (Jade16ServerPingCodec by default).
  */
 public abstract class Paper1216PingAdapter extends Paper1216Adapter {
-    protected static final String SERVER_PING = LegacyHandshakeRegistry.SERVER_PING_CHANNEL;
+    protected static final String SERVER_PING = LegacyPingHandshakeRegistryCore.SERVER_PING_CHANNEL;
+
+    private final LegacyPingHandshakeRegistryCore pingHandshakes = new LegacyPingHandshakeRegistryCore();
 
     @Override
     public void enable(JavaPlugin plugin) {
@@ -51,6 +53,7 @@ public abstract class Paper1216PingAdapter extends Paper1216Adapter {
         messenger.unregisterOutgoingPluginChannel(active, SERVER_PING);
         messenger.unregisterOutgoingPluginChannel(active, RECEIVE_DATA);
         org.bukkit.event.HandlerList.unregisterAll(this);
+        pingHandshakes.clear();
         handshakes.clear();
         requestPolicy.clear();
         plugin = null;
@@ -74,8 +77,19 @@ public abstract class Paper1216PingAdapter extends Paper1216Adapter {
         }
     }
 
+    @Override
+    protected boolean isHandshaken(java.util.UUID playerId) {
+        return pingHandshakes.isHandshaken(playerId);
+    }
+
+    @Override
+    public void onQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        pingHandshakes.onQuit(event.getPlayer().getUniqueId());
+        super.onQuit(event);
+    }
+
     protected void sendServerPingIfRegistered(Player player) {
-        if (plugin == null || !handshakes.onChannelRegistered(
+        if (plugin == null || !pingHandshakes.onChannelRegistered(
                 player.getUniqueId(), SERVER_PING, player.getListeningPluginChannels().contains(SERVER_PING))) {
             return;
         }

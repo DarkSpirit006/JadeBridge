@@ -203,7 +203,7 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
     protected void handleBlockRequest(Player player, byte[] bytes) {
         UUID playerId = player.getUniqueId();
         if (plugin == null || !requestPolicy.admit(playerId, bytes.length,
-                handshakes.isHandshaken(playerId),
+                isHandshaken(playerId),
                 player.getListeningPluginChannels().contains(RECEIVE_DATA), System.currentTimeMillis())) {
             return;
         }
@@ -264,7 +264,7 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
     protected void handleEntityRequest(Player player, byte[] bytes) {
         UUID playerId = player.getUniqueId();
         if (plugin == null || !requestPolicy.admitEntity(playerId, bytes.length,
-                handshakes.isHandshaken(playerId),
+                isHandshaken(playerId),
                 player.getListeningPluginChannels().contains(RECEIVE_DATA), System.currentTimeMillis())) {
             return;
         }
@@ -306,6 +306,11 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
         RegistryAccess registryAccess = serverLevel(player).registryAccess();
         byte[] response = Jade19EntityResponseCodec.encode(registryAccess, target.getId(), growthTicks, visibleEffects);
         player.getBukkitEntity().sendPluginMessage(plugin, RECEIVE_DATA, response);
+    }
+
+    /** Whether the client completed the announcement-channel handshake for this player. */
+    protected boolean isHandshaken(UUID playerId) {
+        return handshakes.isHandshaken(playerId);
     }
 
     private void logRejected(String kind, Player player, Exception e) {

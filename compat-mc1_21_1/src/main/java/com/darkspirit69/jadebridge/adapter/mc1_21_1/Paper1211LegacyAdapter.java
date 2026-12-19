@@ -78,7 +78,7 @@ public final class Paper1211LegacyAdapter extends Paper1216PingAdapter {
         UUID playerId = player.getUniqueId();
         boolean receiveReady = player.getListeningPluginChannels().contains(RECEIVE_DATA);
         if (plugin == null || !requestPolicy.admit(
-                playerId, bytes.length, handshakes.isHandshaken(playerId), receiveReady, System.currentTimeMillis())) {
+                playerId, bytes.length, isHandshaken(playerId), receiveReady, System.currentTimeMillis())) {
             return;
         }
 
@@ -99,7 +99,7 @@ public final class Paper1211LegacyAdapter extends Paper1216PingAdapter {
         UUID playerId = player.getUniqueId();
         boolean receiveReady = player.getListeningPluginChannels().contains(RECEIVE_DATA);
         if (plugin == null || !requestPolicy.admitEntity(
-                playerId, bytes.length, handshakes.isHandshaken(playerId), receiveReady, System.currentTimeMillis())) {
+                playerId, bytes.length, isHandshaken(playerId), receiveReady, System.currentTimeMillis())) {
             return;
         }
 
