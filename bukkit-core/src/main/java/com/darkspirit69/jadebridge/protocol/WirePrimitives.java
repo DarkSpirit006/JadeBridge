@@ -1,5 +1,6 @@
 package com.darkspirit69.jadebridge.protocol;
 
+import com.darkspirit69.jadebridge.ResourceId;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
