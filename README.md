@@ -4,11 +4,10 @@
 
 # JadeBridge
 
-Server-side support for the [Jade](https://github.com/Snownee/Jade) client mod. The four normal
-release outputs remain separate Paperweight target JARs for Minecraft 26.1.2–26.4. CI also builds
-one **experimental** combined JAR with Paper paths for 1.21.1, 1.21.3, and 26.1.2–26.4. Its real
+Server-side support for the [Jade](https://github.com/Snownee/Jade) client mod. One Paper-family
+universal JAR covers Minecraft 1.21.0, 1.21.1, 1.21.3–1.21.11, and 26.1.2–26.4. Its real
 server tests verify startup, exact selection, adapter/payload loading, and shutdown—not Jade client
-handshakes or tooltip behavior. It is not a release recommendation or a claim of complete support.
+handshakes or tooltip behavior. It is not a claim of complete support.
 
 [![Build][build-badge]][build-link]
 [![Code Quality][codefactor-badge]][codefactor-link]
@@ -34,13 +33,12 @@ JadeBridge uses bStats to collect anonymous, aggregate plugin usage statistics. 
 
 ## Compatibility
 
-The four 26.x target implementations remain separate normal build/release JARs. The experimental
-combined artifact embeds exact 26.1.2, 26.2, and 26.3 plugin payloads as nested resources, keeps
-26.4's direct adapter, and now contains independent Paper adapters for Minecraft 1.21.0, 1.21.1,
+One universal JAR embeds exact 26.1.2, 26.2, and 26.3 plugin payloads as nested resources, keeps
+26.4's direct adapter, and contains independent Paper adapters for Minecraft 1.21.0, 1.21.1,
 1.21.3, and 1.21.4–1.21.11. Minecraft 1.21.2 remains excluded. All 15 exact Paper cells in this
-matrix passed the current CI build/tests and startup/selection/loading/shutdown smoke on one
-experimental JAR. This is lifecycle evidence only: no Jade client handshake, request, provider decode,
-or tooltip has been verified. The experimental artifact is not a release/install recommendation. See [`JADE_CLIENT_VALIDATION.md`](docs/JADE_CLIENT_VALIDATION.md) for the manual client protocol/tooltip procedure and [`COMPATIBILITY_ROADMAP.md`](docs/COMPATIBILITY_ROADMAP.md) for exact non-Paper artifact requirements.
+matrix passed the current CI build/tests and startup/selection/loading/shutdown smoke on the same
+JAR. This is lifecycle evidence only: no Jade client handshake, request, provider decode,
+or tooltip has been verified. See [`JADE_CLIENT_VALIDATION.md`](docs/JADE_CLIENT_VALIDATION.md) for the manual client protocol/tooltip procedure.
 
 | Target ID | Minecraft | Exact Paper smoke fixture | Jade protocol era | Java |
 | --- | --- | --- | --- | --- |
@@ -60,14 +58,11 @@ or tooltip has been verified. The experimental artifact is not a release/install
 | `mc26_3` | `26.3` | `paper-26.3-277.jar` | Jade protocol 9 era | 25 |
 | `mc26_4` | `26.4` | `paper-26.4-67.jar` | Jade protocol 9 era | 25 |
 
-PR Build run [49274858675](https://github.com/DarkSpirit006/JadeBridge/actions/runs/49274858675)
-passed Gradle build/tests, artifact checks, and the real-Paper smoke matrix for the exact fixtures above
-on commit `9418c12`. The same run uploaded `JadeBridge-experimental-universal.jar` in artifact
-`plugin-jars-3b24caa1f2dc1c792f9de9fb8e55087328c33431df330cb76c73a583039f2571` (the suffix is the
-experimental JAR SHA-256). None of the smoke cases used a Jade client. The adapters implement a
+Every PR build runs Gradle build/tests, artifact checks, and the real-Paper smoke matrix for the
+exact fixtures above against the same universal JAR; the `plugin-jars-<sha256>` artifact name suffix
+is that JAR's SHA-256. None of the smoke cases used a Jade client. The adapters implement a
 selected provider subset, not full Jade provider parity; see
-[`EXPERIMENTAL_PAPER_121_PROTOCOL_MATRIX.md`](docs/EXPERIMENTAL_PAPER_121_PROTOCOL_MATRIX.md).
-The four normal release outputs remain unchanged and are not replaced by this experimental JAR.
+[`PAPER_121_PROTOCOL_MATRIX.md`](docs/PAPER_121_PROTOCOL_MATRIX.md).
 
 At startup, each target implementation validates the exact Minecraft version. The experimental bootstrap only selects Paper. The normal Paper descriptor now sets `folia-supported: false`, and the shared implementation fails closed on Purpur, Folia, Spigot, CraftBukkit, and unknown servers until those exact families are qualified.
 
@@ -77,8 +72,8 @@ Purpur, Folia, Spigot, and CraftBukkit are not verified or advertised as support
 
 ## Installation
 
-1. Download the `JadeBridge-<version>-mc<minecraft>.jar` matching your server's exact Minecraft version
-   from [Modrinth][modrinth-link] or [GitHub Releases][release-link], or build it from source.
+1. Download the `JadeBridge-<version>.jar` universal JAR from [GitHub Releases][release-link]
+   (published as a pre-release), or build it from source.
 2. Put that single JAR in the server's `plugins` directory.
 3. Start or restart the server.
 4. Make sure players have the matching Jade client mod installed for that Minecraft version.
@@ -88,7 +83,7 @@ On first startup, JadeBridge creates `plugins/JadeBridge/config.yml`.
 ## Update Checker & Modrinth Versioning
 
 - **Plugin version (`paper-plugin.yml`)**: plain `MAJOR.MINOR.PATCH` (for example `1.1.0`).
-- **GitHub Releases**: one tag `v<PLUGIN_VERSION>` attaching all target JARs (`JadeBridge-<PLUGIN_VERSION>-mc<MINECRAFT_VERSION>.jar`).
+- **GitHub Releases**: one pre-release tag `v<PLUGIN_VERSION>` attaching the universal JAR (`JadeBridge-<PLUGIN_VERSION>.jar`).
 - **Modrinth Releases**: one release entry per target JAR with `version_number` `<PLUGIN_VERSION>+mc<MINECRAFT_VERSION>`
   (for example `1.1.0+mc26.3`), `version_type: "release"`, exact `game_versions` (`["26.3"]`), and loader `["paper"]`; unverified forks are not declared.
 - **Compatibility-aware `/jadebridge update`**: queries Modrinth for the server's exact `Bukkit.getServer().getMinecraftVersion()`,
@@ -148,7 +143,7 @@ config-overrides:
 
 ## Build and test
 
-Use JDK 25 to build the four configured 26.x targets. The 11 exact-version 1.21 adapters are built and tested as part of the experimental combined-artifact workflow; they are not normal release-target JARs. The experimental JAR is assembled with its dedicated Gradle task and is not a release/install recommendation:
+Use JDK 25 to build the four configured 26.x targets. The 11 exact-version 1.21 adapters are built and tested as part of the universal JAR workflow. The universal JAR is assembled with its dedicated Gradle task:
 
 ```bash
 ./gradlew clean build
@@ -169,9 +164,9 @@ at `build/modrinth/release-manifest.json`.
 
 ### Publishing Releases
 
-- **GitHub Releases**: run the **Release** workflow manually (`workflow_dispatch`). It validates the Gradle
-  `X.Y.Z` version, runs `clean build`, verifies that every target JAR from `build/modrinth/release-manifest.json`
-  is present, and attaches all target JARs to tag `v<version>`.
+- **GitHub Releases**: run the **Release** workflow manually (`workflow_dispatch`). It reads the
+  `X.Y.Z` version from `gradle.properties`, runs `clean build`, and publishes a GitHub pre-release
+  tag `v<version>` attaching exactly one universal JAR, `JadeBridge-<version>.jar`.
 - **Modrinth Releases**: upload each target JAR in `build/libs/` as a separate Modrinth version entry using
   the exact `version_number`, `game_versions`, `loaders` and `version_type` fields generated in
   `build/modrinth/release-manifest.json`.

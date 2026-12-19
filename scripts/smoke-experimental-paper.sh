@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Run the experimental combined plugin on a locally supplied, real Paper server JAR.
-# See docs/EXPERIMENTAL_RUNTIME_SMOKE.md. Does not download server binaries.
+# Run the universal plugin on a locally supplied, real Paper server JAR.
+# See docs/RUNTIME_SMOKE.md. Does not download server binaries.
 set -Eeuo pipefail
 
 usage() {
@@ -8,7 +8,7 @@ usage() {
 Usage:
   EULA_ACCEPTED=yes PAPER_SERVER_JAR=/path/to/paper.jar \
   PAPERCLIP_MOJANG_JAR=/path/to/mojang_26.4.jar \
-  EXPERIMENTAL_PLUGIN_JAR=/path/to/JadeBridge-experimental-universal.jar \
+  EXPERIMENTAL_PLUGIN_JAR=/path/to/JadeBridge-universal.jar \
   EXPECTED_MINECRAFT=26.4 EXPECTED_JAVA=25 EXPECT_ADAPTER=active \
   ./scripts/smoke-experimental-paper.sh
 
@@ -36,7 +36,7 @@ SMOKE_OUTPUT_DIR=${SMOKE_OUTPUT_DIR:-"$PWD/build/smoke/paper-${EXPECTED_MINECRAF
 mkdir -p "$SMOKE_OUTPUT_DIR/plugins"
 SMOKE_OUTPUT_DIR=$(cd "$SMOKE_OUTPUT_DIR" && pwd)
 cp "$PAPER_SERVER_JAR" "$SMOKE_OUTPUT_DIR/server.jar"
-cp "$EXPERIMENTAL_PLUGIN_JAR" "$SMOKE_OUTPUT_DIR/plugins/JadeBridge-experimental-universal.jar"
+cp "$EXPERIMENTAL_PLUGIN_JAR" "$SMOKE_OUTPUT_DIR/plugins/JadeBridge-universal.jar"
 python3 - "$SMOKE_OUTPUT_DIR/server.jar" "$PAPERCLIP_MOJANG_JAR" "$SMOKE_OUTPUT_DIR" <<'PY'
 import hashlib
 import os
@@ -78,14 +78,14 @@ rate-limit:
 max-position-deviation: 21
 config-overrides: {}
 EOF
-python3 - "$SMOKE_OUTPUT_DIR/plugins/JadeBridge-experimental-universal.jar" <<'PY'
+python3 - "$SMOKE_OUTPUT_DIR/plugins/JadeBridge-universal.jar" <<'PY'
 import sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as jar:
     descriptor = jar.read('plugin.yml').decode('utf-8')
     if 'main: com.darkspirit69.jadebridge.universal.JadeBridgeUniversalPlugin' not in descriptor:
-        raise SystemExit('Experimental JAR plugin.yml does not point at the JavaPlugin bootstrap')
+        raise SystemExit('Universal JAR plugin.yml does not point at the JavaPlugin bootstrap')
     if 'paper-plugin.yml' in jar.namelist():
-        raise SystemExit('Experimental JAR must use plugin.yml only')
+        raise SystemExit('Universal JAR must use plugin.yml only')
     entry = jar.read('com/darkspirit69/jadebridge/universal/JadeBridgeUniversalPlugin.class')
     major = int.from_bytes(entry[6:8], 'big')
     if major != 65:
@@ -98,7 +98,7 @@ server-ip=127.0.0.1
 enable-query=false
 enable-rcon=false
 online-mode=false
-motd=JadeBridge experimental runtime smoke test
+motd=JadeBridge universal runtime smoke test
 level-name=world
 level-type=minecraft\:normal
 view-distance=2

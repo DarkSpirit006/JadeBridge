@@ -6,7 +6,7 @@ plugins {
 group = rootProject.group
 version = rootProject.version
 
-description = 'Jade 18.2.0 Paper 1.21.5 adapter and protocol fixtures for the experimental universal artifact'
+description = 'Jade 18.2.0 Paper 1.21.5 adapter and protocol fixtures for the universal JadeBridge artifact'
 
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(21)

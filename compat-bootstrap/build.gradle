@@ -5,7 +5,7 @@ plugins {
 group = rootProject.group
 version = rootProject.version
 
-description = 'Java 21 Bukkit-compatible bootstrap for the experimental combined JadeBridge artifact'
+description = 'Java 21 Bukkit-compatible bootstrap for the universal JadeBridge artifact'
 
 evaluationDependsOn(':bukkit-core')
 

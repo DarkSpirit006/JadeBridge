@@ -6,7 +6,7 @@ plugins {
 group = rootProject.group
 version = rootProject.version
 
-description = 'Experimental Jade 15.11.1 legacy adapter for Paper Minecraft 1.21.1 (runtime unverified)'
+description = 'Jade 15.11.1 legacy adapter for Paper Minecraft 1.21.1 (runtime unverified)'
 
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(21)

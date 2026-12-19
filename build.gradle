@@ -76,7 +76,7 @@ subprojects { sub ->
                 sub.file('src/main/java'),
             ]
             if (target.id == 'mc26_4') {
-                // This adapter is compiled only into the experimental combined artifact;
+                // This adapter is compiled only into the universal JAR;
                 // keep the established mc26_4 target JAR unchanged.
                 java.exclude '**/adapter/mc26_4/Paper264Adapter.java'
             }
@@ -173,10 +173,10 @@ subprojects { sub ->
 
     if (target.id == 'mc26_4') {
         def bootstrapJarForAdapter = project(':compat-bootstrap').tasks.named('jar')
-        def experimentalCompiler = toolchains.compilerFor {
+        def universalCompiler = toolchains.compilerFor {
             languageVersion = JavaLanguageVersion.of(25)
         }
-        def experimentalUniversalClasses = sub.tasks.register('compileExperimentalUniversalClassesJava21', JavaCompile) {
+        def universalClasses = sub.tasks.register('compileUniversalClassesJava21', JavaCompile) {
             group = 'build'
             description = 'Compiles combined-JAR 26.4 implementation classes to Java 21 bytecode for older Paper remappers.'
             source = sub.sourceSets.main.allJava.matching {
@@ -186,22 +186,22 @@ subprojects { sub ->
                 exclude '**/update/**'
             }
             classpath = sub.sourceSets.main.compileClasspath
-            destinationDirectory = sub.layout.buildDirectory.dir('classes/experimental-universal-java21')
-            javaCompiler = experimentalCompiler
+            destinationDirectory = sub.layout.buildDirectory.dir('classes/universal-java21')
+            javaCompiler = universalCompiler
             options.encoding = 'UTF-8'
             options.release = 21
         }
-        sub.tasks.register('compileExperimentalPaper264Adapter', JavaCompile) {
+        sub.tasks.register('compileUniversalPaper264Adapter', JavaCompile) {
             group = 'build'
-            description = 'Compiles the Paper 26.4 adapter to Java 21 bytecode for the experimental combined JAR.'
+            description = 'Compiles the Paper 26.4 adapter to Java 21 bytecode for the universal JAR.'
             source = rootProject.file('targets/mc26_4/src/main/java/com/darkspirit69/jadebridge/adapter/mc26_4/Paper264Adapter.java')
             classpath = sub.files(
                     sub.sourceSets.main.compileClasspath,
-                    experimentalUniversalClasses.get().destinationDirectory,
+                    universalClasses.get().destinationDirectory,
                     bootstrapJarForAdapter.map { it.archiveFile.get().asFile })
-            destinationDirectory = sub.layout.buildDirectory.dir('classes/experimental-paper264-adapter')
-            javaCompiler = experimentalCompiler
-            dependsOn(experimentalUniversalClasses, bootstrapJarForAdapter)
+            destinationDirectory = sub.layout.buildDirectory.dir('classes/universal-paper264-adapter')
+            javaCompiler = universalCompiler
+            dependsOn(universalClasses, bootstrapJarForAdapter)
             options.encoding = 'UTF-8'
             options.release = 21
         }
@@ -344,14 +344,14 @@ permissions:
 
 def bootstrapJar = project(':compat-bootstrap').tasks.named('jar')
 def mc264TargetJar = project(':targets:mc26_4').tasks.named('shadowJar')
-def mc264UniversalClasses = project(':targets:mc26_4').tasks.named('compileExperimentalUniversalClassesJava21')
-def mc264AdapterClass = project(':targets:mc26_4').tasks.named('compileExperimentalPaper264Adapter')
+def mc264UniversalClasses = project(':targets:mc26_4').tasks.named('compileUniversalClassesJava21')
+def mc264AdapterClass = project(':targets:mc26_4').tasks.named('compileUniversalPaper264Adapter')
 def legacyAdapterCompileTasks = legacyAdapterProjectPaths.collect { project(":${it}").tasks.named('compileJava') }
-def experimentalUniversalJar = tasks.register('experimentalUniversalJar', Jar) {
+def universalJar = tasks.register('universalJar', Jar) {
     group = 'build'
-    description = 'Builds the experimental Java 21 Bukkit bootstrap plus exact Paper 1.21 legacy adapters and 26.4 payload.'
-    archiveFileName = 'JadeBridge-experimental-universal.jar'
-    destinationDirectory = layout.buildDirectory.dir('experimental')
+    description = 'Builds the universal Java 21 Bukkit bootstrap plus exact Paper 1.21 legacy adapters and 26.4 payload.'
+    archiveFileName = 'JadeBridge-universal.jar'
+    destinationDirectory = layout.buildDirectory.dir('universal')
     preserveFileTimestamps = false
     reproducibleFileOrder = true
     dependsOn(bootstrapJar, mc264TargetJar, mc264UniversalClasses, mc264AdapterClass,
@@ -384,12 +384,12 @@ def experimentalUniversalJar = tasks.register('experimentalUniversalJar', Jar) {
     }
 }
 
-def verifyExperimentalUniversalJar = tasks.register('verifyExperimentalUniversalJar') {
+def verifyUniversalJar = tasks.register('verifyUniversalJar') {
     group = 'verification'
-    description = 'Verifies class versions, unique entries, and no bundled server/API classes in the experimental JAR.'
-    dependsOn(experimentalUniversalJar)
+    description = 'Verifies class versions, unique entries, and no bundled server/API classes in the universal JAR.'
+    dependsOn(universalJar)
     doLast {
-        def file = experimentalUniversalJar.get().archiveFile.get().asFile
+        def file = universalJar.get().archiveFile.get().asFile
         def forbidden = ['org/bukkit/', 'org/spigotmc/', 'io/papermc/paper/', 'net/minecraft/', 'com/mojang/']
         def names = [:].withDefault { 0 }
         def archive = new java.util.zip.ZipFile(file)
@@ -399,7 +399,7 @@ def verifyExperimentalUniversalJar = tasks.register('verifyExperimentalUniversal
                 def entry = entries.nextElement()
                 if (entry.directory) continue
                 if (forbidden.any { entry.name.startsWith(it) }) {
-                    throw new GradleException("Server/API class bundled in experimental JAR: ${entry.name}")
+                    throw new GradleException("Server/API class bundled in universal JAR: ${entry.name}")
                 }
                 if (entry.name.endsWith('.class')) {
                     names[entry.name]++
@@ -407,16 +407,16 @@ def verifyExperimentalUniversalJar = tasks.register('verifyExperimentalUniversal
                         it.readInt(); it.readUnsignedShort(); it.readUnsignedShort()
                     }
                     if (classMajor > 65) {
-                        throw new GradleException("${entry.name}: experimental JAR classes must be Java 21-readable by Paper 1.21.1's remapper (major <= 65), found ${classMajor}")
+                        throw new GradleException("${entry.name}: universal JAR classes must be Java 21-readable by Paper 1.21.1's remapper (major <= 65), found ${classMajor}")
                     }
                 }
             }
             def duplicateNames = names.findAll { name, count -> count > 1 }.keySet()
             if (!duplicateNames.isEmpty()) {
-                throw new GradleException("Duplicate classes in experimental JAR: ${duplicateNames.take(20)}")
+                throw new GradleException("Duplicate classes in universal JAR: ${duplicateNames.take(20)}")
             }
             if (archive.getEntry('plugin.yml') == null || archive.getEntry('paper-plugin.yml') != null) {
-                throw new GradleException('Experimental JAR must contain plugin.yml only, not a Paper plugin descriptor.')
+                throw new GradleException('Universal JAR must contain plugin.yml only, not a Paper plugin descriptor.')
             }
             embedded26Targets.each { target ->
                 def payloadEntryName = "META-INF/jadebridge/targets/${target.id}.jar"
@@ -453,7 +453,7 @@ def verifyExperimentalUniversalJar = tasks.register('verifyExperimentalUniversal
                             .replace(java.io.File.separator, '/')
                     def entry = archive.getEntry(entryName)
                     if (entry == null) {
-                        throw new GradleException("Missing isolated Java 21 adapter helper ${entryName} in experimental JAR")
+                        throw new GradleException("Missing isolated Java 21 adapter helper ${entryName} in universal JAR")
                     }
                     def actualMajor = new java.io.DataInputStream(archive.getInputStream(entry)).withCloseable {
                         it.readInt(); it.readUnsignedShort(); it.readUnsignedShort()
@@ -475,9 +475,9 @@ def verifyExperimentalUniversalJar = tasks.register('verifyExperimentalUniversal
             }
             def packagedBytes = archive.getInputStream(packagedCollector).withCloseable { it.readAllBytes() }
             if (!java.util.Arrays.equals(compiledCollector.bytes, packagedBytes)) {
-                throw new GradleException("Experimental JAR changed ${collectorPath} from its compile output")
+                throw new GradleException("Universal JAR changed ${collectorPath} from its compile output")
             }
-            logger.lifecycle("Verified experimental JAR preserves ${collectorPath} byte-for-byte from compile output.")
+            logger.lifecycle("Verified universal JAR preserves ${collectorPath} byte-for-byte from compile output.")
             [
                 'com/darkspirit69/jadebridge/universal/JadeBridgeUniversalPlugin.class': 65,
                 'com/darkspirit69/jadebridge/adapter/mc1_21_0/Paper1210LegacyAdapter.class': 65,
@@ -494,7 +494,7 @@ def verifyExperimentalUniversalJar = tasks.register('verifyExperimentalUniversal
                 'com/darkspirit69/jadebridge/adapter/mc26_4/Paper264Adapter.class': 65,
             ].each { entryName, expectedMajor ->
                 def entry = archive.getEntry(entryName)
-                if (entry == null) throw new GradleException("Missing ${entryName} in experimental JAR")
+                if (entry == null) throw new GradleException("Missing ${entryName} in universal JAR")
                 def actualMajor = new java.io.DataInputStream(archive.getInputStream(entry)).withCloseable {
                     it.readInt(); it.readUnsignedShort(); it.readUnsignedShort()
                 }
@@ -509,11 +509,11 @@ def verifyExperimentalUniversalJar = tasks.register('verifyExperimentalUniversal
 }
 
 tasks.named('assemble') {
-    dependsOn(collectTargetJars, generateModrinthReleaseManifest, experimentalUniversalJar)
+    dependsOn(collectTargetJars, generateModrinthReleaseManifest, universalJar)
 }
 
 tasks.named('check') {
-    dependsOn(':bukkit-core:check', ':compat-bootstrap:test', verifyExperimentalUniversalJar)
+    dependsOn(':bukkit-core:check', ':compat-bootstrap:test', verifyUniversalJar)
     legacyAdapterProjectPaths.each { projectName -> dependsOn(":${projectName}:check") }
 }
 

@@ -1,7 +1,7 @@
 # Feature matrix
 
 The 26.x provider semantics below describe the shared provider implementations and were compared with Jade's `26.1-fabric`,
-`26.2-fabric`, `26.3-fabric` and `26.4-fabric` sources. The experimental 1.21 adapters are separate, hand-written compatibility implementations; they currently advertise only the provider subsets listed in the historical-adapter table below, not the complete shared 26.x provider catalog. Build and Paper lifecycle evidence does not establish client-visible behavior. "Wire id" is the uid Jade's client registers the provider under.
+`26.2-fabric`, `26.3-fabric` and `26.4-fabric` sources. The 1.21 adapters are separate, hand-written compatibility implementations; they currently advertise only the provider subsets listed in the historical-adapter table below, not the complete shared 26.x provider catalog. Build and Paper lifecycle evidence does not establish client-visible behavior. "Wire id" is the uid Jade's client registers the provider under.
 
 ## Block data providers (13 in the 26.x target set)
 
@@ -71,7 +71,7 @@ provide it and neither does JadeBridge.
   classtweaker: done via reflection instead (`Nms`, `ShearableBlocks`,
   `PlatformCompat`), failing soft if a member moves.
 
-## Experimental 1.21 adapter provider subset
+## 1.21 adapter provider subset
 
 These are the providers actually advertised by the Paper-only 1.21 adapters in this branch. Other Jade providers are unsupported by those adapters, even when vanilla Jade can render related client-side/block-state information. The 1.21.0 adapter has no provider-ID list and emits the listed legacy top-level fields; later rows advertise only these three UIDs.
 

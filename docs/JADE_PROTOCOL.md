@@ -40,7 +40,7 @@ The Jade 16.0.4 ping layout and provider/request paths are pinned to Jade commit
 legacy ping codec, block/entity request decoders, object-name/mob-growth/potion-effects
 responses, reach/rate/session admission policy, and the Paper 1.21.3 adapter. The
 combined artifact selects this adapter only for exact Paper 1.21.3 / Java 21+. CI
-startup/lifecycle evidence is recorded in `EXPERIMENTAL_RUNTIME_SMOKE.md`; it does
+startup/lifecycle evidence is recorded in `RUNTIME_SMOKE.md`; it does
 not establish client handshake or tooltip behavior.
 
 Jade 19.0.1 (1.21.6) and 19.1.1 (1.21.7) serialize
@@ -59,7 +59,7 @@ For Jade 21.1.6, `RedstoneProvider` is registered for comparator and calibrated
 sculk sensor block entities. Its server stream value is a `VAR_INT`: comparator
 output for comparators and the adjacent input signal for calibrated sensors
 (upstream source: `Snownee/Jade` branch `1.21.11-fabric`, commit
-`31563859c116507babfe2824fe34979a597cab5b`). The experimental Paper 1.21.11
+`31563859c116507babfe2824fe34979a597cab5b`). The Paper 1.21.11
 adapter now advertises this provider and encodes those values; it omits the
 sensor value when the neighbor chunk is not already loaded. The source-level
 codec tests and Paper smoke results do not establish Jade-client decode or

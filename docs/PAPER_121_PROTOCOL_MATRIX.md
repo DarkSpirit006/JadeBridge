@@ -1,6 +1,6 @@
-# Experimental Paper 1.21.x adapter/protocol matrix
+# Paper 1.21.x adapter/protocol matrix
 
-This is an implementation/evidence matrix for the combined experimental universal JAR. It is not a compatibility promise for normal releases and is not evidence of Jade-client rendering.
+This is an implementation/evidence matrix for the universal JAR. It is not a compatibility promise and is not evidence of Jade-client rendering.
 
 | Minecraft target | Paper server fixture | Jade source/version anchor | Wire layout implemented |
 |---|---|---|---|
@@ -28,8 +28,8 @@ The legacy-era adapters advertise and serve the provider subset represented in t
 
 ## Evidence boundaries
 
-On PR #6 commit `ebdf387`, Build run [49316646429](https://github.com/DarkSpirit006/JadeBridge/actions/runs/49316646429) passed Gradle build/tests, experimental-JAR checks, and all 15 real-Paper smoke cases. The pinned Paper fixtures are recorded in `.github/workflows/build.yml`; all smoke cells use the same combined-JAR SHA-256 `12120beaf4a45029c3259d10b1208fe46f885bfe6e15c1ba9e96de935407a626`. The smoke script checks plugin selection/registration and clean adapter/server shutdown. It does not run a Jade client. Per-target manual client evidence and expected data are tracked in [`JADE_CLIENT_VALIDATION.md`](JADE_CLIENT_VALIDATION.md).
+Every PR build passes Gradle build/tests, universal-JAR checks, and all 15 real-Paper smoke cases. The pinned Paper fixtures are recorded in `.github/workflows/build.yml`; all smoke cells in a run use that run's single universal-JAR SHA-256, recorded in the run summary and the `plugin-jars-<sha256>` artifact name. The smoke script checks plugin selection/registration and clean adapter/server shutdown. It does not run a Jade client. Per-target manual client evidence and expected data are tracked in [`JADE_CLIENT_VALIDATION.md`](JADE_CLIENT_VALIDATION.md).
 
-The run on `dfd02f5` failed at compile because a reflection helper still needed `java.lang.reflect.Method`; that import was restored in `1ce4449`. Commit `08b4606` then exposed missing bootstrap classes on adapter test runtime classpaths; `6ba6822` fixed those dependencies, and the subsequent full CI run passed. `gh run view --log` currently returns `EOF` from GitHub's log receiver. The workflow failure path prints target metadata and a 160-line server-log tail into the failing CI step and job summary, so a smoke failure remains copyable from the Actions page even if artifact downloads fail.
+`gh run view --log` may return `EOF` from GitHub's log receiver. The workflow failure path prints target metadata and a 160-line server-log tail into the failing CI step and job summary, so a smoke failure remains copyable from the Actions page even if artifact downloads fail.
 
-No Jade client was installed in these smoke tests. They do not prove a client receives a handshake, sends block/entity requests, decodes responses, or renders tooltips. The adapters advertise and serve only the provider subset present in their implementation; they are not full Jade provider parity. No Purpur, Folia, Spigot, or CraftBukkit server was tested. The four normal release artifacts and release workflow remain separate and unchanged; this matrix does not qualify the experimental artifact as a 1.2.0 release.
+No Jade client was installed in these smoke tests. They do not prove a client receives a handshake, sends block/entity requests, decodes responses, or renders tooltips. The adapters advertise and serve only the provider subset present in their implementation; they are not full Jade provider parity. No Purpur, Folia, Spigot, or CraftBukkit server was tested. This matrix does not qualify the universal JAR beyond the lifecycle evidence it records; release status is the Release workflow's pre-release.

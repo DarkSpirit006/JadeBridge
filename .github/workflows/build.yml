@@ -108,14 +108,14 @@ jobs:
           echo "Verified operator-supplied fixture SHA-256: $actual" >> "$GITHUB_STEP_SUMMARY"
           echo "Verified optional operator-supplied fixture source; no non-Paper smoke cell was run."
 
-      - name: Verify reproducible experimental Paper JAR checksum
-        id: experimental-hash
+      - name: Verify reproducible universal JAR checksum
+        id: universal-hash
         shell: bash
         env:
           BUILD_VERSION: ${{ github.event_name == 'pull_request' && format('pr.{0}', github.event.pull_request.number) || '' }}
         run: |
           set -euo pipefail
-          jar=build/experimental/JadeBridge-experimental-universal.jar
+          jar=build/universal/JadeBridge-universal.jar
           test -s "$jar"
           first=$(sha256sum "$jar" | awk '{print $1}')
           gradle_args=(--no-build-cache)
@@ -123,13 +123,11 @@ jobs:
             gradle_args+=("-Pversion=$BUILD_VERSION")
           fi
           rm -f "$jar"
-          bash ./gradlew :experimentalUniversalJar "${gradle_args[@]}"
+          bash ./gradlew :universalJar "${gradle_args[@]}"
           second=$(sha256sum "$jar" | awk '{print $1}')
           test "$first" = "$second"
-          mkdir -p build/reports
-          printf '%s  %s\n' "$second" "$(basename "$jar")" > build/reports/experimental-universal.sha256
           echo "sha256=$second" >> "$GITHUB_OUTPUT"
-          echo "Experimental universal Paper JAR SHA-256 (reproducible rebuild verified): $second" >> "$GITHUB_STEP_SUMMARY"
+          echo "Universal JAR SHA-256 (reproducible rebuild verified): $second" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Report B1 pure-core / native test split
         shell: bash
@@ -145,22 +143,19 @@ jobs:
           print(f'::notice title=Phase B1 XML test counts::{escaped}')
           PY
 
-      - uses: ./.github/actions/find-jar
-        id: jars
+      - name: Stage universal JAR as the single artifact file
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp build/universal/JadeBridge-universal.jar "$GITHUB_WORKSPACE/JadeBridge-universal.jar"
+          test -s "$GITHUB_WORKSPACE/JadeBridge-universal.jar"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: plugin-jars-${{ steps.experimental-hash.outputs.sha256 }}
-          path: |
-            ${{ steps.jars.outputs.paths }}
-            ${{ steps.jars.outputs.manifest }}
-            build/experimental/JadeBridge-experimental-universal.jar
-            build/reports/experimental-universal.sha256
-            build/reports/b1-test-split.txt
-            bukkit-core/build/reports/core-artifact-audit.txt
-            bukkit-core/build/reports/core-test-classpath.txt
-            bukkit-core/build/test-results/test/TEST-*.xml
+          name: plugin-jars-${{ steps.universal-hash.outputs.sha256 }}
+          path: JadeBridge-universal.jar
           if-no-files-found: error
+          retention-days: 7
 
       - name: Fetch pinned Paper and Mojang smoke JARs from GitHub
         shell: bash
@@ -208,11 +203,11 @@ jobs:
       - name: Run real Paper adapter smoke tests
         shell: bash
         env:
-          EXPECTED_PLUGIN_SHA256: ${{ steps.experimental-hash.outputs.sha256 }}
+          EXPECTED_PLUGIN_SHA256: ${{ steps.universal-hash.outputs.sha256 }}
         run: |
           set -euo pipefail
           repo_dir="$RUNNER_TEMP/paper-server-jars"
-          plugin="$GITHUB_WORKSPACE/build/experimental/JadeBridge-experimental-universal.jar"
+          plugin="$GITHUB_WORKSPACE/build/universal/JadeBridge-universal.jar"
           actual_plugin_sha=$(sha256sum "$plugin" | awk '{print $1}')
           [[ "$actual_plugin_sha" == "$EXPECTED_PLUGIN_SHA256" ]]
 
@@ -305,7 +300,7 @@ jobs:
             "$JAVA_HOME_21_X64/bin/java" active
 
       - name: Upload real-server smoke logs
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: runtime-smoke-logs-${{ github.run_id }}
@@ -315,3 +310,4 @@ jobs:
             build/smoke/**/paperclip-metadata.txt
             build/smoke/**/runtime-evidence.txt
           if-no-files-found: warn
+          retention-days: 7
