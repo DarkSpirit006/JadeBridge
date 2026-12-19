@@ -114,6 +114,8 @@ class LegacyPluginMessageRouterTest {
                     default -> throw new UnsupportedOperationException(
                             "unexpected server call in router test: " + method.getName());
                 });
-        return new JavaPlugin(null, server, description, null, null) { };
+        org.bukkit.plugin.java.JavaPluginLoader loader =
+                new org.bukkit.plugin.java.JavaPluginLoader(server);
+        return new JavaPlugin(loader, description, null, null) { };
     }
 }

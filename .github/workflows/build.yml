@@ -530,10 +530,15 @@ jobs:
           BUILD_VERSION: ${{ github.event_name == 'pull_request' && format('pr.{0}', github.event.pull_request.number) || '' }}
         run: |
           set -euo pipefail
+          build_cmd=(bash ./gradlew :universalJar)
           if [ -n "$BUILD_VERSION" ]; then
-            bash ./gradlew :universalJar "-Pversion=$BUILD_VERSION"
-          else
-            bash ./gradlew :universalJar
+            build_cmd+=("-Pversion=$BUILD_VERSION")
+          fi
+          # One retry guards against transient dependency-download flakes on shared runners.
+          if ! "${build_cmd[@]}"; then
+            echo 'Gradle build failed; retrying once after 5s.'
+            sleep 5
+            "${build_cmd[@]}"
           fi
           jar=build/universal/JadeBridge-universal.jar
           test -s "$jar"
@@ -565,6 +570,7 @@ jobs:
           actual_plugin_sha=$(sha256sum "$plugin" | awk '{print $1}')
           [[ "$actual_plugin_sha" == "$EXPECTED_PLUGIN_SHA256" ]]
           smoke_dir="$GITHUB_WORKSPACE/build/smoke/${{ matrix.name }}"
+          mkdir -p "$smoke_dir"
           set +e
           EULA_ACCEPTED=yes \
           JAVA_BIN="$JAVA_HOME_${{ matrix.java }}_X64/bin/java" \
@@ -576,7 +582,7 @@ jobs:
           EXPECT_ADAPTER=active \
           EXPECT_PLATFORM="${{ matrix.family }}" \
           SMOKE_OUTPUT_DIR="$smoke_dir" \
-            ./scripts/smoke-experimental-paper.sh
+            ./scripts/smoke-experimental-paper.sh 2>&1 | tee "$smoke_dir/step-output.txt"
           smoke_status=$?
           set -e
           if [[ $smoke_status -ne 0 ]]; then
@@ -623,5 +629,6 @@ jobs:
             build/smoke/**/server.log
             build/smoke/**/test-metadata.txt
             build/smoke/**/paperclip-metadata.txt
+            build/smoke/**/step-output.txt
           if-no-files-found: warn
           retention-days: 3

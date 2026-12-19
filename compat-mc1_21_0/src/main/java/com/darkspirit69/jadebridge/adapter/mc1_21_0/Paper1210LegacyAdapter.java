@@ -248,9 +248,7 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
             ServerPlayer player = ((CraftPlayer) bukkitPlayer).getHandle();
             var request = Jade15_1_5EntityRequestCodec.decode(bytes, player.serverLevel().registryAccess());
             Entity entity = player.serverLevel().getEntity(request.entityId());
-            if (entity == null || entity.isRemoved()) return;
-            // Cross-region entity reads are refused before any entity field access.
-            if (!Bukkit.isOwnedByCurrentRegion(entity.getBukkitEntity())) return;
+            if (!canReadEntity(entity)) return;
             if (request.partIndex() >= 0) {
                 if (!(entity instanceof EnderDragon dragon)
                         || request.partIndex() >= dragon.getSubEntities().length) return;
@@ -288,6 +286,15 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
 
     private void sendData(Player player, byte[] payload) {
         player.sendPluginMessage(plugin, RECEIVE_DATA, payload);
+    }
+
+    /**
+     * Null/removed entities and cross-region entity reads are refused before any
+     * entity field access (region ownership is a Folia structural constraint).
+     */
+    private static boolean canReadEntity(Entity entity) {
+        return entity != null && !entity.isRemoved()
+                && Bukkit.isOwnedByCurrentRegion(entity.getBukkitEntity());
     }
 
     /** Mirrors the server-side visibility gate before exposing entity tooltip data. */
