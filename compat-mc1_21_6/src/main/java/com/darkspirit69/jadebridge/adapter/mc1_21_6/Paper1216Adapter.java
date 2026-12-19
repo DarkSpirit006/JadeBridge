@@ -322,7 +322,7 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
     }
 
     protected static ServerLevel serverLevel(ServerPlayer player) {
-        return player.serverLevel();
+        return (ServerLevel) player.level();
     }
 
     private static boolean canBeTarget(Entity target, ServerPlayer player) {

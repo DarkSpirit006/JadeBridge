@@ -1,5 +1,6 @@
 package com.darkspirit69.jadebridge.adapter.mc1_21_9.protocol;
 
+import com.darkspirit69.jadebridge.adapter.mc1_21_6.protocol.BlockRequestWire;
 import io.netty.buffer.Unpooled;
 import java.util.List;
 import net.minecraft.core.RegistryAccess;
