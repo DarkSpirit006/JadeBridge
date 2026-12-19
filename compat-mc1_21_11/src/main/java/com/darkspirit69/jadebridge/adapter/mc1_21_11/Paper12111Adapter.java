@@ -76,7 +76,7 @@ public class Paper12111Adapter extends Paper1216Adapter {
 
     @Override
     protected byte[] encodeBlockResponse(RegistryAccess registryAccess, BlockPos pos, String blockId,
-                                         String objectName, Integer redstoneSignal) {
+                                         byte[] objectName, Integer redstoneSignal) {
         return Jade21BlockResponseCodec.encode(registryAccess, pos, blockId, objectName, redstoneSignal);
     }
 

@@ -184,7 +184,7 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
 
     /** Encodes the era's block response payload. */
     protected byte[] encodeBlockResponse(RegistryAccess registryAccess, BlockPos pos, String blockId,
-                                         String objectName, Integer redstoneSignal) {
+                                         byte[] objectName, Integer redstoneSignal) {
         return Jade19BlockResponseCodec.encode(registryAccess, pos, blockId, objectName);
     }
 
