@@ -860,6 +860,19 @@ jobs:
             grep -E 'Starting minecraft server version|This server is running|Done \(|Experimental JadeBridge adapter active|Paper 26.4 Jade adapter registered|Jade handshake with WireBot|adapter stopped|Stopping server' "$smoke_dir/server.log" || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          # Per-assertion notices: annotations are the API-retrievable evidence
+          # channel (step summaries and job logs are not fetchable externally).
+          python3 - "$smoke_dir/wire-results.json" <<'PYEOF'
+          import json, sys
+          report = json.load(open(sys.argv[1]))
+          for a in report.get('assertions', []):
+              msg = a.get('detail', '')
+              if a.get('bytes_hex'):
+                  msg += ' | bytes=' + a['bytes_hex']
+              msg = msg.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+              title = ('wire ' + a['id'] + ' ' + a.get('status', '')).replace('%', '%25')
+              print('::notice title=' + title + '::' + msg)
+          PYEOF
           echo "::notice title=Wire validation PASS::paper-26.4 automated protocol validation complete; universal JAR SHA-256 $EXPECTED_PLUGIN_SHA256; visual rendering not verified."
 
       - name: Upload wire-validation logs
