@@ -162,9 +162,12 @@ jobs:
         run: |
           set -euo pipefail
           repo_dir="$RUNNER_TEMP/paper-server-jars"
-          git clone --filter=blob:none --no-checkout --depth 1 \
+          git clone --filter=blob:none --no-checkout \
             https://github.com/DarkSpirit006/paper-server-jars.git "$repo_dir"
-          git -C "$repo_dir" checkout HEAD -- \
+          # Fixtures are pinned at the registry-provenance commit; upstream HEAD
+          # rotates jar files (paper-26.4-67.jar was removed at HEAD), so always
+          # check out from the pinned commit and gate on the SHA-256 list below.
+          git -C "$repo_dir" checkout eaeae4890dea63ce4774f720f95871abecd5c81f -- \
             Paper/paper-1.21-130.jar Paper/paper-1.21.1-133.jar Paper/paper-1.21.3-83.jar \
             Paper/paper-1.21.4-232.jar Paper/paper-1.21.5-114.jar Paper/paper-1.21.6-48.jar Paper/paper-1.21.7-32.jar \
             Paper/paper-1.21.8-60.jar Paper/paper-1.21.9-59.jar Paper/paper-1.21.10-130.jar Paper/paper-1.21.11-133.jar \
@@ -576,9 +579,10 @@ jobs:
         run: |
           set -euo pipefail
           repo_dir="$RUNNER_TEMP/paper-server-jars"
-          git clone --filter=blob:none --no-checkout --depth 1 \
+          git clone --filter=blob:none --no-checkout \
             https://github.com/DarkSpirit006/paper-server-jars.git "$repo_dir"
-          git -C "$repo_dir" checkout HEAD -- "${{ matrix.fixture }}" "${{ matrix.mojang }}"
+          # Pinned provenance commit: upstream HEAD rotates jar files out.
+          git -C "$repo_dir" checkout eaeae4890dea63ce4774f720f95871abecd5c81f -- "${{ matrix.fixture }}" "${{ matrix.mojang }}"
           cd "$repo_dir"
           # The derivative fixture is pinned here by name and SHA-256. The smoke script
           # then verifies the derivative jar's own META-INF/download-context (name and
@@ -708,9 +712,10 @@ jobs:
         run: |
           set -euo pipefail
           repo_dir="$RUNNER_TEMP/paper-server-jars"
-          git clone --filter=blob:none --no-checkout --depth 1 \
+          git clone --filter=blob:none --no-checkout \
             https://github.com/DarkSpirit006/paper-server-jars.git "$repo_dir"
-          git -C "$repo_dir" checkout HEAD -- Paper/paper-26.4-67.jar Mojang/mojang_26.4.jar
+          # Pinned provenance commit: upstream HEAD removed paper-26.4-67.jar.
+          git -C "$repo_dir" checkout eaeae4890dea63ce4774f720f95871abecd5c81f -- Paper/paper-26.4-67.jar Mojang/mojang_26.4.jar
           cd "$repo_dir"
           # Single-cell pin: the exact Paper jar this run's wire validation applies to.
           echo 'ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215  Paper/paper-26.4-67.jar' | sha256sum --check --strict
