@@ -1,0 +1,10 @@
+{
+  "name": "jadebridge-wire-bot",
+  "private": true,
+  "version": "1.1.0",
+  "description": "Automated offline-mode protocol bot for the JadeBridge paper-26.4 wire-validation cell (automated protocol validation; visual rendering not verified).",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "minecraft-protocol": "1.68.0"
+  }
+}

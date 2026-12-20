@@ -114,6 +114,15 @@ view-distance=2
 simulation-distance=2
 spawn-protection=0
 EOF
+if [[ "${WIRE_VALIDATION:-0}" == 1 ]]; then
+  # Wire-validation cell only: expose RCON so the protocol bot can place the
+  # run-book fixtures. Default smoke runs keep enable-rcon=false above.
+  cat >> "$SMOKE_OUTPUT_DIR/server.properties" <<EOF
+enable-rcon=true
+rcon.port=25575
+rcon.password=${WIRE_RCON_PASSWORD:-wirebot}
+EOF
+fi
 
 actual_java=$($JAVA_BIN -XshowSettings:properties -version 2>&1 | awk '/java.specification.version =/ {print $3; exit}')
 [[ $actual_java == "$EXPECTED_JAVA" ]] || { echo "Expected Java $EXPECTED_JAVA, found ${actual_java:-unknown} using $JAVA_BIN" >&2; exit 2; }
@@ -135,6 +144,7 @@ console_fifo="$SMOKE_OUTPUT_DIR/server-console.fifo"
 rm -f "$console_fifo"
 mkfifo "$console_fifo"
 server_log="$SMOKE_OUTPUT_DIR/server.log"
+REPO_ROOT=$PWD
 cd "$SMOKE_OUTPUT_DIR"
 "$JAVA_BIN" -Xms1G -Xmx1G -jar server.jar --nogui < "$console_fifo" > "$server_log" 2>&1 &
 server_pid=$!
@@ -227,6 +237,25 @@ else
   if grep -Fq 'Experimental JadeBridge adapter active for Minecraft ' "$server_log" || grep -Fq 'Paper 26.4 Jade adapter registered:' "$server_log" || grep -Fq 'target payload enabled through its isolated plugin classloader.' "$server_log" || grep -Fq 'Paper 1.21.1 legacy adapter stopped.' "$server_log" || grep -Fq 'Paper 1.21.3 Jade 16.0.4 adapter registered;' "$server_log" || grep -Fq 'Experimental Paper 1.21.1/Jade 15.11.1 adapter active;' "$server_log" || grep -Fq 'Could not load the selected JadeBridge adapter' "$server_log"; then
     echo 'Unsupported server unexpectedly reached adapter registration/loading' >&2; tail -n 100 "$server_log" >&2; exit 1
   fi
+fi
+
+if [[ "${WIRE_VALIDATION:-0}" == 1 ]]; then
+  echo '=== wire bot phase (paper-26.4 automated protocol validation) ==='
+  command -v node >/dev/null || { echo 'node is required for wire validation' >&2; exit 2; }
+  [[ -d "$REPO_ROOT/tools/wire-bot/node_modules" ]] || { echo 'tools/wire-bot/node_modules missing; run npm ci first' >&2; exit 2; }
+  [[ -f "$REPO_ROOT/tools/wire-bot/node_modules/minecraft-data/minecraft-data/data/pc/26.4/protocol.json" ]] || {
+    echo 'pinned 26.4 minecraft-data overlay missing' >&2; exit 2;
+  }
+  (cd "$REPO_ROOT/tools/wire-bot" && SMOKE_OUTPUT_DIR="$SMOKE_OUTPUT_DIR" node bot.js) || {
+    echo 'Wire bot failed; see wire-results.json and server.log' >&2
+    tail -n 150 "$server_log" >&2 || true
+    exit 1
+  }
+  [[ -f "$SMOKE_OUTPUT_DIR/wire-results.json" ]] || { echo 'wire-results.json missing after bot run' >&2; exit 1; }
+  grep -Fq 'Jade handshake with WireBot (protocol 9)' "$server_log" || {
+    echo 'Server-side Jade handshake marker absent after bot run' >&2; tail -n 150 "$server_log" >&2; exit 1;
+  }
+  echo '=== wire bot phase complete ==='
 fi
 
 printf 'stop\n' >&3

@@ -21,3 +21,6 @@ logs/
 Thumbs.db
 hs_err_pid*
 replay_pid*
+
+# wire-bot (C5) dependency tree — only package-lock.json is committed
+tools/wire-bot/node_modules/

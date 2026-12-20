@@ -659,3 +659,200 @@ jobs:
             build/smoke/**/step-output.txt
           if-no-files-found: warn
           retention-days: 3
+
+  wire-validation:
+    name: wire-validation (paper-26.4)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # PRs build the exact HEAD commit, not the merge preview
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - uses: gradle/actions/wrapper-validation@v6
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Build universal JAR (reproducible lane)
+        env:
+          BUILD_VERSION: ${{ github.event_name == 'pull_request' && format('pr.{0}', github.event.pull_request.number) || '' }}
+        run: |
+          set -euo pipefail
+          build_cmd=(bash ./gradlew :universalJar)
+          if [ -n "$BUILD_VERSION" ]; then
+            build_cmd+=("-Pversion=$BUILD_VERSION")
+          fi
+          # One retry guards against transient dependency-download flakes on shared runners.
+          if ! "${build_cmd[@]}"; then
+            echo 'Gradle build failed; retrying once after 5s.'
+            sleep 5
+            "${build_cmd[@]}"
+          fi
+          jar=build/universal/JadeBridge-universal.jar
+          test -s "$jar"
+          echo "universal_jar_sha256=$(sha256sum "$jar" | awk '{print $1}')" >> "$GITHUB_ENV"
+
+      - name: Fetch pinned Paper 26.4 smoke JARs from GitHub
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo_dir="$RUNNER_TEMP/paper-server-jars"
+          git clone --filter=blob:none --no-checkout --depth 1 \
+            https://github.com/DarkSpirit006/paper-server-jars.git "$repo_dir"
+          git -C "$repo_dir" checkout HEAD -- Paper/paper-26.4-67.jar Mojang/mojang_26.4.jar
+          cd "$repo_dir"
+          # Single-cell pin: the exact Paper jar this run's wire validation applies to.
+          echo 'ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215  Paper/paper-26.4-67.jar' | sha256sum --check --strict
+
+      - name: Verify universal JAR SHA-256 before run
+        run: |
+          set -euo pipefail
+          jar=build/universal/JadeBridge-universal.jar
+          actual=$(sha256sum "$jar" | awk '{print $1}')
+          test "$actual" = "${universal_jar_sha256:?universal JAR hash missing}"
+          echo "universal_jar_sha256_verified=$actual" >> "$GITHUB_ENV"
+
+      - name: Install wire-bot dependencies from lockfile
+        run: |
+          set -euo pipefail
+          cd tools/wire-bot
+          npm ci --no-audit --no-fund
+
+      - name: Overlay pinned 26.4 protocol data (PrismarineJS minecraft-data PR #1359)
+        run: |
+          set -euo pipefail
+          data_repo="$RUNNER_TEMP/minecraft-data"
+          git clone --filter=blob:none --no-checkout --single-branch --branch pc_26_4 \
+            https://github.com/PrismarineJS/minecraft-data.git "$data_repo"
+          git -C "$data_repo" fetch origin pull/1359/head:pr1359
+          git -C "$data_repo" sparse-checkout set data/pc
+          git -C "$data_repo" checkout a2dc0aedf163d9aa386d9acc1b8d5ff3448113f8
+          test "$(git -C "$data_repo" rev-parse HEAD)" = a2dc0aedf163d9aa386d9acc1b8d5ff3448113f8
+          dest="$GITHUB_WORKSPACE/tools/wire-bot/node_modules/minecraft-data/minecraft-data/data"
+          cp -r "$data_repo/data/pc" "$dest/"
+          cp "$data_repo/data/dataPaths.json" "$dest/dataPaths.json"
+          test -f "$dest/pc/26.4/protocol.json"
+          echo "wire_minecraft_data_sha256=$(git -C "$data_repo" rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Download and hash-verify Jade client artifact (Modrinth kLlEF7fh)
+        run: |
+          set -euo pipefail
+          curl -fsSL https://api.modrinth.com/v2/version/kLlEF7fh -o "$RUNNER_TEMP/modrinth-version.json"
+          file_url=$(python3 -c "
+          import json, sys
+          version = json.load(open(sys.argv[1]))
+          target = 'Jade-mc26.4-Fabric-26.4.2.jar'
+          files = [f for f in version['files'] if f['filename'] == target]
+          if len(files) != 1:
+              raise SystemExit('expected exactly one ' + target + ' in Modrinth version kLlEF7fh')
+          print(files[0]['url'])
+          " "$RUNNER_TEMP/modrinth-version.json")
+          curl -fsSL "$file_url" -o "$RUNNER_TEMP/Jade-mc26.4-Fabric-26.4.2.jar"
+          echo '2b50fed8891b32b71cda6a062ae6d0b328f650392d2df8986072637f4c43c522  '"$RUNNER_TEMP"'/Jade-mc26.4-Fabric-26.4.2.jar' | sha256sum --check --strict
+          echo "wire_client_artifact_sha256=2b50fed8891b32b71cda6a062ae6d0b328f650392d2df8986072637f4c43c522" >> "$GITHUB_ENV"
+          echo "wire_client_artifact_name=Jade-mc26.4-Fabric-26.4.2.jar" >> "$GITHUB_ENV"
+
+      - name: Run wire-validation smoke with protocol bot
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Exported to GITHUB_ENV by the build/verify steps above.
+          EXPECTED_PLUGIN_SHA256="${universal_jar_sha256:?universal JAR hash missing}"
+          repo_dir="$RUNNER_TEMP/paper-server-jars"
+          plugin="$GITHUB_WORKSPACE/build/universal/JadeBridge-universal.jar"
+          actual_plugin_sha=$(sha256sum "$plugin" | awk '{print $1}')
+          [[ "$actual_plugin_sha" == "$EXPECTED_PLUGIN_SHA256" ]]
+          smoke_dir="$GITHUB_WORKSPACE/build/smoke/wire-paper-26.4"
+          mkdir -p "$smoke_dir"
+          set +e
+          EULA_ACCEPTED=yes \
+          JAVA_BIN="$JAVA_HOME_25_X64/bin/java" \
+          PAPER_SERVER_JAR="$repo_dir/Paper/paper-26.4-67.jar" \
+          PAPERCLIP_MOJANG_JAR="$repo_dir/Mojang/mojang_26.4.jar" \
+          EXPERIMENTAL_PLUGIN_JAR="$plugin" \
+          EXPECTED_MINECRAFT="26.4" \
+          EXPECTED_JAVA="25" \
+          EXPECT_ADAPTER=active \
+          EXPECT_PLATFORM="PAPER" \
+          SMOKE_OUTPUT_DIR="$smoke_dir" \
+          WIRE_VALIDATION=1 \
+          WIRE_RCON_PASSWORD="wirebot" \
+          WIRE_CI_RUN_ID="$GITHUB_RUN_ID" \
+          WIRE_UNIVERSAL_JAR_SHA256="$EXPECTED_PLUGIN_SHA256" \
+          WIRE_SERVER_JAR_SHA256="ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215" \
+          WIRE_JADE_SOURCE_SHA="e7e78d9fb2f03c3cef484747451de997d550102c" \
+          WIRE_MINECRAFT_DATA_SHA="${wire_minecraft_data_sha256:-missing}" \
+          WIRE_CLIENT_JAR_SHA256="${wire_client_artifact_sha256:-missing}" \
+          WIRE_CLIENT_ARTIFACT_NAME="${wire_client_artifact_name:-missing}" \
+            ./scripts/smoke-experimental-paper.sh 2>&1 | tee "$smoke_dir/step-output.txt"
+          smoke_status=$?
+          set -e
+          if [[ $smoke_status -ne 0 ]]; then
+            echo "::error title=Wire validation failure::paper-26.4 wire bot exited $smoke_status; see server log tail in this step."
+            if [[ -f "$smoke_dir/wire-results.json" ]]; then cat "$smoke_dir/wire-results.json"; fi
+            if [[ -f "$smoke_dir/test-metadata.txt" ]]; then cat "$smoke_dir/test-metadata.txt"; fi
+            if [[ -f "$smoke_dir/server.log" ]]; then tail -n 200 "$smoke_dir/server.log"; else echo 'No server.log was created'; fi
+            {
+              echo "### Wire validation (paper-26.4) — FAIL (exit $smoke_status)"
+              echo '```text'
+              if [[ -f "$smoke_dir/wire-results.json" ]]; then cat "$smoke_dir/wire-results.json"; fi
+              if [[ -f "$smoke_dir/server.log" ]]; then tail -n 200 "$smoke_dir/server.log"; else echo 'server.log missing'; fi
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit "$smoke_status"
+          fi
+          if ! grep -Fq "plugin_jar_sha256=$EXPECTED_PLUGIN_SHA256" "$smoke_dir/test-metadata.txt"; then
+            echo 'Universal JAR hash mismatch in smoke metadata' >&2
+            exit 1
+          fi
+          if [[ ! -f "$smoke_dir/wire-results.json" ]]; then
+            echo 'wire-results.json missing after successful smoke' >&2
+            exit 1
+          fi
+          python3 -c "
+          import json, sys
+          report = json.load(open(sys.argv[1]))
+          failed = [a for a in report.get('assertions', []) if a.get('status') != 'pass']
+          if report.get('status') != 'pass' or failed:
+              raise SystemExit('wire assertions failed: ' + json.dumps(failed))
+          " "$smoke_dir/wire-results.json"
+          {
+            echo "### Wire validation (paper-26.4) — PASS"
+            echo '```json'
+            cat "$smoke_dir/wire-results.json"
+            echo '```'
+            echo '```text'
+            echo "universal_jar_sha256=$EXPECTED_PLUGIN_SHA256"
+            echo "paper_server_jar_sha256=ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215"
+            echo "jade_source_sha256=e7e78d9fb2f03c3cef484747451de997d550102c"
+            echo "minecraft_data_sha256=${wire_minecraft_data_sha256:-missing}"
+            echo "jade_client_artifact_sha256=${wire_client_artifact_sha256:-missing}"
+            grep -E 'Starting minecraft server version|This server is running|Done \(|Experimental JadeBridge adapter active|Paper 26.4 Jade adapter registered|Jade handshake with WireBot|adapter stopped|Stopping server' "$smoke_dir/server.log" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Wire validation PASS::paper-26.4 automated protocol validation complete; universal JAR SHA-256 $EXPECTED_PLUGIN_SHA256; visual rendering not verified."
+
+      - name: Upload wire-validation logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: wire-validation-logs-${{ github.run_id }}
+          path: |
+            build/smoke/**/server.log
+            build/smoke/**/wire-results.json
+            build/smoke/**/test-metadata.txt
+            build/smoke/**/paperclip-metadata.txt
+            build/smoke/**/step-output.txt
+          if-no-files-found: warn
+          retention-days: 3
