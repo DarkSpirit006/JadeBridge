@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 
 class ArtifactConflictGuardTest {
     @Test
-    void bukkitEntryRejectsFixedOrExperimentalPaperMarkers() {
+    void bukkitEntryRejectsAnyPaperFamilyMarker() {
         for (String paperMarker : ArtifactConflictGuard.PAPER_PLUGIN_NAMES) {
             String message = ArtifactConflictGuard.bukkitEntryRejection(Set.of(paperMarker)::contains);
             assertTrue(message.contains(paperMarker));
@@ -24,7 +24,10 @@ class ArtifactConflictGuardTest {
                 Set.of(ArtifactConflictGuard.BUKKIT_PLUGIN_NAME)::contains);
         assertTrue(message.contains(ArtifactConflictGuard.BUKKIT_PLUGIN_NAME));
         assertTrue(message.contains("Paper-family"));
-        assertNull(ArtifactConflictGuard.paperEntryRejection(
-                Set.of("JadeBridge", "JadeBridgeExperimental")::contains));
+        assertNull(ArtifactConflictGuard.paperEntryRejection(Set.of("JadeBridge")::contains));
+        String legacy = ArtifactConflictGuard.paperEntryRejection(
+                Set.of(ArtifactConflictGuard.LEGACY_PLUGIN_NAME)::contains);
+        assertTrue(legacy.contains(ArtifactConflictGuard.LEGACY_PLUGIN_NAME));
+        assertTrue(legacy.contains("plugins/" + ArtifactConflictGuard.LEGACY_PLUGIN_NAME + "/"));
     }
 }

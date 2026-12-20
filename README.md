@@ -66,7 +66,7 @@ is that JAR's SHA-256. None of the smoke cases used a Jade client. The adapters 
 selected provider subset, not full Jade provider parity; see
 [`JADE_FEATURE_MATRIX.md`](docs/JADE_FEATURE_MATRIX.md).
 
-At startup, each target implementation validates the exact Minecraft version. The experimental bootstrap selects Paper directly and selects Purpur/Folia only through the registry's exact (family, version, Java) tuples. All descriptors set `folia-supported: true`, and the shared implementation fails closed on Spigot, CraftBukkit, unknown servers, and any family/version combination without a registry tuple.
+At startup, each target implementation validates the exact Minecraft version. The bootstrap selects Paper directly and selects Purpur/Folia only through the registry's exact (family, version, Java) tuples. All descriptors set `folia-supported: true`, and the shared implementation fails closed on Spigot, CraftBukkit, unknown servers, and any family/version combination without a registry tuple.
 
 ### Other server families
 
@@ -90,10 +90,10 @@ On first startup, JadeBridge creates `plugins/JadeBridge/config.yml`.
 
 ## Update Checker & Modrinth Versioning
 
-- **Plugin version (`paper-plugin.yml`)**: plain `MAJOR.MINOR.PATCH` (for example `1.1.0`).
+- **Plugin version (`paper-plugin.yml`)**: SemVer with an optional prerelease suffix (for example `2.0.0-pre.1`).
 - **GitHub Releases**: one pre-release tag `v<PLUGIN_VERSION>` attaching the universal JAR (`JadeBridge-<PLUGIN_VERSION>.jar`).
 - **Modrinth Releases**: one release entry per target JAR with `version_number` `<PLUGIN_VERSION>+mc<MINECRAFT_VERSION>`
-  (for example `1.1.0+mc26.3`), `version_type: "release"`, exact `game_versions` (`["26.3"]`), and loader `["paper"]`; unverified forks are not declared.
+  (for example `2.0.0-pre.1+mc26.3`), `version_type: "release"`, exact `game_versions` (`["26.3"]`), and loader `["paper"]`; unverified forks are not declared.
 - **Compatibility-aware `/jadebridge update`**: queries Modrinth for the server's exact `Bukkit.getServer().getMinecraftVersion()`,
   validates `version_type == "release"`, exact `game_versions` membership, and SemVer precedence (ignoring `+mc...` build metadata while
   still accepting legacy `X.Y.Z` releases with matching `game_versions`). A newer plugin release published only for another Minecraft

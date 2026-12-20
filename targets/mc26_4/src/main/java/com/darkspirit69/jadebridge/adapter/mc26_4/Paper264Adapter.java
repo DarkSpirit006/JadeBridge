@@ -73,7 +73,7 @@ public final class Paper264Adapter implements JadeAdapter, Listener {
         manager.registerEvents(effectTimes, plugin);
 
         enabled = true;
-        // Nested/experimental plugins can enable after ServerLoadEvent has fired.
+        // Nested plugins can enable after ServerLoadEvent has fired.
         recomputeShearableBlocks();
         plugin.getLogger().info("Paper 26.4 Jade adapter registered: " + providers.blockProviderCount()
                 + " block and " + providers.entityProviderCount() + " entity providers, Jade protocol "

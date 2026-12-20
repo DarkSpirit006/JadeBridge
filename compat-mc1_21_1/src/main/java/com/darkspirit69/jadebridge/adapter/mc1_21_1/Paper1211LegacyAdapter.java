@@ -36,7 +36,7 @@ import org.bukkit.event.player.PlayerRegisterChannelEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Experimental Paper 1.21.1 adapter, reflectively selectable for exact Paper 1.21.1 / Java 21+.
+ * Paper 1.21.1 adapter, reflectively selectable for exact Paper 1.21.1 / Java 21+.
  * Loader/lifecycle smoke passed, but Jade client behavior remains unverified. Implements Jade
  * 15.11.1 server_ping_v1, jade:object_name block data, and public minecraft:mob_growth and
  * minecraft:potion_effects entity providers. Shares the ping lifecycle with the 1.21.3 adapter
@@ -57,7 +57,7 @@ public final class Paper1211LegacyAdapter extends Paper1216PingAdapter {
     @Override
     protected void logEnable(JavaPlugin plugin) {
         plugin.getLogger().warning(
-                "Experimental Paper 1.21.1/Jade 15.11.1 adapter active; runtime compatibility is not yet verified.");
+                "Paper 1.21.1/Jade 15.11.1 adapter active; runtime compatibility is not yet verified.");
     }
 
     @Override

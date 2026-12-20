@@ -150,7 +150,7 @@ class AdapterSelectorTest {
         assertEquals(ServerPlatform.PURPUR,
                 ServerPlatform.detect("Purpur", "Purpur 26.4 (MC: 26.4), git-Paper base"));
         assertTrue(AdapterSelector.unsupportedReason("26.4", "Purpur", 25)
-                .startsWith("No experimental JadeBridge adapter for Minecraft 26.4 on PURPUR."));
+                .startsWith("No JadeBridge adapter for Minecraft 26.4 on PURPUR."));
     }
 
     @Test
@@ -215,7 +215,8 @@ class AdapterSelectorTest {
     void universalPaperEntryRejectsBukkitFamilyConflictMarker() {
         assertTrue(JadeBridgeUniversalPlugin.paperArtifactConflict("JadeBridgeBukkit"::equals)
                 .contains("JadeBridgeBukkit"));
-        assertNull(JadeBridgeUniversalPlugin.paperArtifactConflict("JadeBridgeExperimental"::equals));
+        assertTrue(JadeBridgeUniversalPlugin.paperArtifactConflict("JadeBridgeExperimental"::equals)
+                .contains("JadeBridgeExperimental"));
     }
 
     @Test

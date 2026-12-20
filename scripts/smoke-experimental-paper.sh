@@ -75,8 +75,8 @@ with open(os.path.join(output_dir, 'paperclip-metadata.txt'), 'w', encoding='utf
     metadata.write(f'paperclip_actual_sha256={actual}\n')
     metadata.write(f'paperclip_cache_path=cache/{filename}\n')
 PY
-mkdir -p "$SMOKE_OUTPUT_DIR/plugins/JadeBridgeExperimental"
-cat > "$SMOKE_OUTPUT_DIR/plugins/JadeBridgeExperimental/config.yml" <<'EOF'
+mkdir -p "$SMOKE_OUTPUT_DIR/plugins/JadeBridge"
+cat > "$SMOKE_OUTPUT_DIR/plugins/JadeBridge/config.yml" <<'EOF'
 enabled: true
 debug: true
 bstats:
@@ -189,7 +189,7 @@ if ! grep -Eq "Starting minecraft server version ${EXPECTED_MINECRAFT//./\\.}|MC
 fi
 
 if [[ $EXPECT_ADAPTER == active ]]; then
-  grep -Fq "Experimental JadeBridge adapter active for Minecraft $EXPECTED_MINECRAFT on $EXPECT_PLATFORM" "$server_log" || {
+  grep -Fq "JadeBridge adapter active for Minecraft $EXPECTED_MINECRAFT on $EXPECT_PLATFORM" "$server_log" || {
     echo "Expected adapter activation marker absent (expected on $EXPECT_PLATFORM)" >&2; tail -n 100 "$server_log" >&2; exit 1;
   }
   if [[ $EXPECTED_MINECRAFT == 26.4 ]]; then
@@ -214,7 +214,7 @@ if [[ $EXPECT_ADAPTER == active ]]; then
       echo 'Paper 1.21.0 did not produce a non-empty live shearable-block registry list' >&2; tail -n 100 "$server_log" >&2; exit 1;
     }
   elif [[ $EXPECTED_MINECRAFT == 1.21.1 ]]; then
-    grep -Fq 'Experimental Paper 1.21.1/Jade 15.11.1 adapter active; runtime compatibility is not yet verified.' "$server_log" || {
+    grep -Fq 'Paper 1.21.1/Jade 15.11.1 adapter active; runtime compatibility is not yet verified.' "$server_log" || {
       echo 'Paper 1.21.1 adapter registration marker absent (possible mapping/classloading failure)' >&2; tail -n 100 "$server_log" >&2; exit 1;
     }
   elif [[ $EXPECTED_MINECRAFT == 1.21.3 ]]; then
@@ -236,10 +236,10 @@ if [[ $EXPECT_ADAPTER == active ]]; then
     exit 2
   fi
 else
-  if ! grep -Eq 'No experimental JadeBridge adapter for Minecraft |The experimental Minecraft .* Paper adapter' "$server_log"; then
+  if ! grep -Eq 'No JadeBridge adapter for Minecraft |The Minecraft .* Paper adapter' "$server_log"; then
     echo 'Expected unsupported-combination diagnostic absent' >&2; tail -n 100 "$server_log" >&2; exit 1;
   fi
-  if grep -Fq 'Experimental JadeBridge adapter active for Minecraft ' "$server_log" || grep -Fq 'Paper 26.4 Jade adapter registered:' "$server_log" || grep -Fq 'target payload enabled through its isolated plugin classloader.' "$server_log" || grep -Fq 'Paper 1.21.1 legacy adapter stopped.' "$server_log" || grep -Fq 'Paper 1.21.3 Jade 16.0.4 adapter registered;' "$server_log" || grep -Fq 'Experimental Paper 1.21.1/Jade 15.11.1 adapter active;' "$server_log" || grep -Fq 'Could not load the selected JadeBridge adapter' "$server_log"; then
+  if grep -Fq 'JadeBridge adapter active for Minecraft ' "$server_log" || grep -Fq 'Paper 26.4 Jade adapter registered:' "$server_log" || grep -Fq 'target payload enabled through its isolated plugin classloader.' "$server_log" || grep -Fq 'Paper 1.21.1 legacy adapter stopped.' "$server_log" || grep -Fq 'Paper 1.21.3 Jade 16.0.4 adapter registered;' "$server_log" || grep -Fq 'Paper 1.21.1/Jade 15.11.1 adapter active;' "$server_log" || grep -Fq 'Could not load the selected JadeBridge adapter' "$server_log"; then
     echo 'Unsupported server unexpectedly reached adapter registration/loading' >&2; tail -n 100 "$server_log" >&2; exit 1
   fi
 fi
@@ -310,7 +310,7 @@ if [[ $EXPECT_ADAPTER == active ]]; then
         exit 1
       }
   fi
-  grep -Fq 'Experimental JadeBridge adapter shutdown completed.' "$server_log" || {
+  grep -Fq 'JadeBridge adapter shutdown completed.' "$server_log" || {
     echo 'Bootstrap shutdown completion marker absent' >&2; tail -n 100 "$server_log" >&2; exit 1;
   }
 fi

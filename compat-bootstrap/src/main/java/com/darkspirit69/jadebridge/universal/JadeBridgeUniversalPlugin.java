@@ -7,7 +7,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Experimental Bukkit JavaPlugin entry point. Keep this class and its eager dependencies
+ * Bukkit JavaPlugin entry point. Keep this class and its eager dependencies
  * Bukkit-only: adapter classes must be loaded only after exact platform/version/Java selection.
  */
 public final class JadeBridgeUniversalPlugin extends JavaPlugin {
@@ -53,7 +53,7 @@ public final class JadeBridgeUniversalPlugin extends JavaPlugin {
             adapter = AdapterLoader.load(selected, getClass().getClassLoader())
                     .orElseThrow(() -> new IllegalStateException("No adapter selected"));
             adapter.enable(this);
-            getLogger().info("Experimental JadeBridge adapter active for Minecraft "
+            getLogger().info("JadeBridge adapter active for Minecraft "
                     + selection.minecraftVersion() + " on " + selection.platform());
         } catch (Exception | LinkageError e) {
             JadeAdapter partiallyStarted = adapter;
@@ -78,9 +78,9 @@ public final class JadeBridgeUniversalPlugin extends JavaPlugin {
         if (active != null) {
             try {
                 active.disable();
-                getLogger().info("Experimental JadeBridge adapter shutdown completed.");
+                getLogger().info("JadeBridge adapter shutdown completed.");
             } catch (RuntimeException e) {
-                getLogger().severe("Experimental JadeBridge adapter shutdown failed: " + rootMessage(e));
+                getLogger().severe("JadeBridge adapter shutdown failed: " + rootMessage(e));
             }
         }
     }
@@ -92,13 +92,13 @@ public final class JadeBridgeUniversalPlugin extends JavaPlugin {
             return true;
         }
         if (selection == null || adapter == null) {
-            sender.sendMessage("JadeBridge experimental adapter is not active.");
+            sender.sendMessage("JadeBridge adapter is not active.");
             return true;
         }
         if (adapter.onCommand(sender, command, label, args)) {
             return true;
         }
-        sender.sendMessage("JadeBridge experimental adapter: Minecraft " + selection.minecraftVersion()
+        sender.sendMessage("JadeBridge adapter: Minecraft " + selection.minecraftVersion()
                 + " / " + selection.platform());
         return true;
     }

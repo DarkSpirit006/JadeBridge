@@ -2,7 +2,7 @@ package com.darkspirit69.jadebridge.universal;
 
 import java.util.Optional;
 
-/** Experimental exact allow-list. Entries select only their named adapter; Jade client behavior remains unverified. */
+/** Exact allow-list. Entries select only their named adapter; Jade client behavior remains unverified. */
 public final class AdapterSelector {
     public static final String MINECRAFT_1210_ADAPTER =
             "com.darkspirit69.jadebridge.adapter.mc1_21_0.Paper1210LegacyAdapter";
@@ -113,15 +113,15 @@ public final class AdapterSelector {
         if (("1.21".equals(minecraftVersion) || "1.21.1".equals(minecraftVersion)
                 || "1.21.3".equals(minecraftVersion) || MINECRAFT_1214_TO_12111_ADAPTERS.containsKey(minecraftVersion))
                 && platform == ServerPlatform.PAPER && javaFeature < 21) {
-            return "The experimental Minecraft " + minecraftVersion
+            return "The Minecraft " + minecraftVersion
                     + " Paper adapter requires Java 21 or newer (found Java "
                     + javaFeature + ").";
         }
         if (is26Target(minecraftVersion) && platform == ServerPlatform.PAPER && javaFeature < 25) {
-            return "The experimental Minecraft " + minecraftVersion
+            return "The Minecraft " + minecraftVersion
                     + " Paper adapter requires Java 25 or newer (found Java " + javaFeature + ").";
         }
-        return "No experimental JadeBridge adapter for Minecraft " + minecraftVersion + " on "
+        return "No JadeBridge adapter for Minecraft " + minecraftVersion + " on "
                 + platform + ". Selectable combinations are 1.21, 1.21.1, and 1.21.3 through 1.21.11 Paper/Java 21+, "
                 + "and 26.1.2, 26.2, 26.3, and 26.4 Paper/Java 25+; qualified derivative cells are "
                 + "Purpur (those same 15 versions, same Java floors) and Folia (1.21.4, 1.21.5, 1.21.6, "

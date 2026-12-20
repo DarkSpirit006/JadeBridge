@@ -1,14 +1,14 @@
-name: JadeBridgeExperimental
+name: JadeBridge
 version: '${version}'
 main: com.darkspirit69.jadebridge.universal.JadeBridgeUniversalPlugin
 api-version: '1.21'
 folia-supported: true
-description: Experimental Java 21 Bukkit bootstrap with exact version adapters for the qualified Paper, Purpur, and Folia cells (lifecycle smoke, not client-verified).
+description: Java 21 bootstrap with exact version adapters for the qualified Paper, Purpur, and Folia cells (lifecycle smoke, not client-verified).
 authors: [DarkSpirit006]
 website: https://github.com/DarkSpirit006/JadeBridge
 commands:
   jadebridge:
-    description: Shows the experimental JadeBridge adapter status.
+    description: Shows the JadeBridge adapter status.
     usage: /jadebridge
     permission: jadebridge.admin
 permissions:
