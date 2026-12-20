@@ -120,9 +120,68 @@ function connect(username) {
     client.once('login', (packet) => {
       clearTimeout(timer);
       client.removeListener('error', onError);
+      armPlayHandlers(client);
       resolve({ client, loginPacket: packet });
     });
   });
+}
+
+// 26.4 client-side play-state duties mirrored from the vanilla client
+// (ClientPacketListener / Minecraft.tick): respond to chunk batches, send the
+// per-tick boundary packet, announce player-loaded once the level is up, and
+// confirm teleports. nmp implements none of these for 26.4.
+function armPlayHandlers(client) {
+  let rxCount = 0;
+  let playerLoadedSent = false;
+  client.on('error', (err) => log(`client error: ${err.message}`));
+  client.on('packet', (data, meta) => {
+    if (rxCount < 80) {
+      log(`rx ${meta.name}`);
+      rxCount += 1;
+    }
+  });
+  const tickTimer = setInterval(() => {
+    if (client.ended) {
+      clearInterval(tickTimer);
+      return;
+    }
+    try {
+      client.write('tick_end', {});
+    } catch (err) {
+      clearInterval(tickTimer);
+      log(`tick_end write failed: ${err.message}`);
+    }
+  }, 50);
+  client.on('chunk_batch_finished', () => {
+    try {
+      client.write('chunk_batch_received', { chunksPerTick: 20 });
+    } catch (err) {
+      log(`chunk_batch_received write failed: ${err.message}`);
+    }
+    if (!playerLoadedSent) {
+      playerLoadedSent = true;
+      try {
+        client.write('player_loaded', {});
+      } catch (err) {
+        log(`player_loaded write failed: ${err.message}`);
+      }
+    }
+  });
+  client.on('position', (packet) => {
+    try {
+      client.write('teleport_confirm', {
+        teleportId: packet.teleportId,
+        x: packet.x,
+        y: packet.y,
+        z: packet.z,
+        yRot: packet.yaw,
+        xRot: packet.pitch,
+      });
+    } catch (err) {
+      log(`teleport_confirm write failed: ${err.message}`);
+    }
+  });
+  client.on('end', () => clearInterval(tickTimer));
 }
 
 function waitForPosition(client, timeoutMs) {
