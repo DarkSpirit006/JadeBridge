@@ -145,7 +145,7 @@ public final class BlockRequestHandler {
                 }
             }
             if (settings.isDebug()) {
-                plugin.getLogger().info("Block request response keys=" + tag.getAllKeys());
+                plugin.getLogger().info("Block request response keys=" + tag.keySet());
             }
         } finally {
             scratch.release();
