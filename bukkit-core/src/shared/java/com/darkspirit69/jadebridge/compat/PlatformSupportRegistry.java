@@ -160,7 +160,8 @@ public final class PlatformSupportRegistry {
 
     /**
      * Derivative-family (Purpur/Folia) evidence row: lifecycle smoke claims are worded
-     * "lifecycle smoke; not client-verified" (client evidence is C5), each row carries its
+     * "lifecycle smoke; not client-verified" (client evidence comes from the paper-26.4
+     * wire bot), each row carries its
      * exact fixture jar SHA-256, and the underlying Paper build is recorded as separate
      * provenance — provenance, not a Paper cell.
      */
@@ -226,7 +227,7 @@ public final class PlatformSupportRegistry {
         EvidenceItem handshake;
         EvidenceItem requests;
         if ("26.4".equals(version)) {
-            // Paper 26.4 is the single cell with automated Jade wire-bot evidence (C5).
+            // Paper 26.4 is the single cell with automated Jade wire-bot evidence.
             // Visible behavior intentionally stays notTested: no rendering is verified.
             handshake = EvidenceItem.passed(PAPER_26_4_WIRE_CITATION
                     + ": server handshake reply asserted (protocol 9, 13 block / 12 entity providers)");

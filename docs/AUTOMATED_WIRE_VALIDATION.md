@@ -16,7 +16,7 @@ verified by this automation.
 | Item | Value |
 |---|---|
 | CI run | [50597759155](https://github.com/DarkSpirit006/JadeBridge/actions/runs/50597759155) (workflow `Build`, job `wire-validation (paper-26.4)`) |
-| Commit | `cb8769402b06f00c2662295fe0eeb01c88bef086` on `arena/23562536-jadebridge` (PR #7) |
+| Commit | `cb8769402b06f00c2662295fe0eeb01c88bef086` (PR #7) |
 | Universal JAR SHA-256 | `11b9aef15f476d8f1f9a43a2d68d7a5ec3a553b5e493a550132608bce3683baa` |
 | Paper server jar | `Paper/paper-26.4-67.jar` SHA-256 `ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215` |
 | Paperclip Mojang jar | `Mojang/mojang_26.4.jar` SHA-256 `1b7108022d738aa558ae4834cc361f9fc0082f63b9d4962f21b191866e62465d` |

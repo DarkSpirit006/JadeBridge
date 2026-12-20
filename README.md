@@ -64,7 +64,7 @@ Every PR build runs Gradle build/tests, artifact checks, and the real-Paper smok
 exact fixtures above against the same universal JAR; the `plugin-jars-<sha256>` artifact name suffix
 is that JAR's SHA-256. None of the smoke cases used a Jade client. The adapters implement a
 selected provider subset, not full Jade provider parity; see
-[`PAPER_121_PROTOCOL_MATRIX.md`](docs/PAPER_121_PROTOCOL_MATRIX.md).
+[`JADE_FEATURE_MATRIX.md`](docs/JADE_FEATURE_MATRIX.md).
 
 At startup, each target implementation validates the exact Minecraft version. The experimental bootstrap selects Paper directly and selects Purpur/Folia only through the registry's exact (family, version, Java) tuples. All descriptors set `folia-supported: true`, and the shared implementation fails closed on Spigot, CraftBukkit, unknown servers, and any family/version combination without a registry tuple.
 
@@ -184,7 +184,8 @@ at `build/modrinth/release-manifest.json`.
 - [Architecture](docs/ARCHITECTURE.md) — multi-target layout, lifecycle, request flow and security checks
 - [Protocol notes](docs/JADE_PROTOCOL.md) — channels, payloads and handshake ordering across Minecraft 26.1.2–26.4
 - [Feature matrix](docs/JADE_FEATURE_MATRIX.md) — server-side providers and per-version differences
-- [Jade version notes](docs/JADE_VERSION.md) — verified Paper bundles, Jade versions and target matrix
+- [Automated wire validation](docs/AUTOMATED_WIRE_VALIDATION.md) — paper-26.4 protocol-bot report with byte quotes
+- [Platform support registry](docs/PLATFORM_SUPPORT_REGISTRY.md) — evidence-keyed qualified cells
 
 ## Limitations
 

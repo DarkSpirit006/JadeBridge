@@ -6,9 +6,9 @@ path, pending-handshake/session cleanup, and profile-cache/EffectTimes usage in 
 universal runtime is listed below with its thread/region assumption, the scheduler used,
 a verdict, and either the structural fix or the accepted residual. Verdicts use three
 values: **safe-by-API-contract**, **unverified** (assumption stated, accepted residual),
-and **off-region-risk** (fixed in this change). Claims here are lifecycle-audit claims
+and **off-region-risk** (fixed). Claims here are lifecycle-audit claims
 only — lifecycle smoke; not client-verified; no Jade client has run against any Folia cell
-(client evidence is C5).
+(client evidence comes from the paper-26.4 wire bot).
 
 ## Folia facts this audit relies on (source-cited)
 
@@ -102,9 +102,9 @@ already qualified by the bootstrap's registry gate, the preflight evaluates it a
    player-scheduler tasks when the player entity is removed.
 4. **No multi-region stress run exists** — off-server race tests
    (`HandshakeDeferralRaceTest`, `LegacyPluginMessageRouterTest`) cover the shared state
-   machines; live multi-region behavior is lifecycle-smoke only, not client-verified (C5).
+   machines; live multi-region behavior is lifecycle-smoke only, not client-verified.
 
-## Structural fixes shipped in this change (summary)
+## Structural fixes (summary)
 
 - `LegacyPluginMessageRouter` + both adapter hops: no `Bukkit.getScheduler()` anywhere;
   region-owned inline, otherwise `player.getScheduler().run`.

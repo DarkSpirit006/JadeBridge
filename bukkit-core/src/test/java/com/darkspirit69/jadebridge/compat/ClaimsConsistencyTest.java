@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
  * Cross-artifact claim consistency: the checked-in registry, the checked-in docs claims,
  * and the required negative probes must all describe the same 38 qualified cells, and every
  * derivative-family lifecycle claim must carry the exact "lifecycle smoke; not client-verified"
- * wording (client evidence is C5's job).
+ * wording (client evidence comes from the paper-26.4 wire bot).
  */
 class ClaimsConsistencyTest {
     private static final String LIFECYCLE_CLAIM = "lifecycle smoke; not client-verified";

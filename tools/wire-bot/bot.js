@@ -1,11 +1,9 @@
 #!/usr/bin/env node
 'use strict';
 
-// Automated offline-mode protocol bot for the JadeBridge paper-26.4
-// wire-validation cell. It joins the booted server, speaks the five jade:*
-// plugin channels, and byte-asserts the run-book sequence:
-//   1 handshake, 1 block request, 2 entity rows (growth + potion effects),
-//   3 negative controls (out-of-range, unloaded chunk, disconnect-rejoin).
+// Automated offline-mode protocol bot for the paper-26.4 wire-validation cell:
+// joins the booted server, speaks the jade:* plugin channels, and byte-asserts
+// the run-book sequence (handshake, block, entity rows, three negative controls).
 // Automated protocol validation; visual rendering not verified.
 
 const fs = require('fs');

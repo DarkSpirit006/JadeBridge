@@ -109,7 +109,8 @@ player/world/entity read, provider callback, plugin-message handler, scheduled r
 path, quit/disable path, session cleanup, and profile-cache/EffectTimes usage, together with the
 structural region-ownership fixes and off-server race tests. Those are lifecycle claims only —
 lifecycle smoke; not client-verified. No Spigot or CraftBukkit runtime tests are reported for
-this checkout, and no Jade client has run against any derivative cell (client evidence is C5).
+this checkout, and no Jade client has run against any derivative cell (client evidence
+comes from the paper-26.4 wire bot).
 
 ## Security model
 

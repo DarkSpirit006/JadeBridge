@@ -26,8 +26,8 @@ Folia compatibility.
 ## Before opening a pull request
 
 - Run `./gradlew clean build` and include relevant test coverage.
-- Keep protocol changes aligned with the targeted Jade releases. Update `docs/JADE_PROTOCOL.md`,
-  `docs/JADE_VERSION.md` and `docs/JADE_FEATURE_MATRIX.md` when their information changes.
+- Keep protocol changes aligned with the targeted Jade releases. Update `docs/JADE_PROTOCOL.md`
+  and `docs/JADE_FEATURE_MATRIX.md` when their information changes.
 - Keep provider behavior consistent with Jade's server-side implementation unless a deliberate
   difference is documented.
 - Avoid adding dependencies when the Paper API or JDK already provides what is needed.

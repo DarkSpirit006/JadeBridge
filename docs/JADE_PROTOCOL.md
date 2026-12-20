@@ -40,7 +40,7 @@ The Jade 16.0.4 ping layout and provider/request paths are pinned to Jade commit
 legacy ping codec, block/entity request decoders, object-name/mob-growth/potion-effects
 responses, reach/rate/session admission policy, and the Paper 1.21.3 adapter. The
 combined artifact selects this adapter only for exact Paper 1.21.3 / Java 21+. CI
-startup/lifecycle evidence is recorded in `RUNTIME_SMOKE.md`; it does
+startup/lifecycle evidence is the per-cell result of the `Build` workflow; it does
 not establish client handshake or tooltip behavior.
 
 Jade 19.0.1 (1.21.6) and 19.1.1 (1.21.7) serialize

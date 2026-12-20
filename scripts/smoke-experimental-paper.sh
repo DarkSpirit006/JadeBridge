@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run the universal plugin on a locally supplied, real Paper server JAR.
-# See docs/RUNTIME_SMOKE.md. Does not download server binaries.
+# Does not download server binaries; see the usage block below for inputs.
 set -Eeuo pipefail
 
 usage() {
