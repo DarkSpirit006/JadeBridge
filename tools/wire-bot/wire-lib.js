@@ -408,9 +408,10 @@ class Rcon {
   }
 
   _packet(id, type, body) {
-    const payload = Buffer.concat([Buffer.from(body, 'utf8'), Buffer.from([0x00, 0x00])]);
+    // Source RCON framing: size = id(4) + type(4) + body + NUL(1).
+    const payload = Buffer.concat([Buffer.from(body, 'utf8'), Buffer.from([0x00])]);
     const head = Buffer.alloc(12);
-    head.writeInt32LE(4 + payload.length, 0);
+    head.writeInt32LE(8 + payload.length, 0);
     head.writeInt32LE(id, 4);
     head.writeInt32LE(type, 8);
     return Buffer.concat([head, payload]);
@@ -434,14 +435,15 @@ class Rcon {
     for (;;) {
       if (this.buffer.length < 4) return;
       const size = this.buffer.readInt32LE(0);
-      if (size < 10 || size > 1 << 20) {
+      // Minimum is id(4) + type(4) + NUL(1) = 9 (empty body, e.g. auth OK).
+      if (size < 9 || size > 1 << 20) {
         this.buffer = Buffer.alloc(0);
         return;
       }
       if (this.buffer.length < 4 + size) return;
       const id = this.buffer.readInt32LE(4);
       const type = this.buffer.readInt32LE(8);
-      const body = this.buffer.slice(12, 4 + size - 2).toString('utf8');
+      const body = this.buffer.slice(12, 4 + size - 1).toString('utf8');
       this.buffer = this.buffer.slice(4 + size);
       const handler = this.pending.get(id);
       if (handler) {
