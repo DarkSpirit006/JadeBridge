@@ -203,6 +203,19 @@ public final class PlatformSupportRegistry {
                 new SupportTuple(ArtifactKind.PAPER_FAMILY, family, version, javaFloor), evidence));
     }
 
+    private static final String WIRE_VALIDATION_LABEL = "automated protocol validation; visual rendering not verified";
+
+    private static final String PAPER_26_4_WIRE_CITATION =
+            "CI run 50597759155 (https://github.com/DarkSpirit006/JadeBridge/actions/runs/50597759155) "
+                    + "automated wire bot: " + WIRE_VALIDATION_LABEL + "; "
+                    + "universal JAR SHA-256 11b9aef15f476d8f1f9a43a2d68d7a5ec3a553b5e493a550132608bce3683baa; "
+                    + "Paper jar SHA-256 ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215; "
+                    + "Jade source commit e7e78d9fb2f03c3cef484747451de997d550102c; "
+                    + "Jade client artifact Jade-mc26.4-Fabric-26.4.2.jar SHA-256 "
+                    + "2b50fed8891b32b71cda6a062ae6d0b328f650392d2df8986072637f4c43c522; "
+                    + "minecraft-data PR #1359 a2dc0aedf163d9aa386d9acc1b8d5ff3448113f8 (protocol 778); "
+                    + "see docs/AUTOMATED_WIRE_VALIDATION.md";
+
     private static void addPaper(List<RegistryEntry> entries, String version, int javaFloor) {
         String target = "Paper Minecraft " + version + " / Java " + javaFloor + "+";
         EvidenceItem build = EvidenceItem.passed(CI_RUN + ": target build and unit tests; " + target);
@@ -210,8 +223,20 @@ public final class PlatformSupportRegistry {
                 + EXPERIMENTAL_ARTIFACT_SHA256);
         EvidenceItem startup = EvidenceItem.passed(CI_RUN + ": exact-target Paper adapter startup/selection smoke; " + target);
         EvidenceItem shutdown = EvidenceItem.passed(CI_RUN + ": clean adapter/server shutdown smoke; " + target);
-        EvidenceItem handshake = EvidenceItem.notTested("No matching Jade-client handshake capture is checked in.");
-        EvidenceItem requests = EvidenceItem.notTested("No matching Jade-client block/entity request capture is checked in.");
+        EvidenceItem handshake;
+        EvidenceItem requests;
+        if ("26.4".equals(version)) {
+            // Paper 26.4 is the single cell with automated Jade wire-bot evidence (C5).
+            // Visible behavior intentionally stays notTested: no rendering is verified.
+            handshake = EvidenceItem.passed(PAPER_26_4_WIRE_CITATION
+                    + ": server handshake reply asserted (protocol 9, 13 block / 12 entity providers)");
+            requests = EvidenceItem.passed(PAPER_26_4_WIRE_CITATION
+                    + ": block and entity request rows asserted "
+                    + "(jade:object_name 26 bytes \"Quarry Chest\"; mob_growth 1195 ticks; potion_effects duration 596 ticks)");
+        } else {
+            handshake = EvidenceItem.notTested("No matching Jade-client handshake capture is checked in.");
+            requests = EvidenceItem.notTested("No matching Jade-client block/entity request capture is checked in.");
+        }
         EvidenceItem visibleBehavior = EvidenceItem.notTested("No Jade-client tooltip/provider-value observation is checked in.");
         EvidenceItem threading = EvidenceItem.notTested("No dedicated concurrent request or region-ownership stress evidence is checked in.");
         EvidenceRecord evidence = new EvidenceRecord(
