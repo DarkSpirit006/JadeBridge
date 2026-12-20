@@ -113,6 +113,7 @@ level-type=minecraft\:normal
 view-distance=2
 simulation-distance=2
 spawn-protection=0
+white-list=false
 EOF
 if [[ "${WIRE_VALIDATION:-0}" == 1 ]]; then
   # Wire-validation cell only: expose RCON so the protocol bot can place the

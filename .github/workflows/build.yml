@@ -809,7 +809,7 @@ jobs:
               echo "::error title=Smoke metadata::$(tr '\n' '\v' < "$smoke_dir/test-metadata.txt" | tail -c 4000 | sed 's/%/%25/g' | tr '\v' ' ')"
             fi
             if [[ -f "$smoke_dir/server.log" ]]; then
-              echo "::error title=Server log tail::$(tail -n 120 "$smoke_dir/server.log" | tr '\n' '\v' | sed 's/%/%25/g' | tr '\v' ' ')"
+              echo "::error title=Server log tail::$(tail -n 120 "$smoke_dir/server.log" | tac | tr '\n' '\v' | sed 's/%/%25/g' | tr '\v' ' ')"
             fi
             if [[ -f "$smoke_dir/wire-bot-output.txt" ]]; then
               echo "::error title=Wire bot output::$(tr '\n' '\v' < "$smoke_dir/wire-bot-output.txt" | tail -c 6000 | sed 's/%/%25/g' | tr '\v' ' ')"
