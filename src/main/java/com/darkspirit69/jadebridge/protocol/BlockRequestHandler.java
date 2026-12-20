@@ -9,6 +9,7 @@ import com.darkspirit69.jadebridge.session.JadeSession;
 import com.darkspirit69.jadebridge.session.SessionManager;
 import com.darkspirit69.jadebridge.util.ReachCheck;
 import io.netty.buffer.Unpooled;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
@@ -91,9 +92,18 @@ public final class BlockRequestHandler {
         tag.putInt("y", pos.getY());
         tag.putInt("z", pos.getZ());
 
-        if (reach.isOutOfReach(player, pos, player.blockInteractionRange())
-                || !Bukkit.isOwnedByCurrentRegion(player.level().getWorld(), pos.getX() >> 4, pos.getZ() >> 4, 1)
-                || !player.level().isLoaded(pos)) {
+        boolean outOfReach = reach.isOutOfReach(player, pos, player.blockInteractionRange());
+        boolean regionOwned = Bukkit.isOwnedByCurrentRegion(
+                player.level().getWorld(), pos.getX() >> 4, pos.getZ() >> 4, 1);
+        boolean loaded = player.level().isLoaded(pos);
+        if (settings.isDebug()) {
+            plugin.getLogger().info("Block request gates for " + pos.toShortString()
+                    + ": outOfReach=" + outOfReach
+                    + " regionOwned=" + regionOwned
+                    + " loaded=" + loaded
+                    + " requestedProviders=" + request.providers().size());
+        }
+        if (outOfReach || !regionOwned || !loaded) {
             ReceiveData.send(player.getBukkitEntity(), plugin, tag);
             return;
         }
@@ -113,9 +123,15 @@ public final class BlockRequestHandler {
                     tag,
                     scratch,
                     providers.runtime());
-            for (BlockDataProvider provider : providers.providersFor(
+            List<BlockDataProvider> applicable = providers.providersFor(
                     state.getBlock().getClass(),
-                    blockEntity != null ? blockEntity.getClass() : null)) {
+                    blockEntity != null ? blockEntity.getClass() : null);
+            if (settings.isDebug()) {
+                plugin.getLogger().info("Block request applicable providers="
+                        + applicable.size()
+                        + " for " + state.getBlock().getClass().getSimpleName());
+            }
+            for (BlockDataProvider provider : applicable) {
                 if (!request.providers().contains(provider)) {
                     continue;
                 }
