@@ -129,7 +129,10 @@ public final class BlockRequestHandler {
             if (settings.isDebug()) {
                 plugin.getLogger().info("Block request applicable providers="
                         + applicable.size()
-                        + " for " + state.getBlock().getClass().getSimpleName());
+                        + " for " + state.getBlock().getClass().getSimpleName()
+                        + " requested=" + request.providers().stream()
+                                .map(p -> p.id().toString())
+                                .toList());
             }
             for (BlockDataProvider provider : applicable) {
                 if (!request.providers().contains(provider)) {
@@ -140,6 +143,9 @@ public final class BlockRequestHandler {
                 } catch (Exception e) {
                     logProviderError(provider, e);
                 }
+            }
+            if (settings.isDebug()) {
+                plugin.getLogger().info("Block request response keys=" + tag.getAllKeys());
             }
         } finally {
             scratch.release();

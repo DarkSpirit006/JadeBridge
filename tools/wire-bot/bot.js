@@ -307,6 +307,17 @@ async function setupFixtures(rcon, pos) {
     await rcon.command(cmd);
     log(`rcon: ${cmd}`);
   }
+  // Evidence: does the chest actually carry the custom name the provider reads?
+  const blockData = await rcon.command(`data get block ${chest.x} ${chest.y} ${chest.z}`);
+  log(`rcon data get block: ${blockData}`);
+  if (!blockData.includes('Quarry Chest')) {
+    log('custom_name not visible after data merge; trying legacy CustomName key');
+    await rcon.command(
+      `data merge block ${chest.x} ${chest.y} ${chest.z} {CustomName:'{"text":"Quarry Chest"}'}`,
+    );
+    const blockData2 = await rcon.command(`data get block ${chest.x} ${chest.y} ${chest.z}`);
+    log(`rcon data get block (retry): ${blockData2}`);
+  }
   return { chest, cow };
 }
 
@@ -460,6 +471,8 @@ async function run() {
 
   const cowSpawn = await awaitCowAt(spawns, cowType, fixtures.cow.x, fixtures.cow.z, 20000);
   log(`cow entity id ${cowSpawn.entityId} at ${cowSpawn.x}, ${cowSpawn.y}, ${cowSpawn.z}`);
+  const cowAge = await rcon.command(`data get entity ${cowSpawn.entityId} Age`);
+  log(`rcon data get entity Age: ${cowAge}`);
 
   // 1) Handshake
   const hs = await doHandshake(client);
