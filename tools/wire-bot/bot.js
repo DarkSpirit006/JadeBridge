@@ -121,7 +121,13 @@ function connect(username) {
       clearTimeout(timer);
       client.removeListener('error', onError);
       armPlayHandlers(client);
-      resolve({ client, loginPacket: packet });
+      // Register the position wait synchronously: the server bursts the whole
+      // spawn sequence (difficulty, abilities, position, chunks, …) through
+      // the socket in one synchronous parse loop, so a wait registered from a
+      // promise continuation would miss a position packet that is already in
+      // flight.
+      const positionPromise = waitForPosition(client, 20000);
+      resolve({ client, loginPacket: packet, positionPromise });
     });
   });
 }
@@ -443,7 +449,7 @@ async function run() {
   // --- session 1: join, handshake, fixtures, requests --------------------
   let session = await connect(USERNAME);
   let client = session.client;
-  const position = await waitForPosition(client, 20000);
+  const position = await session.positionPromise;
   log(`joined at ${position.x.toFixed(2)}, ${position.y.toFixed(2)}, ${position.z.toFixed(2)}`);
   const spawns = spawnTracker(client);
 
@@ -556,7 +562,7 @@ async function run() {
   await sleep(1500);
   session = await connect(USERNAME);
   client = session.client;
-  const rejoinPos = await waitForPosition(client, 20000);
+  const rejoinPos = await session.positionPromise;
   const hs2 = await doHandshake(client);
   assert(hs2.parsed.blockProviderIds.includes('jade:object_name'), 'negative_rejoin', 'fresh-session handshake',
     `rejoin handshake providers: ${JSON.stringify(hs2.parsed.blockProviderIds)}`, hs2.reply);
