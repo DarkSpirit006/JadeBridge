@@ -117,11 +117,15 @@ white-list=false
 EOF
 if [[ "${WIRE_VALIDATION:-0}" == 1 ]]; then
   # Wire-validation cell only: expose RCON so the protocol bot can place the
-  # run-book fixtures. Default smoke runs keep enable-rcon=false above.
+  # run-book fixtures, and disable transport compression so the login state
+  # machine stays deterministic for the protocol client (compression is not
+  # part of the Jade wire contract being validated). Default smoke runs keep
+  # enable-rcon=false above.
   cat >> "$SMOKE_OUTPUT_DIR/server.properties" <<EOF
 enable-rcon=true
 rcon.port=25575
 rcon.password=${WIRE_RCON_PASSWORD:-wirebot}
+network-compression-threshold=-1
 EOF
 fi
 

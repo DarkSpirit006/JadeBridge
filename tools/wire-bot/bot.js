@@ -104,12 +104,21 @@ function connect(username) {
       closeTimeout: 60000,
       hideErrors: false,
     });
-    const onError = (err) => reject(err);
+    const timer = setTimeout(() => {
+      reject(new Error('login timed out after 25s (configuration phase stalled)'));
+      client.end();
+    }, 25000);
+    const onError = (err) => {
+      clearTimeout(timer);
+      reject(err);
+    };
     client.once('error', onError);
     client.once('disconnect', (reason) => {
+      clearTimeout(timer);
       reject(new Error(`disconnect during login: ${JSON.stringify(reason)}`));
     });
     client.once('login', (packet) => {
+      clearTimeout(timer);
       client.removeListener('error', onError);
       resolve({ client, loginPacket: packet });
     });
