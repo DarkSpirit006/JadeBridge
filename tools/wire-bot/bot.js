@@ -471,7 +471,11 @@ async function run() {
 
   const cowSpawn = await awaitCowAt(spawns, cowType, fixtures.cow.x, fixtures.cow.z, 20000);
   log(`cow entity id ${cowSpawn.entityId} at ${cowSpawn.x}, ${cowSpawn.y}, ${cowSpawn.z}`);
-  const cowAge = await rcon.command(`data get entity ${cowSpawn.entityId} Age`);
+  // data get entity takes a name/UUID/selector, not a numeric entity id.
+  const cowAge = await rcon.command(
+    `data get entity @e[type=minecraft:cow,x=${fixtures.cow.x},y=${fixtures.cow.y},`
+    + `z=${fixtures.cow.z},distance=..4,limit=1,sort=nearest] Age`,
+  );
   log(`rcon data get entity Age: ${cowAge}`);
 
   // 1) Handshake
@@ -571,6 +575,10 @@ async function run() {
     neg2.reply);
 
   // 4c) Negative control: disconnect + clean rejoin with a fresh session
+  // neg2 teleported the player 512 blocks away to unload the fixture chunk;
+  // bring them back so the rejoin spawns in reach of the chest (the rejoin
+  // must be a clean session, not a walk-back — walking is out of scope).
+  await rcon.command(`tp ${USERNAME} ${position.x} ${position.y} ${position.z}`);
   client.end('wire-bot rejoin test');
   await sleep(1500);
   session = await connect(USERNAME);
