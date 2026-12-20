@@ -246,11 +246,17 @@ if [[ "${WIRE_VALIDATION:-0}" == 1 ]]; then
   [[ -f "$REPO_ROOT/tools/wire-bot/node_modules/minecraft-data/minecraft-data/data/pc/26.4/protocol.json" ]] || {
     echo 'pinned 26.4 minecraft-data overlay missing' >&2; exit 2;
   }
-  (cd "$REPO_ROOT/tools/wire-bot" && SMOKE_OUTPUT_DIR="$SMOKE_OUTPUT_DIR" node bot.js) || {
+  wire_status=0
+  (cd "$REPO_ROOT/tools/wire-bot" && SMOKE_OUTPUT_DIR="$SMOKE_OUTPUT_DIR" node bot.js) 2>&1 \
+    | tee "$SMOKE_OUTPUT_DIR/wire-bot-output.txt" || wire_status=$?
+  if [[ $wire_status -ne 0 ]]; then
+    # Job logs are not retrievable from every environment; surface the failure
+    # through the annotation channel so CI results stay diagnosable.
+    echo "::error title=Wire bot failed (exit $wire_status)::$(tr '\n' '\v' < "$SMOKE_OUTPUT_DIR/wire-bot-output.txt" | tail -c 6000 | sed 's/%/%25/g' | tr '\v' ' ')"
     echo 'Wire bot failed; see wire-results.json and server.log' >&2
     tail -n 150 "$server_log" >&2 || true
     exit 1
-  }
+  fi
   [[ -f "$SMOKE_OUTPUT_DIR/wire-results.json" ]] || { echo 'wire-results.json missing after bot run' >&2; exit 1; }
   grep -Fq 'Jade handshake with WireBot (protocol 9)' "$server_log" || {
     echo 'Server-side Jade handshake marker absent after bot run' >&2; tail -n 150 "$server_log" >&2; exit 1;
