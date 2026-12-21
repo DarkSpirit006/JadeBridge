@@ -53,9 +53,10 @@ public final class AdapterSelector {
             return Optional.of(new AdapterSelection(
                     minecraftVersion, ServerPlatform.PAPER, 25, MINECRAFT_26X_PAYLOAD_ADAPTER));
         }
-        if ("26.4".equals(minecraftVersion) && platform == ServerPlatform.PAPER && javaFeature >= 25) {
+        if (("26.4".equals(minecraftVersion) || "26.4.1".equals(minecraftVersion))
+                && platform == ServerPlatform.PAPER && javaFeature >= 25) {
             return Optional.of(new AdapterSelection(
-                    "26.4", ServerPlatform.PAPER, 25, MINECRAFT_264_ADAPTER));
+                    minecraftVersion, ServerPlatform.PAPER, 25, MINECRAFT_264_ADAPTER));
         }
 
         // All non-Paper mappings, other versions, and unexpected Java versions fail closed.
@@ -97,7 +98,8 @@ public final class AdapterSelector {
 
     private static boolean is26Target(String minecraftVersion) {
         return "26.1.2".equals(minecraftVersion) || "26.2".equals(minecraftVersion)
-                || "26.3".equals(minecraftVersion) || "26.4".equals(minecraftVersion);
+                || "26.3".equals(minecraftVersion) || "26.4".equals(minecraftVersion)
+                || "26.4.1".equals(minecraftVersion);
     }
 
     private static boolean isEmbedded26Target(String minecraftVersion) {
@@ -123,9 +125,9 @@ public final class AdapterSelector {
         }
         return "No JadeBridge adapter for Minecraft " + minecraftVersion + " on "
                 + platform + ". Selectable combinations are 1.21, 1.21.1, and 1.21.3 through 1.21.11 Paper/Java 21+, "
-                + "and 26.1.2, 26.2, 26.3, and 26.4 Paper/Java 25+; qualified derivative cells are "
-                + "Purpur (those same 15 versions, same Java floors) and Folia (1.21.4, 1.21.5, 1.21.6, "
-                + "1.21.8, 1.21.11, 26.1.2, 26.2, and 26.3 — no Folia 26.4), selected only through the "
+                + "and 26.1.2, 26.2, 26.3, 26.4, and 26.4.1 Paper/Java 25+; qualified derivative cells are "
+                + "Purpur (those same 16 versions, same Java floors) and Folia (1.21.4, 1.21.5, 1.21.6, "
+                + "1.21.8, 1.21.11, 26.1.2, 26.2, and 26.3 — no Folia 26.4 or 26.4.1), selected only through the "
                 + "exact registry tuples. Jade client handshakes, "
                 + "requests, and tooltips remain unverified.";
     }

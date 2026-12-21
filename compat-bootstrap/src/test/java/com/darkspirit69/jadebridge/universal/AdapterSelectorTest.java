@@ -42,6 +42,21 @@ class AdapterSelectorTest {
     }
 
     @Test
+    void selectsExactPaper2641OnJava25Only() {
+        var selected = AdapterSelector.select("26.4.1", "Paper", "Paper 26.4.1", 25);
+        assertTrue(selected.isPresent());
+        assertEquals("26.4.1", selected.get().minecraftVersion());
+        assertEquals(ServerPlatform.PAPER, selected.get().platform());
+        assertEquals(25, selected.get().minimumJava());
+        assertEquals(AdapterSelector.MINECRAFT_264_ADAPTER, selected.get().implementationClass());
+        assertFalse(AdapterSelector.select("26.4.1", "Paper", "Paper 26.4.1", 21).isPresent());
+        assertTrue(AdapterSelector.unsupportedReason("26.4.1", "Paper", 21)
+                .contains("requires Java 25"));
+        assertFalse(AdapterSelector.select("26.4.1", "Purpur", "Purpur 26.4.1", 25).isPresent());
+        assertFalse(AdapterSelector.select("26.4.1", "Folia", "Folia 26.4.1", 25).isPresent());
+    }
+
+    @Test
     void selectsTheExactLegacyAdaptersOnPaperWithJava21OrNewer() {
         for (int javaFeature : List.of(21, 25)) {
             var jade151 = AdapterSelector.select("1.21", "Paper", "Paper 1.21-130", javaFeature);
@@ -120,7 +135,7 @@ class AdapterSelectorTest {
 
     @Test
     void rejectsPatchAndOtherVersionSubstitutions() {
-        assertFalse(AdapterSelector.select("26.4.1", "Paper", "Paper 26.4.1", 25).isPresent());
+        assertFalse(AdapterSelector.select("26.4.2", "Paper", "Paper 26.4.2", 25).isPresent());
         assertTrue(AdapterSelector.select("1.21.3", "Paper", "Paper 1.21.3", 21).isPresent());
         assertEquals(AdapterSelector.MINECRAFT_26X_PAYLOAD_ADAPTER,
                 AdapterSelector.select("26.3", "Paper", "Paper 26.3", 25).orElseThrow().implementationClass());
@@ -133,7 +148,7 @@ class AdapterSelectorTest {
     void everyNonPaperPlatformFailsClosedAcrossTheCurrentTargetCatalogue() {
         List<String> versions = List.of(
                 "1.21", "1.21.1", "1.21.3", "1.21.4", "1.21.5", "1.21.6", "1.21.7",
-                "1.21.8", "1.21.9", "1.21.10", "1.21.11", "26.1.2", "26.2", "26.3", "26.4");
+                "1.21.8", "1.21.9", "1.21.10", "1.21.11", "26.1.2", "26.2", "26.3", "26.4", "26.4.1");
         List<String> platforms = List.of("Purpur", "Folia", "Spigot", "CraftBukkit", "Paper fork");
         for (String version : versions) {
             int javaFeature = version.startsWith("26.") ? 25 : 21;

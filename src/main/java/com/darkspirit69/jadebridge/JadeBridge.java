@@ -52,11 +52,11 @@ public final class JadeBridge extends JavaPlugin implements Listener {
             RuntimePlatform family,
             String runningVersion,
             int javaFeature,
-            String expectedVersion) {
+            java.util.Set<String> expectedVersions) {
         if (family != RuntimePlatform.PAPER) {
             return PreflightDecision.UNSUPPORTED_PLATFORM;
         }
-        if (!RuntimePlatform.matchesMinecraftVersion(expectedVersion, runningVersion)) {
+        if (!expectedVersions.contains(runningVersion)) {
             return PreflightDecision.WRONG_JAR;
         }
         if (!PlatformSupportRegistry.current().allows(family, runningVersion, javaFeature)) {
@@ -69,8 +69,8 @@ public final class JadeBridge extends JavaPlugin implements Listener {
             RuntimePlatform family,
             String runningVersion,
             int javaFeature,
-            String expectedVersion) {
-        return preflightDecision(family, runningVersion, javaFeature, expectedVersion)
+            java.util.Set<String> expectedVersions) {
+        return preflightDecision(family, runningVersion, javaFeature, expectedVersions)
                 == PreflightDecision.ALLOWED;
     }
 
@@ -79,9 +79,9 @@ public final class JadeBridge extends JavaPlugin implements Listener {
             RuntimePlatform family,
             String runningVersion,
             int javaFeature,
-            String expectedVersion,
+            java.util.Set<String> expectedVersions,
             Runnable nmsInitialization) {
-        if (!preflightAllows(family, runningVersion, javaFeature, expectedVersion)) {
+        if (!preflightAllows(family, runningVersion, javaFeature, expectedVersions)) {
             throw new IllegalStateException("Fixed-target NMS initialization refused by platform preflight");
         }
         nmsInitialization.run();
@@ -111,17 +111,19 @@ public final class JadeBridge extends JavaPlugin implements Listener {
         if ("JadeBridgeRuntime".equals(getPluginMeta().getName())) {
             runtimePlatform = RuntimePlatform.PAPER;
         }
-        String expectedVersion = com.darkspirit69.jadebridge.compat.PlatformCompat.targetMinecraftVersion();
+        java.util.Set<String> expectedVersions =
+                com.darkspirit69.jadebridge.compat.PlatformCompat.targetMinecraftVersions();
         int javaFeature = Runtime.version().feature();
         PreflightDecision decision = preflightDecision(
-                runtimePlatform, runningVersion, javaFeature, expectedVersion);
+                runtimePlatform, runningVersion, javaFeature, expectedVersions);
         String rejectionMessage = switch (decision) {
             case ALLOWED -> null;
             case UNSUPPORTED_PLATFORM ->
                     "This JadeBridge artifact currently requires a qualified Paper server; detected "
                             + runtimePlatform + " (" + getServer().getName()
                             + "). NMS initialization was not attempted.";
-            case WRONG_JAR -> "This JadeBridge build targets Minecraft " + expectedVersion
+            case WRONG_JAR -> "This JadeBridge build targets Minecraft "
+                    + String.join(" or ", expectedVersions)
                     + ", but the server is running Minecraft " + runningVersion
                     + ". Install JadeBridge-" + getPluginMeta().getVersion() + "-mc" + runningVersion + ".jar instead.";
             case NO_EVIDENCE -> "No evidence-backed JadeBridge tuple for Paper Minecraft " + runningVersion
@@ -135,7 +137,7 @@ public final class JadeBridge extends JavaPlugin implements Listener {
 
         // NMS initialization must not happen in onLoad: the version/platform preflight above
         // has to complete before the target-specific implementation is initialized.
-        initializeFixedTargetNms(runtimePlatform, runningVersion, javaFeature, expectedVersion, Nms::init);
+        initializeFixedTargetNms(runtimePlatform, runningVersion, javaFeature, expectedVersions, Nms::init);
         registerPermissions();
         saveDefaultConfig();
         settings = new Settings();
@@ -181,7 +183,7 @@ public final class JadeBridge extends JavaPlugin implements Listener {
         }, 20L * 10L);
 
         String protocol = JadeProtocol.protocolVersion();
-        getSLF4JLogger().info("JadeBridge enabled for Minecraft " + expectedVersion + ": protocol "
+        getSLF4JLogger().info("JadeBridge enabled for Minecraft " + runningVersion + ": protocol "
                 + (protocol == null ? "legacy server_ping_v1" : protocol) + ", "
                 + providers.blockProviderCount() + " block and "
                 + providers.entityProviderCount() + " entity data providers");

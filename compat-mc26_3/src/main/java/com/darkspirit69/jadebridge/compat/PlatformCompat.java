@@ -14,4 +14,9 @@ public final class PlatformCompat extends PlatformCompatSupport {
     public static String targetMinecraftVersion() {
         return "26.3";
     }
+
+    /** Exact accepted versions for this target: explicit strings, never ranges or prefixes. */
+    public static java.util.Set<String> targetMinecraftVersions() {
+        return java.util.Set.of("26.3");
+    }
 }

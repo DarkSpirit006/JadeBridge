@@ -56,8 +56,8 @@ target JARs are embedded in the universal JAR as isolated nested payloads, and 2
 directly. The universal JAR also carries a Java 21 bootstrap, direct legacy adapters for Paper
 1.21.1/Jade 15.11.1 and Paper 1.21.3/Jade 16.0.4, and direct Paper adapters for 1.21.0 and
 1.21.4–1.21.11. Same-artifact real-Paper startup/selection/payload-load/clean-shutdown smoke passes
-for all 15 matrix versions on every PR build, and a separate derivative-fixture job boots 23 more
-cells: the registry qualifies 38 qualified cells (15 Paper, 15 Purpur, 8 Folia), each claim worded
+for all 16 matrix versions on every PR build, and a separate derivative-fixture job boots 24 more
+cells: the registry qualifies 40 qualified cells (16 Paper, 16 Purpur, 8 Folia), each claim worded
 lifecycle smoke; not client-verified. Jade client handshake, request/response, and tooltip
 behavior remain unverified for every version; Spigot, CraftBukkit, and unknown identities remain
 fail-closed and untested.
@@ -70,7 +70,7 @@ no packet interception — Jade's channels arrive as plugin messages.
 ## Message flow
 
 1. Boot: `onEnable` verifies `Bukkit.getServer().getMinecraftVersion()` against
-   `PlatformCompat.targetMinecraftVersion()`, registers the three incoming and
+   `PlatformCompat.targetMinecraftVersions()`, registers the three incoming and
    two outgoing channels, the listeners and the command; `ServerLoadEvent` (and
    datapack reloads) trigger the shearable block collection.
 2. A Jade client joins and sends `jade:client_handshake`.
@@ -125,8 +125,8 @@ plugins do.
 
 ## Threading (qualified cells; Spigot/CraftBukkit not qualified)
 
-All descriptors declare `folia-supported: true`, and startup accepts only the 38 qualified cells
-(15 Paper, 15 Purpur, and 8 Folia exact tuples); Spigot, CraftBukkit, unknown identities, and any
+All descriptors declare `folia-supported: true`, and startup accepts only the 40 qualified cells
+(16 Paper, 16 Purpur, and 8 Folia exact tuples); Spigot, CraftBukkit, unknown identities, and any
 family/version combination without a registry tuple are rejected fail-closed. Folia cells are
 gated on the checked-in threading audit (`docs/FOLIA_THREADING_AUDIT.md`), which verdicts every
 player/world/entity read, provider callback, plugin-message handler, scheduled response, reload
@@ -169,7 +169,7 @@ Reflection is confined to `Nms`, `ShearableBlocks`, and target `PlatformCompat`:
 
 The repository contains unit tests for the current protocol, handshake ordering, trimming, provider
 registry, rate limiting, and update-checking code. Every PR runs the full Gradle build and test suite
-in CI (the workflow reports the core/native test split), followed by the 15-cell real-Paper smoke
-matrix and the separate 23-cell derivative-fixture smoke matrix — 38 boot-level cells total,
+in CI (the workflow reports the core/native test split), followed by the 16-cell real-Paper smoke
+matrix and the separate 24-cell derivative-fixture smoke matrix — 40 boot-level cells total,
 lifecycle smoke; not client-verified. Test counts and runtime coverage are confirmed by the CI run;
 no server family or version is marked runtime-tested by this document.

@@ -31,6 +31,11 @@ public final class PlatformCompat {
         return "26.1.2";
     }
 
+    /** Exact accepted versions for this target: explicit strings, never ranges or prefixes. */
+    public static java.util.Set<String> targetMinecraftVersions() {
+        return java.util.Set.of("26.1.2");
+    }
+
     public static BlockHitResult readBlockHitResult(FriendlyByteBuf buf) {
         return buf.readBlockHitResult();
     }

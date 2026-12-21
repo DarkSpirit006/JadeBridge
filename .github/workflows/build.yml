@@ -308,6 +308,13 @@ jobs:
             mojang: Mojang/mojang_26.4.jar
             minecraft: '26.4'
             java: '25'
+          - name: paper-26.4.1
+            family: PAPER
+            fixture: Paper/paper-26.4.1-81.jar
+            fixture_sha256: 4fb4350f1b0f19aab3b0f0467b7f0c2607b2d14f4b2920b8605eef35b2c28e20
+            mojang: Mojang/mojang_26.4.1.jar
+            minecraft: '26.4.1'
+            java: '25'
           - name: purpur-1.21
             family: PURPUR
             fixture: Purpur/purpur-1.21-2284.jar
@@ -428,6 +435,14 @@ jobs:
             minecraft: '26.4'
             java: '25'
             paper_provenance: paper-26.4-67.jar sha256 ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215
+          - name: purpur-26.4.1
+            family: PURPUR
+            fixture: Purpur/purpur-26.4.1-2668.jar
+            fixture_sha256: 2c5b990c0524a3d28fc93987fc6880c65f06d44568416aeb71a317497fd3e886
+            mojang: Mojang/mojang_26.4.1.jar
+            minecraft: '26.4.1'
+            java: '25'
+            paper_provenance: paper-26.4.1-81.jar sha256 4fb4350f1b0f19aab3b0f0467b7f0c2607b2d14f4b2920b8605eef35b2c28e20
           - name: folia-1.21.4
             family: FOLIA
             fixture: Folia/folia-1.21.4-6.jar
@@ -608,27 +623,6 @@ jobs:
             build/smoke/**/step-output.txt
           if-no-files-found: warn
           retention-days: 3
-
-  # Records the official-source identities of the 26.4.1 fixtures before smoke
-  # cells for that version exist; each fetch is verified against the hash the
-  # official source publishes and emits a FIXTURE_CHECK line for the run log.
-  fixture-recon:
-    name: fixture-recon (official 26.4.1 sources)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          # PRs build the exact HEAD commit, not the merge preview
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-
-      - name: Fetch 26.4.1 fixtures from official sources
-        shell: bash
-        run: |
-          set -euo pipefail
-          fixtures="$RUNNER_TEMP/fixtures"
-          ./scripts/fetch-official-fixture.sh Paper/paper-26.4.1-81.jar '' "$fixtures"
-          ./scripts/fetch-official-fixture.sh Purpur/purpur-26.4.1-2668.jar '' "$fixtures"
-          ./scripts/fetch-official-fixture.sh Mojang/mojang_26.4.1.jar '' "$fixtures"
 
   wire-validation:
     name: wire-validation (paper-26.4)

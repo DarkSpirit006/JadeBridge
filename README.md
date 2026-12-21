@@ -35,9 +35,9 @@ JadeBridge uses bStats to collect anonymous, aggregate plugin usage statistics. 
 
 One universal JAR embeds exact 26.1.2, 26.2, and 26.3 plugin payloads as nested resources, keeps
 26.4's direct adapter, and contains independent Paper adapters for Minecraft 1.21.0, 1.21.1,
-1.21.3, and 1.21.4–1.21.11. Minecraft 1.21.2 remains excluded. The registry qualifies 38 exact
-cells — 15 Paper, 15 Purpur, and 8 Folia (there is no Folia 26.4) — and all of the
-38 qualified cells passed their CI build/tests and startup/selection/loading/shutdown smoke on
+1.21.3, and 1.21.4–1.21.11. Minecraft 1.21.2 remains excluded. The registry qualifies 40 exact
+cells — 16 Paper, 16 Purpur, and 8 Folia (there is no Folia 26.4 or 26.4.1) — and all of the
+40 qualified cells passed their CI build/tests and startup/selection/loading/shutdown smoke on
 the same JAR (lifecycle smoke; not client-verified). This is lifecycle evidence only: no Jade
 client handshake, request, provider decode, or tooltip has been verified. See
 [`JADE_CLIENT_VALIDATION.md`](docs/JADE_CLIENT_VALIDATION.md) for the manual client protocol/tooltip procedure.
@@ -58,7 +58,7 @@ client handshake, request, provider decode, or tooltip has been verified. See
 | `mc26_1_2` | `26.1.2` | `paper-26.1.2-74.jar` | Jade protocol 9 era | 25 |
 | `mc26_2` | `26.2` | `paper-26.2-135.jar` | Jade protocol 9 era | 25 |
 | `mc26_3` | `26.3` | `paper-26.3-277.jar` | Jade protocol 9 era | 25 |
-| `mc26_4` | `26.4` | `paper-26.4-67.jar` | Jade protocol 9 era | 25 |
+| `mc26_4` | `26.4` | `paper-26.4-67.jar` and `paper-26.4.1-81.jar` | Jade protocol 9 era | 25 |
 
 Every PR build runs Gradle build/tests, artifact checks, and the real-Paper smoke matrix for the
 exact fixtures above against the same universal JAR; the `plugin-jars-<sha256>` artifact name suffix
@@ -70,7 +70,7 @@ At startup, each target implementation validates the exact Minecraft version. Th
 
 ### Other server families
 
-The 15 Purpur and 8 Folia cells are lifecycle-smoke qualified only: every claim for them is
+The 16 Purpur and 8 Folia cells are lifecycle-smoke qualified only: every claim for them is
 worded "lifecycle smoke; not client-verified", and no Jade client has run against them (client
 evidence is tracked separately in [`JADE_CLIENT_VALIDATION.md`](docs/JADE_CLIENT_VALIDATION.md)).
 Folia additionally requires the checked-in threading audit

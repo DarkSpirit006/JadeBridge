@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Cross-artifact claim consistency: the checked-in registry, the checked-in docs claims,
- * and the required negative probes must all describe the same 38 qualified cells, and every
+ * and the required negative probes must all describe the same 40 qualified cells, and every
  * derivative-family lifecycle claim must carry the exact "lifecycle smoke; not client-verified"
  * wording (client evidence comes from the paper-26.4 wire bot).
  */
@@ -25,29 +25,29 @@ class ClaimsConsistencyTest {
     private static final String LIFECYCLE_CLAIM = "lifecycle smoke; not client-verified";
 
     @Test
-    void registryContainsExactlyThirtyEightEntriesWithTheDocumentedFamilySplit()
+    void registryContainsExactlyFortyEntriesWithTheDocumentedFamilySplit()
             throws IOException {
         PlatformSupportRegistry registry = PlatformSupportRegistry.current();
-        assertEquals(38, registry.entries().size());
+        assertEquals(40, registry.entries().size());
 
         List<RegistryEntry> paper = entries(registry, RuntimePlatform.PAPER);
         List<RegistryEntry> purpur = entries(registry, RuntimePlatform.PURPUR);
         List<RegistryEntry> folia = entries(registry, RuntimePlatform.FOLIA);
-        assertEquals(15, paper.size());
-        assertEquals(15, purpur.size());
+        assertEquals(16, paper.size());
+        assertEquals(16, purpur.size());
         assertEquals(8, folia.size());
-        assertEquals(38, paper.size() + purpur.size() + folia.size());
+        assertEquals(40, paper.size() + purpur.size() + folia.size());
     }
 
     @Test
-    void docsClaimsDescribeTheSameThirtyEightQualifiedCells() throws IOException {
+    void docsClaimsDescribeTheSameFortyQualifiedCells() throws IOException {
         for (String claimDoc : List.of(
                 "README.md",
                 "docs/PLATFORM_SUPPORT_REGISTRY.md",
                 "docs/ARCHITECTURE.md")) {
             String content = readRepositoryFile(claimDoc);
-            assertTrue(content.contains("38 qualified cells"),
-                    claimDoc + " must claim exactly 38 qualified cells");
+            assertTrue(content.contains("40 qualified cells"),
+                    claimDoc + " must claim exactly 40 qualified cells");
             assertTrue(content.contains("Purpur") && content.contains("Folia"),
                     claimDoc + " claim must scope the families it covers");
         }
@@ -80,9 +80,10 @@ class ClaimsConsistencyTest {
     @Test
     void gapAndUnknownProbesStayDefaultDenied() {
         PlatformSupportRegistry registry = PlatformSupportRegistry.current();
-        // Folia has no 26.4 fixture and no 26.4 tuple: the gap is proven by denial.
+        // Folia has no 26.4 or 26.4.1 fixture and no tuple for either: the gap is proven by denial.
         assertFalse(registry.allows(ArtifactKind.PAPER_FAMILY, RuntimePlatform.FOLIA, "26.4", 25));
         assertFalse(registry.allows(RuntimePlatform.FOLIA, "26.4", 25));
+        assertFalse(registry.allows(RuntimePlatform.FOLIA, "26.4.1", 25));
         // Unknown derivative versions deny.
         assertFalse(registry.allows(RuntimePlatform.PURPUR, "99.9", 25));
         assertFalse(registry.allows(RuntimePlatform.FOLIA, "1.21.7", 21));
@@ -93,6 +94,8 @@ class ClaimsConsistencyTest {
         assertFalse(registry.allows(null, "1.21.4", 21));
         // Qualified derivative coordinates allow, with the exact Java floor.
         assertTrue(registry.allows(RuntimePlatform.PURPUR, "1.21.4", 21));
+        assertTrue(registry.allows(RuntimePlatform.PURPUR, "26.4.1", 25));
+        assertTrue(registry.allows(RuntimePlatform.PAPER, "26.4.1", 25));
         assertTrue(registry.allows(RuntimePlatform.FOLIA, "26.3", 25));
         assertFalse(registry.allows(RuntimePlatform.FOLIA, "26.3", 24));
     }

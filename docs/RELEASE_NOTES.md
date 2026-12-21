@@ -16,9 +16,9 @@ with a conflict message naming the legacy directory.
 
 ### Scope
 
-- The 38 qualified cells in
+- The 40 qualified cells in
   [`docs/PLATFORM_SUPPORT_REGISTRY.md`](PLATFORM_SUPPORT_REGISTRY.md)
-  (15 Paper, 15 Purpur, 8 Folia), each booted in CI from one shared,
+  (16 Paper, 16 Purpur, 8 Folia), each booted in CI from one shared,
   hash-verified plugin JAR.
 - Automated protocol validation for the paper-26.4 cell: handshake, block
   request, and entity request rows asserted byte-for-byte by an offline

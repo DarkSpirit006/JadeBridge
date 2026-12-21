@@ -83,7 +83,8 @@ public final class PlatformSupportRegistry {
         addPaper(entries, "26.2", 25);
         addPaper(entries, "26.3", 25);
         addPaper(entries, "26.4", 25);
-        // Purpur: the exact 15 Paper Minecraft versions on the Purpur fixture lane.
+        addPaper(entries, "26.4.1", 25);
+        // Purpur: the exact 16 Paper Minecraft versions on the Purpur fixture lane.
         addDerivative(entries, RuntimePlatform.PURPUR, "1.21", 21,
                 "purpur-1.21-2284.jar", "12885008efdc4777eba85e4ec3e35f6b916ccbbb168a4453506b4596e028abcb",
                 "paper-1.21-130.jar", "ab9bb1afc3cea6978a0c03ce8448aa654fe8a9c4dddf341e7cbda1b0edaa73f5");
@@ -129,8 +130,11 @@ public final class PlatformSupportRegistry {
         addDerivative(entries, RuntimePlatform.PURPUR, "26.4", 25,
                 "purpur-26.4-2665.jar", "73fc943a9bd8aaa5d9c5572310abccb06f4eef12a1e173d34be5d3bb4eeb1a77",
                 "paper-26.4-67.jar", "ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215");
-        // Folia: eight exact cells exist on the fixture lane; there is no Folia 26.4,
-        // and (FOLIA, "26.4") therefore stays default-denied.
+        addDerivative(entries, RuntimePlatform.PURPUR, "26.4.1", 25,
+                "purpur-26.4.1-2668.jar", "2c5b990c0524a3d28fc93987fc6880c65f06d44568416aeb71a317497fd3e886",
+                "paper-26.4.1-81.jar", "4fb4350f1b0f19aab3b0f0467b7f0c2607b2d14f4b2920b8605eef35b2c28e20");
+        // Folia: eight exact cells exist on the fixture lane; there is no Folia 26.4
+        // or 26.4.1, and (FOLIA, "26.4") and (FOLIA, "26.4.1") therefore stay default-denied.
         addDerivative(entries, RuntimePlatform.FOLIA, "1.21.4", 21,
                 "folia-1.21.4-6.jar", "dcf2333211c1468c8eddc482bc8549600818cc661a709124a79c752f8fa2ac3a",
                 "paper-1.21.4-232.jar", "5ee4f542f628a14c644410b08c94ea42e772ef4d29fe92973636b6813d4eaffc");
