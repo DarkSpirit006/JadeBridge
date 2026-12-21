@@ -31,7 +31,7 @@ Folia compatibility.
 - Keep provider behavior consistent with Jade's server-side implementation unless a deliberate
   difference is documented.
 - Avoid adding dependencies when the Paper API or JDK already provides what is needed.
-- Do not commit generated files from `build/`, `targets/*/build/`, local server data or IDE workspace settings.
+- Do not commit generated files from `build/`, `compat-*/build/`, local server data or IDE workspace settings.
 
 For bug reports, include the exact Minecraft version, JadeBridge JAR filename, Paper/Purpur/Folia build,
 Java version and relevant server log output. Remove IP addresses, tokens and other private data before posting logs.

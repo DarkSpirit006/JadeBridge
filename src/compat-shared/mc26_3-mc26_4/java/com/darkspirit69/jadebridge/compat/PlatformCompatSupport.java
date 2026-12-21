@@ -24,7 +24,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Shared Minecraft 26.3+ compatibility helpers compiled once per target from the
- * {@code src/target-shared/mc26_3-mc26_4} source tree: block-hit serialization,
+ * {@code src/compat-shared/mc26_3-mc26_4} source tree: block-hit serialization,
  * loot-condition matching, and capability flags used by both 26.3 and 26.4.
  */
 public class PlatformCompatSupport {

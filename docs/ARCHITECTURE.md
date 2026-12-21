@@ -1,5 +1,29 @@
 # Architecture
 
+## Repository layout
+
+```
+JadeBridge/
+├── build.gradle                  root build: catalogue wiring, universal JAR assembly, verification gates
+├── settings.gradle               one include per compat-mc<version> module, single id list
+├── gradle/targets.gradle         target catalogue: versions, dev bundles, protocol eras, buildability
+├── buildSrc/                     shared build logic (JVM bytecode audit)
+├── src/main/java/                shared plugin implementation (lifecycle, protocol, providers)
+├── src/main/tiers/               shared version-era overrides, one root per compatibility tier
+├── src/compat-shared/<range>/    sources shared by several compat modules over a version range
+├── compat-mc<version>/           one Gradle module per supported Minecraft version
+├── bukkit-core/                  platform-support registry and shared compat surface
+├── compat-bootstrap/             Java 21 universal bootstrap: adapter selection and payloads
+├── tools/wire-bot/               protocol bot used by automated wire validation
+├── scripts/                      CI smoke helpers
+├── docs/                         architecture, validation, and registry notes
+└── .github/workflows/            build and release automation
+```
+
+Naming rule: every supported Minecraft version has exactly one `compat-mc<version>` Gradle module
+(`compat-mc1_21_4`, `compat-mc26_4`, …), and version-identical sources shared by several modules
+live in `src/compat-shared/<range>/`, wired into those modules by the root build.
+
 ## Layout
 
 ```
@@ -18,15 +42,15 @@ src/main/java/com/darkspirit69/jadebridge/
 ├── session/                           handshake state, rate limiting, counters
 ├── update/                            compatibility-aware Modrinth release checker & notifier
 └── util/                              reflection, reach check, effect times, shearable blocks
-targets/
-├── mc26_1_2/src/main/java/.../compat/PlatformCompat.java
-├── mc26_2/src/main/java/.../compat/PlatformCompat.java
-├── mc26_3/src/main/java/.../compat/PlatformCompat.java
-└── mc26_4/src/main/java/.../compat/PlatformCompat.java
+compat-mc26_1_2/src/main/java/.../compat/PlatformCompat.java
+compat-mc26_2/src/main/java/.../compat/PlatformCompat.java
+compat-mc26_3/src/main/java/.../compat/PlatformCompat.java
+compat-mc26_4/src/main/java/.../compat/PlatformCompat.java
 ```
 
-Only targets marked `buildable: true` in `gradle/targets.gradle` are included as normal target Gradle projects.
-The four 26.x targets compile the shared `src/main/java` tree plus their target-specific
+Every supported version is a `compat-mc<version>` module included by the single id list in
+`settings.gradle`. The four rows marked `buildable: true` in `gradle/targets.gradle` are driven
+by the root build: they compile the shared `src/main/java` tree plus their target-specific
 `PlatformCompat` classes against separate Paperweight Userdev bundles; the 26.1.2, 26.2, and 26.3
 target JARs are embedded in the universal JAR as isolated nested payloads, and 26.4 compiles into it
 directly. The universal JAR also carries a Java 21 bootstrap, direct legacy adapters for Paper

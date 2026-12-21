@@ -164,7 +164,7 @@ Or build and test one configured target, for example `buildMc26_3`:
 ```
 
 On Windows, run `gradlew.bat clean build` in PowerShell or Command Prompt. Target definitions live in
-`gradle/targets.gradle`, and each configured subproject (for example `:targets:mc26_3`) compiles independently against its own [Paperweight Userdev](https://docs.papermc.io/paper/dev/userdev/)
+`gradle/targets.gradle`, and each configured subproject (for example `:compat-mc26_3`) compiles independently against its own [Paperweight Userdev](https://docs.papermc.io/paper/dev/userdev/)
 bundle. No running Minecraft server is needed for the unit tests.
 
 All distributable JARs are collected into `build/libs/` alongside the generated Modrinth metadata manifest

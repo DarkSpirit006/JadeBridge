@@ -74,7 +74,7 @@ def main() -> None:
     if len(core_classes) < len(PURE) or not set(NATIVE).issubset({p.stem for p in native_classes}):
         raise SystemExit("unexpected final core/native JUnit class inventory")
     core_run = junit_counts(ROOT / "bukkit-core/build/test-results/test")
-    native_run = junit_counts(ROOT / "targets/mc26_4/build/test-results/test")
+    native_run = junit_counts(ROOT / "compat-mc26_4/build/test-results/test")
     lines.extend([
         "NATIVE TestEnv: Paper/NMS bootstrap fixture helper (not a JUnit class)",
         f"Original disposition: {len(PURE)} pure JUnit + {len(NATIVE)} native JUnit + 1 native TestEnv = 19 files",

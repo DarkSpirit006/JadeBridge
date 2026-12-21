@@ -24,14 +24,16 @@ tasks.named('wrapper', org.gradle.api.tasks.wrapper.Wrapper) {
 
 def buildableTargets = rootProject.ext.buildableMinecraftTargets
 def targetProjects = buildableTargets.collect { target ->
-    [target: target, project: project(":targets:${target.id}")]
+    [target: target, project: project(":compat-${target.id}")]
 }
 def legacyAdapterProjectPaths = [0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11].collect { "compat-mc1_21_${it}" }
 evaluationDependsOn(':compat-bootstrap')
 legacyAdapterProjectPaths.each { evaluationDependsOn(":${it}") }
 
 subprojects { sub ->
-    def target = rootProject.ext.minecraftTargetsById[sub.name]
+    // The four buildable 26.x catalogue rows drive their compat-mc<version>
+    // modules; every other subproject configures itself.
+    def target = buildableTargets.find { sub.path == ":compat-${it.id}" }
     if (target == null) {
         return
     }
@@ -83,12 +85,12 @@ subprojects { sub ->
             if (target.id in ['mc26_3', 'mc26_4']) {
                 // Shared version-identical compatibility helpers: one physical source
                 // tree compiled by both targets against their own server APIs.
-                java.srcDir rootProject.file('src/target-shared/mc26_3-mc26_4/java')
+                java.srcDir rootProject.file('src/compat-shared/mc26_3-mc26_4/java')
             }
             if (target.id in ['mc26_1_2', 'mc26_2']) {
                 // Shared version-identical loot-condition helpers: one physical source
                 // tree compiled by both targets against their own server APIs.
-                java.srcDir rootProject.file('src/target-shared/mc26_1_2-mc26_2/java')
+                java.srcDir rootProject.file('src/compat-shared/mc26_1_2-mc26_2/java')
             }
             resources.srcDirs = [
                 rootProject.file('src/main/resources'),
@@ -204,7 +206,7 @@ subprojects { sub ->
         sub.tasks.register('compileUniversalPaper264Adapter', JavaCompile) {
             group = 'build'
             description = 'Compiles the Paper 26.4 adapter to Java 21 bytecode for the universal JAR.'
-            source = rootProject.file('targets/mc26_4/src/main/java/com/darkspirit69/jadebridge/adapter/mc26_4/Paper264Adapter.java')
+            source = rootProject.file('compat-mc26_4/src/main/java/com/darkspirit69/jadebridge/adapter/mc26_4/Paper264Adapter.java')
             classpath = sub.files(
                     sub.sourceSets.main.compileClasspath,
                     universalClasses.get().destinationDirectory,
@@ -302,8 +304,8 @@ buildableTargets.each { target ->
     tasks.register("build${capId}", Copy) {
         group = 'build'
         description = "Builds and tests JadeBridge for Minecraft ${target.minecraftVersion} (${target.id}) and copies its JAR into build/libs."
-        dependsOn(":targets:${target.id}:build")
-        from(project(":targets:${target.id}").tasks.named('shadowJar'))
+        dependsOn(":compat-${target.id}:build")
+        from(project(":compat-${target.id}").tasks.named('shadowJar'))
         into layout.buildDirectory.dir('libs')
     }
 }
@@ -313,7 +315,7 @@ buildableTargets.each { target ->
 // and Paper's outer-jar remapper cannot eagerly scan incompatible target bytecode.
 def embedded26Targets = buildableTargets.findAll { it.id in ['mc26_1_2', 'mc26_2', 'mc26_3'] }
 def embeddedTargetJars = embedded26Targets.collectEntries { target ->
-    def targetProject = project(":targets:${target.id}")
+    def targetProject = project(":compat-${target.id}")
     def capId = target.id.split('_').collect { it.capitalize() }.join('')
     def descriptorFile = layout.buildDirectory.file("embedded-target-descriptors/${target.id}/plugin.yml")
     def descriptorTask = tasks.register("generateEmbeddedDescriptor${capId}") {
@@ -353,9 +355,9 @@ permissions:
 }
 
 def bootstrapJar = project(':compat-bootstrap').tasks.named('jar')
-def mc264TargetJar = project(':targets:mc26_4').tasks.named('shadowJar')
-def mc264UniversalClasses = project(':targets:mc26_4').tasks.named('compileUniversalClassesJava21')
-def mc264AdapterClass = project(':targets:mc26_4').tasks.named('compileUniversalPaper264Adapter')
+def mc264TargetJar = project(':compat-mc26_4').tasks.named('shadowJar')
+def mc264UniversalClasses = project(':compat-mc26_4').tasks.named('compileUniversalClassesJava21')
+def mc264AdapterClass = project(':compat-mc26_4').tasks.named('compileUniversalPaper264Adapter')
 def legacyAdapterCompileTasks = legacyAdapterProjectPaths.collect { project(":${it}").tasks.named('compileJava') }
 
 // The 1.21.6/1.21.7 and 1.21.9/1.21.10 adapter pairs share byte-identical sources: the
@@ -472,7 +474,7 @@ def universalJar = tasks.register('universalJar', Jar) {
     }
     embeddedTargetJars.each { targetId, targetJar ->
         from(targetJar) {
-            into 'META-INF/jadebridge/targets'
+            into 'META-INF/jadebridge/payloads'
             rename { "${targetId}.jar" }
         }
     }
@@ -513,7 +515,7 @@ def verifyUniversalJar = tasks.register('verifyUniversalJar') {
                 throw new GradleException('Universal JAR must contain plugin.yml only, not a Paper plugin descriptor.')
             }
             embedded26Targets.each { target ->
-                def payloadEntryName = "META-INF/jadebridge/targets/${target.id}.jar"
+                def payloadEntryName = "META-INF/jadebridge/payloads/${target.id}.jar"
                 def payloadEntry = archive.getEntry(payloadEntryName)
                 if (payloadEntry == null || payloadEntry.size <= 0) {
                     throw new GradleException("Missing embedded ${target.minecraftVersion} runtime payload ${payloadEntryName}")

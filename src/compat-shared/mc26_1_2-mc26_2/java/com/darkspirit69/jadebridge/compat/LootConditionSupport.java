@@ -19,7 +19,7 @@ import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 
 /**
  * Shared loot-condition internals compiled by both the 26.1.2 and 26.2 targets from
- * {@code src/target-shared/mc26_1_2-mc26_2}: reflection handles, the entry-condition
+ * {@code src/compat-shared/mc26_1_2-mc26_2}: reflection handles, the entry-condition
  * matcher (the per-target {@code ItemPredicate} package differs, so the MatchTool test
  * is supplied by the caller), and nested-table resolution.
  */

@@ -6,42 +6,15 @@ project(':bukkit-core').projectDir = file('bukkit-core')
 include ':compat-bootstrap'
 project(':compat-bootstrap').projectDir = file('compat-bootstrap')
 
-include ':compat-mc1_21_0'
-project(':compat-mc1_21_0').projectDir = file('compat-mc1_21_0')
-
-include ':compat-mc1_21_1'
-project(':compat-mc1_21_1').projectDir = file('compat-mc1_21_1')
-
-include ':compat-mc1_21_3'
-project(':compat-mc1_21_3').projectDir = file('compat-mc1_21_3')
-
-include ':compat-mc1_21_4'
-project(':compat-mc1_21_4').projectDir = file('compat-mc1_21_4')
-
-include ':compat-mc1_21_5'
-project(':compat-mc1_21_5').projectDir = file('compat-mc1_21_5')
-
-include ':compat-mc1_21_6'
-project(':compat-mc1_21_6').projectDir = file('compat-mc1_21_6')
-
-include ':compat-mc1_21_7'
-project(':compat-mc1_21_7').projectDir = file('compat-mc1_21_7')
-
-include ':compat-mc1_21_8'
-project(':compat-mc1_21_8').projectDir = file('compat-mc1_21_8')
-
-include ':compat-mc1_21_9'
-project(':compat-mc1_21_9').projectDir = file('compat-mc1_21_9')
-
-include ':compat-mc1_21_10'
-project(':compat-mc1_21_10').projectDir = file('compat-mc1_21_10')
-
-include ':compat-mc1_21_11'
-project(':compat-mc1_21_11').projectDir = file('compat-mc1_21_11')
-
-apply from: file('gradle/targets.gradle')
-
-settings.ext.buildableMinecraftTargets.each { target ->
-    include ":targets:${target.id}"
-    project(":targets:${target.id}").projectDir = file("targets/${target.id}")
+// One compatibility module per supported Minecraft version; shared sources for
+// version-identical ranges live in src/compat-shared/<range>/ and are wired into
+// these modules by the root build.
+def compatModuleIds = [
+        'mc1_21_0', 'mc1_21_1', 'mc1_21_3', 'mc1_21_4', 'mc1_21_5', 'mc1_21_6',
+        'mc1_21_7', 'mc1_21_8', 'mc1_21_9', 'mc1_21_10', 'mc1_21_11',
+        'mc26_1_2', 'mc26_2', 'mc26_3', 'mc26_4',
+]
+compatModuleIds.each { id ->
+    include ":compat-${id}"
+    project(":compat-${id}").projectDir = file("compat-${id}")
 }

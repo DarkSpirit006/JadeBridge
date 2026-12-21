@@ -20,9 +20,9 @@ import org.bukkit.plugin.java.JavaPlugin;
  */
 public final class PaperTargetJarAdapter implements JadeAdapter {
     private static final Map<String, String> PAYLOADS = Map.of(
-            "26.1.2", "META-INF/jadebridge/targets/mc26_1_2.jar",
-            "26.2", "META-INF/jadebridge/targets/mc26_2.jar",
-            "26.3", "META-INF/jadebridge/targets/mc26_3.jar");
+            "26.1.2", "META-INF/jadebridge/payloads/mc26_1_2.jar",
+            "26.2", "META-INF/jadebridge/payloads/mc26_2.jar",
+            "26.3", "META-INF/jadebridge/payloads/mc26_3.jar");
     private Plugin targetPlugin;
     private JavaPlugin bootstrap;
 
