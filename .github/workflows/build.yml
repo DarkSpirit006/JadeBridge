@@ -521,29 +521,21 @@ jobs:
           test "$actual" = "${{ needs.build.outputs.jar_sha256 }}"
           echo "universal_jar_sha256=$actual" >> "$GITHUB_ENV"
 
-      - name: Fetch pinned server fixture from GitHub
+      - name: Fetch server fixture from official sources
         shell: bash
         run: |
           set -euo pipefail
-          repo_dir="$RUNNER_TEMP/paper-server-jars"
-          git clone --filter=blob:none --no-checkout \
-            https://github.com/DarkSpirit006/paper-server-jars.git "$repo_dir"
-          # Fixtures are pinned at the registry-provenance commit; upstream HEAD
-          # rotates jar files, so always check out from the pinned commit.
-          git -C "$repo_dir" checkout eaeae4890dea63ce4774f720f95871abecd5c81f -- \
-            "${{ matrix.fixture }}" "${{ matrix.mojang }}"
-          cd "$repo_dir"
-          echo "${{ matrix.fixture_sha256 }}  ${{ matrix.fixture }}" | sha256sum --check --strict
-          if [ -n "${{ matrix.mojang_sha256 }}" ]; then
-            echo "${{ matrix.mojang_sha256 }}  ${{ matrix.mojang }}" | sha256sum --check --strict
-          fi
+          fixtures="$RUNNER_TEMP/fixtures"
+          ./scripts/fetch-official-fixture.sh "${{ matrix.fixture }}" "${{ matrix.fixture_sha256 }}" "$fixtures"
+          ./scripts/fetch-official-fixture.sh "${{ matrix.mojang }}" "${{ matrix.mojang_sha256 }}" "$fixtures"
+          echo "fixtures_dir=$fixtures" >> "$GITHUB_ENV"
 
       - name: Run adapter smoke test
         shell: bash
         run: |
           set -euo pipefail
           EXPECTED_PLUGIN_SHA256="${universal_jar_sha256:?universal JAR hash missing}"
-          repo_dir="$RUNNER_TEMP/paper-server-jars"
+          fixtures="${fixtures_dir:?official fixtures missing}"
           plugin="$GITHUB_WORKSPACE/JadeBridge-universal.jar"
           actual_plugin_sha=$(sha256sum "$plugin" | awk '{print $1}')
           [[ "$actual_plugin_sha" == "$EXPECTED_PLUGIN_SHA256" ]]
@@ -552,8 +544,8 @@ jobs:
           set +e
           EULA_ACCEPTED=yes \
           JAVA_BIN="$JAVA_HOME_${{ matrix.java }}_X64/bin/java" \
-          PAPER_SERVER_JAR="$repo_dir/${{ matrix.fixture }}" \
-          PAPERCLIP_MOJANG_JAR="$repo_dir/${{ matrix.mojang }}" \
+          PAPER_SERVER_JAR="$fixtures/$(basename '${{ matrix.fixture }}')" \
+          PAPERCLIP_MOJANG_JAR="$fixtures/$(basename '${{ matrix.mojang }}')" \
           EXPERIMENTAL_PLUGIN_JAR="$plugin" \
           EXPECTED_MINECRAFT="${{ matrix.minecraft }}" \
           EXPECTED_JAVA="${{ matrix.java }}" \
@@ -617,6 +609,27 @@ jobs:
           if-no-files-found: warn
           retention-days: 3
 
+  # Records the official-source identities of the 26.4.1 fixtures before smoke
+  # cells for that version exist; each fetch is verified against the hash the
+  # official source publishes and emits a FIXTURE_CHECK line for the run log.
+  fixture-recon:
+    name: fixture-recon (official 26.4.1 sources)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # PRs build the exact HEAD commit, not the merge preview
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Fetch 26.4.1 fixtures from official sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixtures="$RUNNER_TEMP/fixtures"
+          ./scripts/fetch-official-fixture.sh Paper/paper-26.4.1-81.jar '' "$fixtures"
+          ./scripts/fetch-official-fixture.sh Purpur/purpur-26.4.1-2668.jar '' "$fixtures"
+          ./scripts/fetch-official-fixture.sh Mojang/mojang_26.4.1.jar '' "$fixtures"
+
   wire-validation:
     name: wire-validation (paper-26.4)
     needs: build
@@ -654,18 +667,15 @@ jobs:
           test "$actual" = "${{ needs.build.outputs.jar_sha256 }}"
           echo "universal_jar_sha256=$actual" >> "$GITHUB_ENV"
 
-      - name: Fetch pinned Paper 26.4 smoke JARs from GitHub
+      - name: Fetch wire-validation fixtures from official sources
         shell: bash
         run: |
           set -euo pipefail
-          repo_dir="$RUNNER_TEMP/paper-server-jars"
-          git clone --filter=blob:none --no-checkout \
-            https://github.com/DarkSpirit006/paper-server-jars.git "$repo_dir"
-          # Pinned provenance commit: upstream HEAD removed paper-26.4-67.jar.
-          git -C "$repo_dir" checkout eaeae4890dea63ce4774f720f95871abecd5c81f -- Paper/paper-26.4-67.jar Mojang/mojang_26.4.jar
-          cd "$repo_dir"
+          fixtures="$RUNNER_TEMP/fixtures"
           # Single-cell pin: the exact Paper jar this run's wire validation applies to.
-          echo 'ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215  Paper/paper-26.4-67.jar' | sha256sum --check --strict
+          ./scripts/fetch-official-fixture.sh Paper/paper-26.4-67.jar ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215 "$fixtures"
+          ./scripts/fetch-official-fixture.sh Mojang/mojang_26.4.jar '' "$fixtures"
+          echo "fixtures_dir=$fixtures" >> "$GITHUB_ENV"
 
       - name: Install wire-bot dependencies from lockfile
         run: |
@@ -713,7 +723,7 @@ jobs:
           set -euo pipefail
           # Exported to GITHUB_ENV by the build/verify steps above.
           EXPECTED_PLUGIN_SHA256="${universal_jar_sha256:?universal JAR hash missing}"
-          repo_dir="$RUNNER_TEMP/paper-server-jars"
+          fixtures="${fixtures_dir:?official fixtures missing}"
           plugin="$GITHUB_WORKSPACE/JadeBridge-universal.jar"
           actual_plugin_sha=$(sha256sum "$plugin" | awk '{print $1}')
           [[ "$actual_plugin_sha" == "$EXPECTED_PLUGIN_SHA256" ]]
@@ -722,8 +732,8 @@ jobs:
           set +e
           EULA_ACCEPTED=yes \
           JAVA_BIN="$JAVA_HOME_25_X64/bin/java" \
-          PAPER_SERVER_JAR="$repo_dir/Paper/paper-26.4-67.jar" \
-          PAPERCLIP_MOJANG_JAR="$repo_dir/Mojang/mojang_26.4.jar" \
+          PAPER_SERVER_JAR="$fixtures/paper-26.4-67.jar" \
+          PAPERCLIP_MOJANG_JAR="$fixtures/mojang_26.4.jar" \
           EXPERIMENTAL_PLUGIN_JAR="$plugin" \
           EXPECTED_MINECRAFT="26.4" \
           EXPECTED_JAVA="25" \
