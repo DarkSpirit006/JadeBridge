@@ -12,7 +12,7 @@ Usage:
   EXPECTED_MINECRAFT=26.4 EXPECTED_JAVA=25 EXPECT_ADAPTER=active \
   ./scripts/smoke-experimental-paper.sh
 
-EXPECT_ADAPTER is either 'active' (26.1.2/26.2/26.3/26.4 Paper / Java 25+,
+EXPECT_ADAPTER is either 'active' (26.1.2/26.2/26.3/26.4/26.4.1 Paper / Java 25+,
 or 1.21/1.21.1/1.21.3-1.21.11 Paper / Java 21+) or 'unsupported' (the plugin must log a fail-closed diagnostic
 and never load an adapter). Set SMOKE_OUTPUT_DIR to preserve server files/logs.
 EXPECT_PLATFORM optionally names the server family marker in the adapter-active assertion
@@ -192,7 +192,7 @@ if [[ $EXPECT_ADAPTER == active ]]; then
   grep -Fq "JadeBridge adapter active for Minecraft $EXPECTED_MINECRAFT on $EXPECT_PLATFORM" "$server_log" || {
     echo "Expected adapter activation marker absent (expected on $EXPECT_PLATFORM)" >&2; tail -n 100 "$server_log" >&2; exit 1;
   }
-  if [[ $EXPECTED_MINECRAFT == 26.4 ]]; then
+  if [[ $EXPECTED_MINECRAFT == 26.4 || $EXPECTED_MINECRAFT == 26.4.1 ]]; then
     grep -Fq 'Paper 26.4 Jade adapter registered:' "$server_log" || {
       echo 'Paper 26.4 adapter registration marker absent (possible mapping/classloading failure)' >&2; tail -n 100 "$server_log" >&2; exit 1;
     }
@@ -279,7 +279,7 @@ trap - EXIT
 [[ $server_status == 0 ]] || { echo "Paper exited with status $server_status" >&2; tail -n 100 "$server_log" >&2; exit 1; }
 grep -Fq 'Stopping server' "$server_log" || { echo 'Normal Paper shutdown marker absent' >&2; tail -n 100 "$server_log" >&2; exit 1; }
 if [[ $EXPECT_ADAPTER == active ]]; then
-  if [[ $EXPECTED_MINECRAFT == 26.4 ]]; then
+  if [[ $EXPECTED_MINECRAFT == 26.4 || $EXPECTED_MINECRAFT == 26.4.1 ]]; then
     grep -Fq 'Paper 26.4 Jade adapter stopped; channels and listeners unregistered.' "$server_log" || {
       echo 'Paper 26.4 adapter cleanup marker absent on shutdown' >&2; tail -n 100 "$server_log" >&2; exit 1;
     }
