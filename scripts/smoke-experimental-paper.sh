@@ -92,12 +92,15 @@ import sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as jar:
     descriptor = jar.read('plugin.yml').decode('utf-8')
     if 'main: com.darkspirit69.jadebridge.universal.JadeBridgeUniversalPlugin' not in descriptor:
+        print('::error title=Smoke failure::Universal JAR plugin.yml does not point at the JavaPlugin bootstrap')
         raise SystemExit('Universal JAR plugin.yml does not point at the JavaPlugin bootstrap')
     if 'paper-plugin.yml' in jar.namelist():
+        print('::error title=Smoke failure::Universal JAR must use plugin.yml only')
         raise SystemExit('Universal JAR must use plugin.yml only')
     entry = jar.read('com/darkspirit69/jadebridge/universal/JadeBridgeUniversalPlugin.class')
     major = int.from_bytes(entry[6:8], 'big')
     if major != 65:
+        print(f'::error title=Smoke failure::JavaPlugin entry point must be Java 21 classfile 65, found {major}')
         raise SystemExit(f'JavaPlugin entry point must be Java 21 classfile 65, found {major}')
 PY
 printf 'eula=true\n' > "$SMOKE_OUTPUT_DIR/eula.txt"
@@ -170,27 +173,27 @@ ready=0
 for _ in $(seq 1 600); do
   if grep -Fq 'Done (' "$server_log"; then ready=1; break; fi
   if ! kill -0 "$server_pid" 2>/dev/null; then
-    echo 'Paper exited before reaching Done; see server.log' >&2
+    echo '::error title=Smoke failure::Paper exited before reaching Done; see server.log' >&2
     tail -n 100 "$server_log" >&2 || true
     exit 1
   fi
   sleep 1
 done
 if [[ $ready != 1 ]]; then
-  echo 'Timed out waiting for Paper startup; see server.log' >&2
+  echo '::error title=Smoke failure::timed out waiting for Paper startup; see server.log' >&2
   tail -n 100 "$server_log" >&2 || true
   exit 1
 fi
 
 if ! grep -Eq "Starting minecraft server version ${EXPECTED_MINECRAFT//./\\.}|MC: ${EXPECTED_MINECRAFT//./\\.}" "$server_log"; then
-  echo "Server log did not identify expected Minecraft $EXPECTED_MINECRAFT; refusing to report this run as valid." >&2
+  echo "::error title=Smoke failure::server log did not identify expected Minecraft $EXPECTED_MINECRAFT" >&2
   tail -n 100 "$server_log" >&2 || true
   exit 1
 fi
 
 if [[ $EXPECT_ADAPTER == active ]]; then
   grep -Fq "JadeBridge adapter active for Minecraft $EXPECTED_MINECRAFT on $EXPECT_PLATFORM" "$server_log" || {
-    echo "Expected adapter activation marker absent (expected on $EXPECT_PLATFORM)" >&2; tail -n 100 "$server_log" >&2; exit 1;
+    echo "::error title=Smoke failure::adapter activation marker absent (expected 'JadeBridge adapter active for Minecraft $EXPECTED_MINECRAFT on $EXPECT_PLATFORM')" >&2; tail -n 100 "$server_log" >&2; exit 1;
   }
   if [[ $EXPECTED_MINECRAFT == 26.4 || $EXPECTED_MINECRAFT == 26.4.1 ]]; then
     grep -Fq 'Paper 26.4 Jade adapter registered:' "$server_log" || {
@@ -280,12 +283,12 @@ PY
     [[ $version_seen == 1 && $status_seen == 1 ]] && break
   done
   if [[ $version_seen != 1 ]]; then
-    echo "jadebridge version did not return the running version $version_expected" >&2
+    echo "::error title=Smoke failure::jadebridge version did not return the running version $version_expected" >&2
     tail -n 60 "$SMOKE_OUTPUT_DIR/command-gate.log" >&2 || true
     exit 1
   fi
   if [[ $status_seen != 1 ]]; then
-    echo "jadebridge status did not return the text form with Minecraft $EXPECTED_MINECRAFT" >&2
+    echo "::error title=Smoke failure::jadebridge status did not return the text form with Minecraft $EXPECTED_MINECRAFT" >&2
     tail -n 60 "$SMOKE_OUTPUT_DIR/command-gate.log" >&2 || true
     exit 1
   fi
@@ -318,13 +321,13 @@ if [[ "${WIRE_VALIDATION:-0}" == 1 ]]; then
   [[ -f "$SMOKE_OUTPUT_DIR/wire-results.json" ]] || { echo 'wire-results.json missing after bot run' >&2; exit 1; }
   if [[ "$wire_cell" == "paper-26.4" ]]; then
     grep -Fq 'Jade handshake with WireBot (protocol 9)' "$server_log" || {
-      echo 'Server-side Jade handshake marker absent after bot run' >&2; tail -n 150 "$server_log" >&2; exit 1;
+      echo '::error title=Smoke failure::server exited during boot and the Jade handshake marker is absent' >&2; tail -n 150 "$server_log" >&2; exit 1;
     }
   else
     # Ping era: Paper1216PingAdapter logs the server_ping_v1 push instead of
     # the Jade 19 announcement-channel handshake.
     grep -Fq 'server_ping_v1 to WireBot' "$server_log" || {
-      echo 'Server-side server_ping_v1 push marker absent after bot run' >&2; tail -n 150 "$server_log" >&2; exit 1;
+      echo '::error title=Smoke failure::server exited during boot and the server_ping_v1 push marker is absent' >&2; tail -n 150 "$server_log" >&2; exit 1;
     }
   fi
   echo '=== wire bot phase complete ==='
@@ -337,8 +340,8 @@ wait "$server_pid"
 server_status=$?
 set -e
 trap - EXIT
-[[ $server_status == 0 ]] || { echo "Paper exited with status $server_status" >&2; tail -n 100 "$server_log" >&2; exit 1; }
-grep -Fq 'Stopping server' "$server_log" || { echo 'Normal Paper shutdown marker absent' >&2; tail -n 100 "$server_log" >&2; exit 1; }
+[[ $server_status == 0 ]] || { echo "::error title=Smoke failure::Paper exited with status $server_status" >&2; tail -n 100 "$server_log" >&2; exit 1; }
+grep -Fq 'Stopping server' "$server_log" || { echo '::error title=Smoke failure::normal Paper shutdown marker absent' >&2; tail -n 100 "$server_log" >&2; exit 1; }
 if [[ $EXPECT_ADAPTER == active ]]; then
   if [[ $EXPECTED_MINECRAFT == 26.4 || $EXPECTED_MINECRAFT == 26.4.1 ]]; then
     grep -Fq 'Paper 26.4 Jade adapter stopped; channels and listeners unregistered.' "$server_log" || {
