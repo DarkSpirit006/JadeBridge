@@ -491,8 +491,16 @@ def materialise_oldest(version: str, fixtures_dir: Path, java_bin: str, repo_roo
         shutil.rmtree(workdir)
     (workdir / "cache").mkdir(parents=True)
     shutil.copyfile(mojang_jar, workdir / "cache" / context_name)
+    patch_java = java_bin
+    if version_key(version) >= version_key("26"):
+        # Minecraft 26.1+ paperclip refuses to run on Java 21.
+        modern = os.environ.get("JAVA_BIN_25")
+        if not modern:
+            raise SystemExit(
+                f"{version}: patching needs Java 25; set JAVA_BIN_25 to a java 25 binary")
+        patch_java = modern
     result = subprocess.run(
-        [java_bin, "-Dpaperclip.patchonly=true", "-jar", str(paper_jar.resolve())],
+        [patch_java, "-Dpaperclip.patchonly=true", "-jar", str(paper_jar.resolve())],
         cwd=workdir, capture_output=True, text=True, timeout=600)
     if result.returncode != 0:
         tail = (result.stdout + result.stderr)[-4000:]
