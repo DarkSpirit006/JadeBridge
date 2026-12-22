@@ -114,6 +114,17 @@ subprojects { sub ->
         }
     }
 
+    // src/main carries the universal UpdateGate SPI implementation
+    // (UniversalUpdateGate), which implements the bootstrap interface — every
+    // target compileJava therefore needs the bootstrap JAR on its classpath.
+    // The bootstrap compiles at release 21 (classfile 65, readable by both
+    // release-21 and release-25 javac) and has no project dependencies, so
+    // this adds no dependency cycle. The bootstrap never compiles against
+    // src/main; only this direction is wired.
+    sub.tasks.named('compileJava') {
+        classpath = sub.files(classpath, project(':compat-bootstrap').tasks.named('jar'))
+    }
+
     sub.tasks.named('jar') {
         enabled = false
     }
