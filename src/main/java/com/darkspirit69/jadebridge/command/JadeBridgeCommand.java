@@ -21,6 +21,10 @@ public final class JadeBridgeCommand {
     public static LiteralCommandNode<CommandSourceStack> build() {
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("jadebridge")
                 .requires(source -> source.getSender().hasPermission("jadebridge.admin"))
+                .then(Commands.literal("version").executes(context -> {
+                    version(context.getSource());
+                    return 1;
+                }))
                 .then(Commands.literal("status").executes(context -> {
                     status(context.getSource());
                     return 1;
@@ -58,10 +62,25 @@ public final class JadeBridgeCommand {
         return root.build();
     }
 
+    /** Smoke-gate contract: `JadeBridge <v> (Minecraft <mc>` (prefix match). */
+    private static void version(CommandSourceStack source) {
+        JadeBridge plugin = plugin();
+        source.getSender().sendMessage(Component.text(
+                "JadeBridge " + plugin.getPluginMeta().getVersion()
+                        + " (Minecraft " + plugin.getServer().getMinecraftVersion()
+                        + " / " + plugin.getServer().getName() + ")",
+                NamedTextColor.GOLD));
+    }
+
     private static void status(CommandSourceStack source) {
         JadeBridge plugin = plugin();
         var sessions = plugin.sessions();
-        source.getSender().sendMessage(Component.text("JadeBridge " + plugin.getPluginMeta().getVersion(), NamedTextColor.GOLD));
+        // Smoke-gate contract: first line `JadeBridge <v> — Minecraft <mc>`
+        // (em-dash U+2014, single style run so console ANSI cannot split it).
+        source.getSender().sendMessage(Component.text(
+                "JadeBridge " + plugin.getPluginMeta().getVersion()
+                        + " \u2014 Minecraft " + plugin.getServer().getMinecraftVersion(),
+                NamedTextColor.GOLD));
         send(source, "Minecraft server: " + plugin.getServer().getMinecraftVersion()
                 + " (target " + com.darkspirit69.jadebridge.compat.PlatformCompat.targetMinecraftVersion() + ")");
         String protocol = JadeProtocol.protocolVersion();
