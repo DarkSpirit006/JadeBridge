@@ -245,14 +245,19 @@ else
 fi
 
 if [[ "${WIRE_VALIDATION:-0}" == 1 ]]; then
-  echo '=== wire bot phase (paper-26.4 automated protocol validation) ==='
+  wire_cell="${WIRE_CELL:-paper-26.4}"
+  echo "=== wire bot phase ($wire_cell automated protocol validation) ==="
   command -v node >/dev/null || { echo 'node is required for wire validation' >&2; exit 2; }
   [[ -d "$REPO_ROOT/tools/wire-bot/node_modules" ]] || { echo 'tools/wire-bot/node_modules missing; run npm ci first' >&2; exit 2; }
-  [[ -f "$REPO_ROOT/tools/wire-bot/node_modules/minecraft-data/minecraft-data/data/pc/26.4/protocol.json" ]] || {
-    echo 'pinned 26.4 minecraft-data overlay missing' >&2; exit 2;
-  }
+  if [[ "$wire_cell" == "paper-26.4" ]]; then
+    # The 26.4 cell speaks the pinned overlay data; native minecraft-data covers
+    # the 1.21.1 cell, so the overlay presence check applies to 26.4 only.
+    [[ -f "$REPO_ROOT/tools/wire-bot/node_modules/minecraft-data/minecraft-data/data/pc/26.4/protocol.json" ]] || {
+      echo 'pinned 26.4 minecraft-data overlay missing' >&2; exit 2;
+    }
+  fi
   wire_status=0
-  (cd "$REPO_ROOT/tools/wire-bot" && SMOKE_OUTPUT_DIR="$SMOKE_OUTPUT_DIR" node bot.js) 2>&1 \
+  (cd "$REPO_ROOT/tools/wire-bot" && SMOKE_OUTPUT_DIR="$SMOKE_OUTPUT_DIR" WIRE_CELL="$wire_cell" node bot.js) 2>&1 \
     | tee "$SMOKE_OUTPUT_DIR/wire-bot-output.txt" || wire_status=$?
   if [[ $wire_status -ne 0 ]]; then
     # Job logs are not retrievable from every environment; surface the failure
@@ -263,9 +268,17 @@ if [[ "${WIRE_VALIDATION:-0}" == 1 ]]; then
     exit 1
   fi
   [[ -f "$SMOKE_OUTPUT_DIR/wire-results.json" ]] || { echo 'wire-results.json missing after bot run' >&2; exit 1; }
-  grep -Fq 'Jade handshake with WireBot (protocol 9)' "$server_log" || {
-    echo 'Server-side Jade handshake marker absent after bot run' >&2; tail -n 150 "$server_log" >&2; exit 1;
-  }
+  if [[ "$wire_cell" == "paper-26.4" ]]; then
+    grep -Fq 'Jade handshake with WireBot (protocol 9)' "$server_log" || {
+      echo 'Server-side Jade handshake marker absent after bot run' >&2; tail -n 150 "$server_log" >&2; exit 1;
+    }
+  else
+    # Ping era: Paper1216PingAdapter logs the server_ping_v1 push instead of
+    # the Jade 19 announcement-channel handshake.
+    grep -Fq 'server_ping_v1 to WireBot' "$server_log" || {
+      echo 'Server-side server_ping_v1 push marker absent after bot run' >&2; tail -n 150 "$server_log" >&2; exit 1;
+    }
+  fi
   echo '=== wire bot phase complete ==='
 fi
 

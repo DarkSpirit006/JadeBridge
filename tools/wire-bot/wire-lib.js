@@ -92,6 +92,21 @@ function emptyItemStack() {
   return writeBool(false);
 }
 
+// 1.21.1-era BlockHitResult as FriendlyByteBuf.readBlockHitResult decodes it
+// (golden fixture: Jade15BlockRequestCodecTest UPSTREAM_REQUEST_FIXTURE):
+// packed BlockPos, Direction VarInt, three float click offsets, inside bool.
+// No world-border bool — that field is 26.4-only.
+function encodeLegacyBlockHit(x, y, z) {
+  return Buffer.concat([
+    packedBlockPos(x, y, z),
+    writeVarInt(1), // UP — the request policy reads the position, not the face
+    writeFloat(0.5),
+    writeFloat(1.0),
+    writeFloat(0.5),
+    writeBool(false), // insideBlock
+  ]);
+}
+
 // ByteBufCodecs.COMPOUND_TAG over NbtIo.writeAnyTag: unnamed compound.
 function emptyCompoundTag() {
   return Buffer.from([0x0a, 0x00]);
@@ -300,9 +315,78 @@ function buildEntityRequest(entityId, hitVec, dataTag, providerIds) {
   return Buffer.concat(parts);
 }
 
+// Jade 15.11.1 (1.21.1-era) block request: BOOL, BlockHitResult,
+// BLOCK_STATE_REGISTRY id, OPTIONAL ItemStack, VarInt count, VarInt indices.
+// No dataTag field — that appears with the Jade 19 envelope.
+function buildLegacyBlockRequest(hit, blockStateId, providerIds) {
+  const parts = [
+    writeBool(true), // showDetails
+    hit,
+    writeVarInt(blockStateId),
+    emptyItemStack(),
+    writeVarInt(providerIds.length),
+  ];
+  for (const id of providerIds) parts.push(writeVarInt(id));
+  return Buffer.concat(parts);
+}
+
+// Jade 15.11.1 entity request: BOOL, VarInt entityId, VarInt partIndex,
+// Vector3f (3 big-endian floats), VarInt count, VarInt indices — no dataTag.
+function buildLegacyEntityRequest(entityId, hitVec, providerIds) {
+  const parts = [
+    writeBool(true), // showDetails
+    writeVarInt(entityId),
+    writeVarInt(-1), // partIndex: no part
+    writeFloat(hitVec[0]),
+    writeFloat(hitVec[1]),
+    writeFloat(hitVec[2]),
+    writeVarInt(providerIds.length),
+  ];
+  for (const id of providerIds) parts.push(writeVarInt(id));
+  return Buffer.concat(parts);
+}
+
+// jade:server_ping_v1 (Jade15ServerPingCodec): Utf config, VarInt shearable
+// count + VarInt ids, VarInt block-provider count + Utf ids, VarInt
+// entity-provider count + Utf ids. Returns the same shape as
+// parseServerHandshake so the assertion sequence stays shared.
+function parseServerPing(buf) {
+  let pos = 0;
+  const configRead = readUtf(buf, pos);
+  pos = configRead.offset;
+  const shearCount = readVarInt(buf, pos);
+  pos = shearCount.offset;
+  const shearables = [];
+  for (let i = 0; i < shearCount.value; i++) {
+    const v = readVarInt(buf, pos);
+    pos = v.offset;
+    shearables.push(v.value);
+  }
+  const readUidList = () => {
+    const count = readVarInt(buf, pos);
+    pos = count.offset;
+    const list = [];
+    for (let i = 0; i < count.value; i++) {
+      const v = readUtf(buf, pos);
+      pos = v.offset;
+      list.push(v.value);
+    }
+    return list;
+  };
+  const blockProviderIds = readUidList();
+  const entityProviderIds = readUidList();
+  if (pos !== buf.length) {
+    throw new Error(`server ping trailing bytes: ${buf.length - pos}`);
+  }
+  // The Jade 15 ping carries a plain config string (empty on this era), not
+  // the key/value map of the Jade 19 handshake.
+  const config = configRead.value === '' ? [] : [{ key: '', value: configRead.value }];
+  return { config, shearables, blockProviderIds, entityProviderIds };
+}
+
 // --- Status ping ----------------------------------------------------------
 
-function statusPing(host, port, timeoutMs) {
+function statusPing(host, port, timeoutMs, declaredProtocol = 778) {
   return new Promise((resolve, reject) => {
     const socket = net.connect({ host, port });
     let buffer = Buffer.alloc(0);
@@ -324,7 +408,8 @@ function statusPing(host, port, timeoutMs) {
     socket.on('connect', () => {
       const handshake = Buffer.concat([
         writeVarInt(0x00),
-        writeVarInt(778), // declared protocol; the response carries the server's own
+        // Declared protocol; the response carries the server's own version.
+        writeVarInt(declaredProtocol),
         writeUtf(host),
         Buffer.from([(port >> 8) & 0xff, port & 0xff]),
         writeVarInt(1),
@@ -473,15 +558,19 @@ module.exports = {
   readUtf,
   writeBool,
   encodeBlockHit,
+  encodeLegacyBlockHit,
   emptyItemStack,
   emptyCompoundTag,
   readNetworkNbt,
   NBT,
   clientHandshakeBody,
   parseServerHandshake,
+  parseServerPing,
   providerIdList,
   buildBlockRequest,
   buildEntityRequest,
+  buildLegacyBlockRequest,
+  buildLegacyEntityRequest,
   statusPing,
   Rcon,
 };

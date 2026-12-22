@@ -1,16 +1,49 @@
 #!/usr/bin/env node
 'use strict';
 
-// Automated offline-mode protocol bot for the paper-26.4 wire-validation cell:
+// Automated offline-mode protocol bot for the wire-validation cells:
 // joins the booted server, speaks the jade:* plugin channels, and byte-asserts
-// the run-book sequence (handshake, block, entity rows, three negative controls).
+// the run-book sequence (handshake, block, entity rows, negative controls).
+// Era-parameterised: paper-26.4 speaks the Jade 19/protocol-9 envelope on
+// minecraft-data's pinned 26.4 overlay; paper-1.21.1 speaks the Jade 15.11.1
+// ping-era wire (jade:server_ping_v1 push + Jade15 codecs). Assertions the
+// run-book does not define for an era are skipped with a stated reason.
 // Automated protocol validation; visual rendering not verified.
 
 const fs = require('fs');
 const path = require('path');
 
-const { install264 } = require('./setup-data');
-install264();
+const ERAS = {
+  'paper-26.4': {
+    cell: 'paper-26.4',
+    mc: '26.4',
+    protocol: 778,
+    modern: true,
+    jadeProtocol: '9',
+    armTickEnd: true,
+    armPlayerLoaded: true,
+  },
+  'paper-1.21.1': {
+    cell: 'paper-1.21.1',
+    mc: '1.21.1',
+    protocol: 767,
+    modern: false,
+    jadeProtocol: null,
+    armTickEnd: false,
+    armPlayerLoaded: false,
+  },
+};
+const CELL = process.env.WIRE_CELL || 'paper-26.4';
+const ERA = ERAS[CELL];
+if (!ERA) {
+  process.stderr.write(`[wire-bot] unknown WIRE_CELL ${CELL}\n`);
+  process.exit(2);
+}
+
+if (ERA.modern) {
+  const { install264 } = require('./setup-data');
+  install264();
+}
 
 const mc = require('minecraft-protocol');
 const lib = require('./wire-lib');
@@ -20,8 +53,8 @@ const PORT = Number(process.env.WIRE_PORT || 25565);
 const RCON_PORT = Number(process.env.WIRE_RCON_PORT || 25575);
 const RCON_PASSWORD = process.env.WIRE_RCON_PASSWORD || 'wirebot';
 const USERNAME = process.env.WIRE_USERNAME || 'WireBot';
-const DATA_PROTOCOL = 778; // pinned 26.4 data (PrismarineJS PR #1359 head)
-const JADE_PROTOCOL = process.env.WIRE_JADE_PROTOCOL || '9';
+const DATA_PROTOCOL = ERA.protocol; // pinned data protocol for this era's cell
+const JADE_PROTOCOL = process.env.WIRE_JADE_PROTOCOL || ERA.jadeProtocol || '';
 const OUT_DIR = process.env.SMOKE_OUTPUT_DIR || process.cwd();
 const WATCHDOG_MS = Number(process.env.WIRE_WATCHDOG_MS || 420000);
 
@@ -68,14 +101,22 @@ function hex(buf) {
 
 // --- pinned registries ----------------------------------------------------
 // minecraft-data 3.120.0 does not expose .registries through its node
-// loader, so the protocol ids are read from the pinned registries.json.
+// loader, so the protocol ids are read from the era's registries.json when
+// the data set ships one (the pinned 26.4 overlay does).
 
 function loadPinnedRegistries() {
   const regPath = path.join(
     __dirname,
-    'node_modules/minecraft-data/minecraft-data/data/pc/26.4/registries.json',
+    `node_modules/minecraft-data/minecraft-data/data/pc/${ERA.mc}/registries.json`,
   );
   return JSON.parse(fs.readFileSync(regPath, 'utf8'));
+}
+
+function hasPinnedRegistries() {
+  return fs.existsSync(path.join(
+    __dirname,
+    `node_modules/minecraft-data/minecraft-data/data/pc/${ERA.mc}/registries.json`,
+  ));
 }
 
 function registryId(registries, registryKey, entryKey) {
@@ -96,7 +137,7 @@ function connect(username) {
       host: HOST,
       port: PORT,
       username,
-      version: '26.4',
+      version: ERA.mc,
       auth: 'offline',
       keepAlive: true,
       closeTimeout: 60000,
@@ -130,10 +171,12 @@ function connect(username) {
   });
 }
 
-// 26.4 client-side play-state duties mirrored from the vanilla client
-// (ClientPacketListener / Minecraft.tick): respond to chunk batches, send the
-// per-tick boundary packet, announce player-loaded once the level is up, and
-// confirm teleports. nmp implements none of these for 26.4.
+// Client-side play-state duties mirrored from the vanilla client
+// (ClientPacketListener / Minecraft.tick): respond to chunk batches, confirm
+// teleports, and — on 26.4 only — send the per-tick boundary packet and
+// announce player-loaded once the level is up. nmp implements none of these
+// for 26.4; tick_end and player_loaded do not exist in the 1.21.1 protocol
+// tables, so a 1.21.1 cell must never write them.
 function armPlayHandlers(client) {
   let rxCount = 0;
   let playerLoadedSent = false;
@@ -144,25 +187,28 @@ function armPlayHandlers(client) {
       rxCount += 1;
     }
   });
-  const tickTimer = setInterval(() => {
-    if (client.ended) {
-      clearInterval(tickTimer);
-      return;
-    }
-    try {
-      client.write('tick_end', {});
-    } catch (err) {
-      clearInterval(tickTimer);
-      log(`tick_end write failed: ${err.message}`);
-    }
-  }, 50);
+  let tickTimer = null;
+  if (ERA.armTickEnd) {
+    tickTimer = setInterval(() => {
+      if (client.ended) {
+        clearInterval(tickTimer);
+        return;
+      }
+      try {
+        client.write('tick_end', {});
+      } catch (err) {
+        clearInterval(tickTimer);
+        log(`tick_end write failed: ${err.message}`);
+      }
+    }, 50);
+  }
   client.on('chunk_batch_finished', () => {
     try {
       client.write('chunk_batch_received', { chunksPerTick: 20 });
     } catch (err) {
       log(`chunk_batch_received write failed: ${err.message}`);
     }
-    if (!playerLoadedSent) {
+    if (ERA.armPlayerLoaded && !playerLoadedSent) {
       playerLoadedSent = true;
       try {
         client.write('player_loaded', {});
@@ -185,7 +231,9 @@ function armPlayHandlers(client) {
       log(`teleport_confirm write failed: ${err.message}`);
     }
   });
-  client.on('end', () => clearInterval(tickTimer));
+  client.on('end', () => {
+    if (tickTimer) clearInterval(tickTimer);
+  });
 }
 
 function waitForPosition(client, timeoutMs) {
@@ -222,20 +270,37 @@ function waitForPayload(client, channel, timeoutMs) {
 }
 
 async function doHandshake(client) {
-  // Register the channels the server may reply on, then send the client
-  // handshake exactly as Jade's ClientHandshakePacket does (Utf "9").
+  if (ERA.modern) {
+    // Register the channels the server may reply on, then send the client
+    // handshake exactly as Jade's ClientHandshakePacket does (Utf "9").
+    client.write('custom_payload', {
+      channel: 'minecraft:register',
+      data: Buffer.from('jade:server_handshake\0jade:receive_data', 'utf8'),
+    });
+    const replyPromise = waitForPayload(client, 'jade:server_handshake', 20000);
+    client.write('custom_payload', {
+      channel: 'jade:client_handshake',
+      data: lib.clientHandshakeBody(JADE_PROTOCOL),
+    });
+    const reply = await replyPromise;
+    const parsed = lib.parseServerHandshake(reply);
+    return { reply, parsed, kind: 'client_handshake' };
+  }
+  // Jade 15.11.1 ping era: the client only registers the channels; the server
+  // pushes jade:server_ping_v1 (serverConfig, shearables, provider ids).
   client.write('custom_payload', {
     channel: 'minecraft:register',
-    data: Buffer.from('jade:server_handshake\0jade:receive_data', 'utf8'),
+    data: Buffer.from('jade:server_ping_v1\0jade:receive_data', 'utf8'),
   });
-  const replyPromise = waitForPayload(client, 'jade:server_handshake', 20000);
-  client.write('custom_payload', {
-    channel: 'jade:client_handshake',
-    data: lib.clientHandshakeBody(JADE_PROTOCOL),
-  });
-  const reply = await replyPromise;
-  const parsed = lib.parseServerHandshake(reply);
-  return { reply, parsed };
+  const reply = await waitForPayload(client, 'jade:server_ping_v1', 20000);
+  const parsed = lib.parseServerPing(reply);
+  return { reply, parsed, kind: 'server_ping_v1' };
+}
+
+function handshakeLabel(hs) {
+  return hs.kind === 'server_ping_v1'
+    ? 'jade:server_ping_v1 push after channel register'
+    : 'jade:client_handshake → jade:server_handshake';
 }
 
 function spawnTracker(client) {
@@ -258,8 +323,21 @@ async function awaitCowAt(spawns, cowType, cx, cz, timeoutMs) {
   }
 }
 
+// The 1.21.1 block-state registry id for the fixture chest (Jade15 block
+// requests carry a client block-state id; the modern envelope does not).
+function chestBlockStateId() {
+  const data = require('minecraft-data')(ERA.mc);
+  const chest = data.blocksByName && data.blocksByName.chest;
+  if (!chest || typeof chest.defaultState !== 'number') {
+    throw new Error(`minecraft-data ${ERA.mc} has no chest defaultState`);
+  }
+  return chest.defaultState;
+}
+
 async function requestBlock(client, x, y, z, providerIds) {
-  const payload = lib.buildBlockRequest(lib.encodeBlockHit(x, y, z), lib.emptyCompoundTag(), providerIds);
+  const payload = ERA.modern
+    ? lib.buildBlockRequest(lib.encodeBlockHit(x, y, z), lib.emptyCompoundTag(), providerIds)
+    : lib.buildLegacyBlockRequest(lib.encodeLegacyBlockHit(x, y, z), chestBlockStateId(), providerIds);
   const replyPromise = waitForPayload(client, 'jade:receive_data', 20000);
   client.write('custom_payload', { channel: 'jade:request_block', data: payload });
   const reply = await replyPromise;
@@ -267,7 +345,9 @@ async function requestBlock(client, x, y, z, providerIds) {
 }
 
 async function requestEntity(client, entityId, hitVec, providerIds) {
-  const payload = lib.buildEntityRequest(entityId, hitVec, lib.emptyCompoundTag(), providerIds);
+  const payload = ERA.modern
+    ? lib.buildEntityRequest(entityId, hitVec, lib.emptyCompoundTag(), providerIds)
+    : lib.buildLegacyEntityRequest(entityId, hitVec, providerIds);
   const replyPromise = waitForPayload(client, 'jade:receive_data', 20000);
   client.write('custom_payload', { channel: 'jade:request_entity', data: payload });
   const reply = await replyPromise;
@@ -337,13 +417,51 @@ async function waitForChunkUnload(rcon, pos, timeoutMs) {
 
 // --- report ---------------------------------------------------------------
 
+// Assertions this cell does not run, with the era reason (never faked).
+function skippedAssertions() {
+  if (ERA.modern) return [];
+  return [
+    {
+      id: 'negative_out_of_range',
+      reason: 'the legacy 1.21.1 adapter drops rejected requests with no reply; '
+        + 'the bare x/y/z reject response is a 26.4-era src/main behavior, so '
+        + 'awaiting one here would only time out',
+    },
+    {
+      id: 'negative_unloaded_chunk',
+      reason: 'same silent-drop reject path as negative_out_of_range on the legacy adapter',
+    },
+    {
+      id: 'item_storage_row',
+      reason: 'run-book 1.21.1 row advertises byte-array stream providers only '
+        + '(jade:object_name, minecraft:mob_growth, minecraft:potion_effects)',
+    },
+    {
+      id: 'modern_handshake_envelope',
+      reason: 'this era announces over jade:server_ping_v1 (Jade 15.11.1), '
+        + 'not jade:client_handshake/jade:server_handshake',
+    },
+    {
+      id: 'tick_end_player_loaded',
+      reason: 'tick_end and player_loaded do not exist in the 1.21.1 protocol '
+        + 'tables (minecraft-data packet maps); the vanilla 1.21.1 client never sends them',
+    },
+    {
+      id: 'jade_client_artifact',
+      reason: 'protocol-bot cell only; the pinned Jade client artifact applies '
+        + 'to the paper-26.4 cell',
+    },
+  ];
+}
+
 function writeResults(extra) {
   const report = {
-    cell: 'paper-26.4',
+    cell: ERA.cell,
     generated_at: new Date().toISOString(),
     label: 'automated protocol validation; visual rendering not verified',
     provenance: PROVENANCE,
     assertions,
+    skipped: skippedAssertions(),
     ...extra,
   };
   const jsonPath = path.join(OUT_DIR, 'wire-results.json');
@@ -354,7 +472,7 @@ function writeResults(extra) {
 
 function toMarkdown(report) {
   const lines = [];
-  lines.push('### Wire bot assertion results (paper-26.4)');
+  lines.push(`### Wire bot assertion results (${ERA.cell})`);
   lines.push('');
   lines.push('| # | Assertion | Result | Evidence |');
   lines.push('|---|-----------|--------|----------|');
@@ -365,6 +483,13 @@ function toMarkdown(report) {
     lines.push(`| ${i + 1} | ${a.id} — ${a.label} | ${a.status.toUpperCase()} | ${bytes} |`);
     lines.push(`| | | | ${a.detail.replace(/\|/g, '\\|')} |`);
   });
+  if (report.skipped && report.skipped.length > 0) {
+    lines.push('');
+    lines.push('Skipped (era reason, not faked):');
+    report.skipped.forEach((s) => {
+      lines.push(`- ${s.id}: ${s.reason}`);
+    });
+  }
   lines.push('');
   lines.push('Label: automated protocol validation; visual rendering not verified.');
   return lines.join('\n');
@@ -376,7 +501,7 @@ async function statusWithRetry() {
   let lastErr;
   for (let i = 0; i < 3; i++) {
     try {
-      return await lib.statusPing(HOST, PORT, 10000);
+      return await lib.statusPing(HOST, PORT, 10000, DATA_PROTOCOL);
     } catch (err) {
       lastErr = err;
       await sleep(1000);
@@ -385,7 +510,12 @@ async function statusWithRetry() {
   throw lastErr;
 }
 
-function decodePotionRow(bytes, speedId) {
+// minecraft:potion_effects byte array = VarInt list count + effect rows.
+// 26.4 rows (MobEffectInstance.STREAM_CODEC on the 26.4 bundle) end with two
+// 64-bit timestamps; the 1.21.1-era codec (MobEffect.STREAM_CODEC + Details:
+// amplifier, duration, ambient, particles, icon, optional hidden effect) has
+// none — decode per era and require exact consumption either way.
+function decodePotionRow(bytes, speedId, modern) {
   try {
     let pos = 0;
     const countRead = lib.readVarInt(bytes, pos);
@@ -402,10 +532,14 @@ function decodePotionRow(bytes, speedId) {
     const icon = bytes[pos++];
     const hiddenPresent = bytes[pos++];
     if (hiddenPresent !== 0) return { ok: false, detail: 'unexpected hidden effect present' };
-    const updateTime = bytes.readBigInt64BE(pos);
-    pos += 8;
-    const addTime = bytes.readBigInt64BE(pos);
-    pos += 8;
+    let updateTime = null;
+    let addTime = null;
+    if (modern) {
+      updateTime = bytes.readBigInt64BE(pos);
+      pos += 8;
+      addTime = bytes.readBigInt64BE(pos);
+      pos += 8;
+    }
     if (pos !== bytes.length) {
       return { ok: false, detail: `potion row trailing bytes: consumed ${pos} of ${bytes.length}` };
     }
@@ -416,8 +550,8 @@ function decodePotionRow(bytes, speedId) {
     if (ambient !== 0) problems.push('ambient flag set');
     if (particles === 0) problems.push('showParticles clear');
     if (icon === 0) problems.push('showIcon clear');
-    if (updateTime === 0n) problems.push('updateTime is zero');
-    if (addTime === 0n) problems.push('addTime is zero');
+    if (modern && updateTime === 0n) problems.push('updateTime is zero');
+    if (modern && addTime === 0n) problems.push('addTime is zero');
     if (problems.length > 0) return { ok: false, detail: problems.join('; ') };
     return {
       ok: true,
@@ -425,8 +559,8 @@ function decodePotionRow(bytes, speedId) {
       effectId: effectRead.value,
       amplifier: ampRead.value,
       duration: durRead.value,
-      updateTime: updateTime.toString(),
-      addTime: addTime.toString(),
+      updateTime: updateTime === null ? 'n/a (era has no timestamps)' : updateTime.toString(),
+      addTime: addTime === null ? 'n/a (era has no timestamps)' : addTime.toString(),
       detail: 'ok',
     };
   } catch (err) {
@@ -434,26 +568,43 @@ function decodePotionRow(bytes, speedId) {
   }
 }
 
+// Protocol ids for the era's fixture rows. The 26.4 overlay ships a
+// registries.json; minecraft-data 3.120.0 ships none for 1.21.1, so that era
+// reads the loader's effect/entity index instead (Speed = 0, cow = 22).
+function resolveEraIds(mcData) {
+  if (ERA.modern) {
+    const registries = loadPinnedRegistries();
+    const speedId = registryId(registries, 'minecraft:mob_effect', 'minecraft:speed');
+    const cowType = registryId(registries, 'minecraft:entity_type', 'minecraft:cow');
+    assert(mcData.entitiesByName.cow && mcData.entitiesByName.cow.id === cowType,
+      'data_pin', 'cow entity id cross-check',
+      `entitiesByName.cow.id=${mcData.entitiesByName.cow && mcData.entitiesByName.cow.id} != registries ${cowType}`);
+    return { speedId, cowType };
+  }
+  const speedEntry = mcData.effectsByName && mcData.effectsByName.Speed;
+  assert(!!speedEntry && typeof speedEntry.id === 'number', 'data_pin', 'speed effect id',
+    `effectsByName.Speed missing from minecraft-data ${ERA.mc}`);
+  const cowEntry = mcData.entitiesByName && mcData.entitiesByName.cow;
+  assert(!!cowEntry && typeof cowEntry.id === 'number', 'data_pin', 'cow entity id',
+    `entitiesByName.cow missing from minecraft-data ${ERA.mc}`);
+  return { speedId: speedEntry.id, cowType: cowEntry.id };
+}
+
 async function run() {
-  const mcData = require('minecraft-data')('26.4');
-  assert(!!mcData, 'data_pin', 'pinned 26.4 data resolves',
-    'require("minecraft-data")("26.4") returned null — overlay the pinned data first');
+  const mcData = require('minecraft-data')(ERA.mc);
+  assert(!!mcData, 'data_pin', `pinned ${ERA.mc} data resolves`,
+    `require("minecraft-data")("${ERA.mc}") returned null`
+    + (ERA.modern ? ' — overlay the pinned data first' : ' — minecraft-data lacks this version'));
   assert(mcData.version.version === DATA_PROTOCOL, 'data_pin', 'pinned data protocol',
     `pinned data protocol ${mcData.version.version} != expected ${DATA_PROTOCOL}`);
 
-  const registries = loadPinnedRegistries();
-  const speedId = registryId(registries, 'minecraft:mob_effect', 'minecraft:speed');
-  const cowType = registryId(registries, 'minecraft:entity_type', 'minecraft:cow');
-  // cross-check the entity id against minecraft-data's entity index
-  assert(mcData.entitiesByName.cow && mcData.entitiesByName.cow.id === cowType,
-    'data_pin', 'cow entity id cross-check',
-    `entitiesByName.cow.id=${mcData.entitiesByName.cow && mcData.entitiesByName.cow.id} != registries ${cowType}`);
+  const { speedId, cowType } = resolveEraIds(mcData);
   log(`pinned data protocol ${mcData.version.version}; speed=${speedId}; cow=${cowType}`);
 
   const status = await statusWithRetry();
   const serverProtocol = status.version && status.version.protocol;
   assert(serverProtocol === DATA_PROTOCOL, 'protocol_pin', 'server status protocol',
-    `server reports protocol ${serverProtocol}, pinned 26.4 data expects ${DATA_PROTOCOL}; STOP — mismatched wire data`);
+    `server reports protocol ${serverProtocol}, pinned ${ERA.mc} data expects ${DATA_PROTOCOL}; STOP — mismatched wire data`);
 
   // --- session 1: join, handshake, fixtures, requests --------------------
   let session = await connect(USERNAME);
@@ -485,8 +636,9 @@ async function run() {
   assert(entityUids.includes('minecraft:mob_growth') && entityUids.includes('minecraft:potion_effects'),
     'handshake', 'server handshake provider set',
     `entity providers missing growth/potion: ${JSON.stringify(entityUids)}`, hs.reply);
-  record('handshake', 'jade:client_handshake → jade:server_handshake', 'pass',
-    `protocol ${JADE_PROTOCOL} accepted; ${hs.parsed.config.length} config entries; `
+  record('handshake', handshakeLabel(hs), 'pass',
+    `${ERA.modern ? `protocol ${JADE_PROTOCOL} accepted` : 'server_ping_v1 pushed after channel register'}; `
+    + `${hs.parsed.config.length} config entries; `
     + `${hs.parsed.shearables.length} shearable blocks; ${blockUids.length} block / ${entityUids.length} entity providers`,
     hs.reply);
 
@@ -533,7 +685,7 @@ async function run() {
   const potionBytes = byteArrayTag(entRes.nbt, 'minecraft:potion_effects');
   assert(!!potionBytes, 'entity_potion', 'minecraft:potion_effects row present',
     `response keys: ${JSON.stringify(Object.keys(entRes.nbt.value))}`, entRes.reply);
-  const potion = decodePotionRow(potionBytes, speedId);
+  const potion = decodePotionRow(potionBytes, speedId, ERA.modern);
   assert(potion.ok, 'entity_potion', 'potion-effect row structure', potion.detail, entRes.reply);
   record('entity_growth', 'baby-cow growth row', 'pass',
     `EntityId=${respEntityId}; mob_growth VarInt=${growthRead.value} ticks (Age:-1200 command)`,
@@ -543,34 +695,40 @@ async function run() {
     + `amplifier=${potion.amplifier}; duration=${potion.duration} ticks; updateTime=${potion.updateTime}; addTime=${potion.addTime}`,
     entRes.reply);
 
-  // 4a) Negative control: out-of-range target (loaded chunk, beyond reach)
-  const farX = fixtures.chest.x + 16;
-  const neg1 = await requestBlock(client, farX, fixtures.chest.y, fixtures.chest.z, [objectNameId]);
-  const neg1Keys = Object.keys(neg1.nbt.value).sort();
-  assert(JSON.stringify(neg1Keys) === JSON.stringify(['x', 'y', 'z'])
-    && intTag(neg1.nbt, 'x') === farX,
-    'negative_out_of_range', 'out-of-range fails closed',
-    `expected bare x/y/z tag for ${farX}, got keys ${JSON.stringify(neg1Keys)}`, neg1.reply);
-  record('negative_out_of_range', 'out-of-range block request', 'pass',
-    `bare x/y/z response for loaded-but-out-of-reach ${farX},${fixtures.chest.y},${fixtures.chest.z}; no provider rows; session stayed up`,
-    neg1.reply);
+  // 4a/4b run on the 26.4 cell only: the legacy 1.21.1 adapter answers a
+  // rejected request with silence (fail-closed drop), while the 26.4 src/main
+  // handler replies bare x/y/z — see skippedAssertions() for the stated era
+  // reason; the legacy cell never waits on a reply that cannot arrive.
+  if (ERA.modern) {
+    // 4a) Negative control: out-of-range target (loaded chunk, beyond reach)
+    const farX = fixtures.chest.x + 16;
+    const neg1 = await requestBlock(client, farX, fixtures.chest.y, fixtures.chest.z, [objectNameId]);
+    const neg1Keys = Object.keys(neg1.nbt.value).sort();
+    assert(JSON.stringify(neg1Keys) === JSON.stringify(['x', 'y', 'z'])
+      && intTag(neg1.nbt, 'x') === farX,
+      'negative_out_of_range', 'out-of-range fails closed',
+      `expected bare x/y/z tag for ${farX}, got keys ${JSON.stringify(neg1Keys)}`, neg1.reply);
+    record('negative_out_of_range', 'out-of-range block request', 'pass',
+      `bare x/y/z response for loaded-but-out-of-reach ${farX},${fixtures.chest.y},${fixtures.chest.z}; no provider rows; session stayed up`,
+      neg1.reply);
 
-  // 4b) Negative control: unloaded chunk — server must not force-load it
-  await rcon.command(`tp ${USERNAME} ${fixtures.chest.x + 512} ${fixtures.chest.y} ${fixtures.chest.z}`);
-  const unloaded = await waitForChunkUnload(rcon, fixtures.chest, 180000);
-  assert(unloaded, 'negative_unloaded_chunk', 'chunk unload observed',
-    'chest chunk still loaded 180s after teleporting the player away');
-  const neg2 = await requestBlock(client, fixtures.chest.x, fixtures.chest.y, fixtures.chest.z, [objectNameId]);
-  const neg2Keys = Object.keys(neg2.nbt.value).sort();
-  assert(JSON.stringify(neg2Keys) === JSON.stringify(['x', 'y', 'z']),
-    'negative_unloaded_chunk', 'unloaded-chunk request fails closed',
-    `expected bare x/y/z tag, got keys ${JSON.stringify(neg2Keys)}`, neg2.reply);
-  const stillUnloaded = !(await chunkLoaded(rcon, fixtures.chest));
-  assert(stillUnloaded, 'negative_unloaded_chunk', 'no force-load',
-    'chest chunk became loaded again after the request — possible force-load', neg2.reply);
-  record('negative_unloaded_chunk', 'unloaded-chunk block request', 'pass',
-    'chest chunk unloaded (execute if loaded = false), request returned bare x/y/z, chunk stayed unloaded after request',
-    neg2.reply);
+    // 4b) Negative control: unloaded chunk — server must not force-load it
+    await rcon.command(`tp ${USERNAME} ${fixtures.chest.x + 512} ${fixtures.chest.y} ${fixtures.chest.z}`);
+    const unloaded = await waitForChunkUnload(rcon, fixtures.chest, 180000);
+    assert(unloaded, 'negative_unloaded_chunk', 'chunk unload observed',
+      'chest chunk still loaded 180s after teleporting the player away');
+    const neg2 = await requestBlock(client, fixtures.chest.x, fixtures.chest.y, fixtures.chest.z, [objectNameId]);
+    const neg2Keys = Object.keys(neg2.nbt.value).sort();
+    assert(JSON.stringify(neg2Keys) === JSON.stringify(['x', 'y', 'z']),
+      'negative_unloaded_chunk', 'unloaded-chunk request fails closed',
+      `expected bare x/y/z tag, got keys ${JSON.stringify(neg2Keys)}`, neg2.reply);
+    const stillUnloaded = !(await chunkLoaded(rcon, fixtures.chest));
+    assert(stillUnloaded, 'negative_unloaded_chunk', 'no force-load',
+      'chest chunk became loaded again after the request — possible force-load', neg2.reply);
+    record('negative_unloaded_chunk', 'unloaded-chunk block request', 'pass',
+      'chest chunk unloaded (execute if loaded = false), request returned bare x/y/z, chunk stayed unloaded after request',
+      neg2.reply);
+  }
 
   // 4c) Negative control: disconnect + clean rejoin with a fresh session
   // neg2 teleported the player 512 blocks away to unload the fixture chunk;

@@ -185,6 +185,73 @@ jobs:
               print('::error title=Failing test::gradle failed but no failing testcases were found in test XML (failure before tests ran?)')
           PY
 
+  # Structural cure: every net/minecraft/** method reference in the universal
+  # JAR must resolve, descriptor-exact, against the oldest official server jar
+  # in each class's runtime era set (Paper1216Adapter shell = compiled 1.21.6,
+  # executes 1.21.1). Fetch + paperclip patch-only reproduce the exact runtime
+  # classes; Python stdlib scanner, fail-closed.
+  linkage-audit:
+    name: per-era linkage audit
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # PRs build the exact HEAD commit, not the merge preview
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+
+      - name: Download the build artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: plugin-jars-${{ needs.build.outputs.jar_sha256 }}
+          path: .
+
+      - name: Verify the artifact hash
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s JadeBridge-universal.jar
+          actual=$(sha256sum JadeBridge-universal.jar | awk '{print $1}')
+          test "$actual" = "${{ needs.build.outputs.jar_sha256 }}"
+          echo "universal_jar_sha256=$actual" >> "$GITHUB_ENV"
+
+      - name: Run per-era linkage audit
+        shell: bash
+        run: |
+          set +e
+          JAVA_BIN="${JAVA_HOME_21_X64}/bin/java" \
+          python3 scripts/audit-per-era-linkage.py \
+            --universal JadeBridge-universal.jar \
+            --fixtures-dir "$RUNNER_TEMP/linkage-fixtures" \
+            2>&1 | tee "$RUNNER_TEMP/linkage-audit.txt"
+          audit_status=${PIPESTATUS[0]}
+          set -e
+          if [[ $audit_status -ne 0 ]]; then
+            echo "::error title=Per-era linkage audit failed::exit $audit_status; failing class/method/receiver lines follow"
+            tail -n 80 "$RUNNER_TEMP/linkage-audit.txt"
+            {
+              echo "### Per-era linkage audit — FAIL (exit $audit_status)"
+              echo '```text'
+              tail -n 120 "$RUNNER_TEMP/linkage-audit.txt"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit "$audit_status"
+          fi
+          {
+            echo "### Per-era linkage audit — PASS"
+            echo '```text'
+            cat "$RUNNER_TEMP/linkage-audit.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Per-era linkage audit PASS::universal JAR SHA-256 $universal_jar_sha256; every net/minecraft method ref resolves against each era set's oldest patched official jar."
+
   # Single boot matrix: every qualified cell runs against the one artifact the build
   # job produced (hash-verified before boot), in parallel, fail-fast disabled.
   smoke:
@@ -624,10 +691,41 @@ jobs:
           if-no-files-found: warn
           retention-days: 3
 
+  # Wire cells: the run-book sequence spoken by the protocol bot. Cell 1 is
+  # paper-26.4 (protocol 9 envelope, pinned minecraft-data overlay, pinned
+  # Jade client artifact). Cell 2 is paper-1.21.1 — the exact cell that
+  # crashed on ServerPlayer.level():ServerLevel — on the Jade 15.11.1 ping-era
+  # wire (server_ping_v1 push, Jade15 request/response codecs). Assertions the
+  # run-book does not define for an era are skipped with a stated reason in
+  # wire-results.json; nothing is faked.
   wire-validation:
-    name: wire-validation (paper-26.4)
+    name: wire-validation (${{ matrix.name }})
     needs: build
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: paper-26.4
+            wire_cell: paper-26.4
+            fixture: Paper/paper-26.4-67.jar
+            fixture_sha256: ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215
+            mojang: Mojang/mojang_26.4.jar
+            mojang_sha256: ''
+            minecraft: '26.4'
+            java: '25'
+            overlay_pinned_data: true
+            jade_source_sha: e7e78d9fb2f03c3cef484747451de997d550102c
+          - name: paper-1.21.1
+            wire_cell: paper-1.21.1
+            fixture: Paper/paper-1.21.1-133.jar
+            fixture_sha256: 39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9
+            mojang: Mojang/mojang_1.21.1.jar
+            mojang_sha256: ''
+            minecraft: '1.21.1'
+            java: '21'
+            overlay_pinned_data: false
+            jade_source_sha: 41cc9019eb10e0b6d692292fe46e31418ac87b81
     steps:
       - uses: actions/checkout@v7
         with:
@@ -666,9 +764,9 @@ jobs:
         run: |
           set -euo pipefail
           fixtures="$RUNNER_TEMP/fixtures"
-          # Single-cell pin: the exact Paper jar this run's wire validation applies to.
-          ./scripts/fetch-official-fixture.sh Paper/paper-26.4-67.jar ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215 "$fixtures"
-          ./scripts/fetch-official-fixture.sh Mojang/mojang_26.4.jar '' "$fixtures"
+          # Single-cell pin: the exact Paper jar this run's wire cell applies to.
+          ./scripts/fetch-official-fixture.sh "${{ matrix.fixture }}" "${{ matrix.fixture_sha256 }}" "$fixtures"
+          ./scripts/fetch-official-fixture.sh "${{ matrix.mojang }}" "${{ matrix.mojang_sha256 }}" "$fixtures"
           echo "fixtures_dir=$fixtures" >> "$GITHUB_ENV"
 
       - name: Install wire-bot dependencies from lockfile
@@ -678,6 +776,7 @@ jobs:
           npm ci --no-audit --no-fund
 
       - name: Overlay pinned 26.4 protocol data (PrismarineJS minecraft-data PR #1359)
+        if: matrix.overlay_pinned_data
         run: |
           set -euo pipefail
           data_repo="$RUNNER_TEMP/minecraft-data"
@@ -693,7 +792,15 @@ jobs:
           test -f "$dest/pc/26.4/protocol.json"
           echo "wire_minecraft_data_sha256=$(git -C "$data_repo" rev-parse HEAD)" >> "$GITHUB_ENV"
 
+      - name: Record native minecraft-data provenance (no overlay for this era)
+        if: ${{ !matrix.overlay_pinned_data }}
+        run: |
+          set -euo pipefail
+          node -e "console.log(require('./tools/wire-bot/node_modules/minecraft-data/package.json').version)"
+          echo "wire_minecraft_data_sha256=native-minecraft-data-$(node -e "console.log(require('./tools/wire-bot/node_modules/minecraft-data/package.json').version)")" >> "$GITHUB_ENV"
+
       - name: Download and hash-verify Jade client artifact (Modrinth kLlEF7fh)
+        if: matrix.overlay_pinned_data
         run: |
           set -euo pipefail
           curl -fsSL https://api.modrinth.com/v2/version/kLlEF7fh -o "$RUNNER_TEMP/modrinth-version.json"
@@ -711,6 +818,13 @@ jobs:
           echo "wire_client_artifact_sha256=2b50fed8891b32b71cda6a062ae6d0b328f650392d2df8986072637f4c43c522" >> "$GITHUB_ENV"
           echo "wire_client_artifact_name=Jade-mc26.4-Fabric-26.4.2.jar" >> "$GITHUB_ENV"
 
+      - name: Record absent client-artifact provenance (protocol bot only)
+        if: ${{ !matrix.overlay_pinned_data }}
+        run: |
+          set -euo pipefail
+          echo "wire_client_artifact_sha256=" >> "$GITHUB_ENV"
+          echo "wire_client_artifact_name=" >> "$GITHUB_ENV"
+
       - name: Run wire-validation smoke with protocol bot
         shell: bash
         run: |
@@ -721,25 +835,26 @@ jobs:
           plugin="$GITHUB_WORKSPACE/JadeBridge-universal.jar"
           actual_plugin_sha=$(sha256sum "$plugin" | awk '{print $1}')
           [[ "$actual_plugin_sha" == "$EXPECTED_PLUGIN_SHA256" ]]
-          smoke_dir="$GITHUB_WORKSPACE/build/smoke/wire-paper-26.4"
+          smoke_dir="$GITHUB_WORKSPACE/build/smoke/wire-${{ matrix.name }}"
           mkdir -p "$smoke_dir"
           set +e
           EULA_ACCEPTED=yes \
-          JAVA_BIN="$JAVA_HOME_25_X64/bin/java" \
-          PAPER_SERVER_JAR="$fixtures/paper-26.4-67.jar" \
-          PAPERCLIP_MOJANG_JAR="$fixtures/mojang_26.4.jar" \
+          JAVA_BIN="$JAVA_HOME_${{ matrix.java }}_X64/bin/java" \
+          PAPER_SERVER_JAR="$fixtures/$(basename '${{ matrix.fixture }}')" \
+          PAPERCLIP_MOJANG_JAR="$fixtures/$(basename '${{ matrix.mojang }}')" \
           EXPERIMENTAL_PLUGIN_JAR="$plugin" \
-          EXPECTED_MINECRAFT="26.4" \
-          EXPECTED_JAVA="25" \
+          EXPECTED_MINECRAFT="${{ matrix.minecraft }}" \
+          EXPECTED_JAVA="${{ matrix.java }}" \
           EXPECT_ADAPTER=active \
           EXPECT_PLATFORM="PAPER" \
           SMOKE_OUTPUT_DIR="$smoke_dir" \
           WIRE_VALIDATION=1 \
+          WIRE_CELL="${{ matrix.wire_cell }}" \
           WIRE_RCON_PASSWORD="wirebot" \
           WIRE_CI_RUN_ID="$GITHUB_RUN_ID" \
           WIRE_UNIVERSAL_JAR_SHA256="$EXPECTED_PLUGIN_SHA256" \
-          WIRE_SERVER_JAR_SHA256="ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215" \
-          WIRE_JADE_SOURCE_SHA="e7e78d9fb2f03c3cef484747451de997d550102c" \
+          WIRE_SERVER_JAR_SHA256="${{ matrix.fixture_sha256 }}" \
+          WIRE_JADE_SOURCE_SHA="${{ matrix.jade_source_sha }}" \
           WIRE_MINECRAFT_DATA_SHA="${wire_minecraft_data_sha256:-missing}" \
           WIRE_CLIENT_JAR_SHA256="${wire_client_artifact_sha256:-missing}" \
           WIRE_CLIENT_ARTIFACT_NAME="${wire_client_artifact_name:-missing}" \
@@ -747,7 +862,7 @@ jobs:
           smoke_status=$?
           set -e
           if [[ $smoke_status -ne 0 ]]; then
-            echo "::error title=Wire validation failure::paper-26.4 wire bot exited $smoke_status; see server log tail in this step."
+            echo "::error title=Wire validation failure::${{ matrix.name }} wire bot exited $smoke_status; see server log tail in this step."
             # Job logs are not retrievable from every environment; surface the
             # key diagnostics through annotations so results stay diagnosable.
             if [[ -f "$smoke_dir/wire-results.json" ]]; then
@@ -766,7 +881,7 @@ jobs:
             if [[ -f "$smoke_dir/test-metadata.txt" ]]; then cat "$smoke_dir/test-metadata.txt"; fi
             if [[ -f "$smoke_dir/server.log" ]]; then tail -n 200 "$smoke_dir/server.log"; else echo 'No server.log was created'; fi
             {
-              echo "### Wire validation (paper-26.4) — FAIL (exit $smoke_status)"
+              echo "### Wire validation (${{ matrix.name }}) — FAIL (exit $smoke_status)"
               echo '```text'
               if [[ -f "$smoke_dir/wire-results.json" ]]; then cat "$smoke_dir/wire-results.json"; fi
               if [[ -f "$smoke_dir/server.log" ]]; then tail -n 200 "$smoke_dir/server.log"; else echo 'server.log missing'; fi
@@ -790,17 +905,17 @@ jobs:
               raise SystemExit('wire assertions failed: ' + json.dumps(failed))
           " "$smoke_dir/wire-results.json"
           {
-            echo "### Wire validation (paper-26.4) — PASS"
+            echo "### Wire validation (${{ matrix.name }}) — PASS"
             echo '```json'
             cat "$smoke_dir/wire-results.json"
             echo '```'
             echo '```text'
             echo "universal_jar_sha256=$EXPECTED_PLUGIN_SHA256"
-            echo "paper_server_jar_sha256=ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215"
-            echo "jade_source_sha256=e7e78d9fb2f03c3cef484747451de997d550102c"
+            echo "paper_server_jar_sha256=${{ matrix.fixture_sha256 }}"
+            echo "jade_source_sha256=${{ matrix.jade_source_sha }}"
             echo "minecraft_data_sha256=${wire_minecraft_data_sha256:-missing}"
             echo "jade_client_artifact_sha256=${wire_client_artifact_sha256:-missing}"
-            grep -E 'Starting minecraft server version|This server is running|Done \(|JadeBridge adapter active|Paper 26.4 Jade adapter registered|Jade handshake with WireBot|adapter stopped|Stopping server' "$smoke_dir/server.log" || true
+            grep -E 'Starting minecraft server version|This server is running|Done \(|JadeBridge adapter active|adapter registered|server_ping_v1 to WireBot|Jade handshake with WireBot|adapter stopped|Stopping server' "$smoke_dir/server.log" || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           # Per-assertion notices: annotations are the API-retrievable evidence
@@ -816,13 +931,13 @@ jobs:
               title = ('wire ' + a['id'] + ' ' + a.get('status', '')).replace('%', '%25')
               print('::notice title=' + title + '::' + msg)
           PYEOF
-          echo "::notice title=Wire validation PASS::paper-26.4 automated protocol validation complete; universal JAR SHA-256 $EXPECTED_PLUGIN_SHA256; visual rendering not verified."
+          echo "::notice title=Wire validation PASS::${{ matrix.name }} automated protocol validation complete; universal JAR SHA-256 $EXPECTED_PLUGIN_SHA256; visual rendering not verified."
 
       - name: Upload wire-validation logs
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: wire-validation-logs-${{ github.run_id }}
+          name: wire-validation-logs-${{ matrix.name }}-${{ github.run_id }}
           path: |
             build/smoke/**/server.log
             build/smoke/**/wire-results.json
