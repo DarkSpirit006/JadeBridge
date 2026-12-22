@@ -515,52 +515,80 @@ async function statusWithRetry() {
 // 64-bit timestamps; the 1.21.1-era codec (MobEffect.STREAM_CODEC + Details:
 // amplifier, duration, ambient, particles, icon, optional hidden effect) has
 // none — decode per era and require exact consumption either way.
+// Wire layout of one potion-effects row: count, VarInt effect/amplifier/
+// duration, ambient/particles/icon bytes, hidden-effect byte; the 26.4 era
+// appends two i64 timestamps that the 1.21.1 ping-era row does not carry.
+function readPotionRow(bytes, modern) {
+  let pos = 0;
+  const countRead = lib.readVarInt(bytes, pos);
+  pos = countRead.offset;
+  if (countRead.value < 1) return { ok: false, detail: `effect count ${countRead.value}` };
+  const effectRead = lib.readVarInt(bytes, pos);
+  pos = effectRead.offset;
+  const ampRead = lib.readVarInt(bytes, pos);
+  pos = ampRead.offset;
+  const durRead = lib.readVarInt(bytes, pos);
+  pos = durRead.offset;
+  const ambient = bytes[pos++];
+  const particles = bytes[pos++];
+  const icon = bytes[pos++];
+  const hiddenPresent = bytes[pos++];
+  if (hiddenPresent !== 0) return { ok: false, detail: 'unexpected hidden effect present' };
+  let updateTime = null;
+  let addTime = null;
+  if (modern) {
+    updateTime = bytes.readBigInt64BE(pos);
+    pos += 8;
+    addTime = bytes.readBigInt64BE(pos);
+    pos += 8;
+  }
+  if (pos !== bytes.length) {
+    return { ok: false, detail: `potion row trailing bytes: consumed ${pos} of ${bytes.length}` };
+  }
+  return {
+    ok: true,
+    count: countRead.value,
+    effectId: effectRead.value,
+    amplifier: ampRead.value,
+    duration: durRead.value,
+    ambient,
+    particles,
+    icon,
+    updateTime,
+    addTime,
+  };
+}
+
+// Fixture expectations: the Speed row at amplifier 0 with a sane remaining
+// duration and the display flags set.
+function checkPotionRow(row, speedId, modern) {
+  const problems = [];
+  if (row.effectId !== speedId) problems.push(`effect id ${row.effectId} != speed ${speedId}`);
+  if (row.amplifier !== 0) problems.push(`amplifier ${row.amplifier} != 0`);
+  if (row.duration < 300 || row.duration > 650) problems.push(`duration ${row.duration} outside [300,650]`);
+  if (row.ambient !== 0) problems.push('ambient flag set');
+  if (row.particles === 0) problems.push('showParticles clear');
+  if (row.icon === 0) problems.push('showIcon clear');
+  if (modern && row.updateTime === 0n) problems.push('updateTime is zero');
+  if (modern && row.addTime === 0n) problems.push('addTime is zero');
+  return problems;
+}
+
 function decodePotionRow(bytes, speedId, modern) {
   try {
-    let pos = 0;
-    const countRead = lib.readVarInt(bytes, pos);
-    pos = countRead.offset;
-    if (countRead.value < 1) return { ok: false, detail: `effect count ${countRead.value}` };
-    const effectRead = lib.readVarInt(bytes, pos);
-    pos = effectRead.offset;
-    const ampRead = lib.readVarInt(bytes, pos);
-    pos = ampRead.offset;
-    const durRead = lib.readVarInt(bytes, pos);
-    pos = durRead.offset;
-    const ambient = bytes[pos++];
-    const particles = bytes[pos++];
-    const icon = bytes[pos++];
-    const hiddenPresent = bytes[pos++];
-    if (hiddenPresent !== 0) return { ok: false, detail: 'unexpected hidden effect present' };
-    let updateTime = null;
-    let addTime = null;
-    if (modern) {
-      updateTime = bytes.readBigInt64BE(pos);
-      pos += 8;
-      addTime = bytes.readBigInt64BE(pos);
-      pos += 8;
-    }
-    if (pos !== bytes.length) {
-      return { ok: false, detail: `potion row trailing bytes: consumed ${pos} of ${bytes.length}` };
-    }
-    const problems = [];
-    if (effectRead.value !== speedId) problems.push(`effect id ${effectRead.value} != speed ${speedId}`);
-    if (ampRead.value !== 0) problems.push(`amplifier ${ampRead.value} != 0`);
-    if (durRead.value < 300 || durRead.value > 650) problems.push(`duration ${durRead.value} outside [300,650]`);
-    if (ambient !== 0) problems.push('ambient flag set');
-    if (particles === 0) problems.push('showParticles clear');
-    if (icon === 0) problems.push('showIcon clear');
-    if (modern && updateTime === 0n) problems.push('updateTime is zero');
-    if (modern && addTime === 0n) problems.push('addTime is zero');
+    const row = readPotionRow(bytes, modern);
+    if (!row.ok) return row;
+    const problems = checkPotionRow(row, speedId, modern);
     if (problems.length > 0) return { ok: false, detail: problems.join('; ') };
+    const n = (value) => (value === null ? 'n/a (era has no timestamps)' : value.toString());
     return {
       ok: true,
-      count: countRead.value,
-      effectId: effectRead.value,
-      amplifier: ampRead.value,
-      duration: durRead.value,
-      updateTime: updateTime === null ? 'n/a (era has no timestamps)' : updateTime.toString(),
-      addTime: addTime === null ? 'n/a (era has no timestamps)' : addTime.toString(),
+      count: row.count,
+      effectId: row.effectId,
+      amplifier: row.amplifier,
+      duration: row.duration,
+      updateTime: n(row.updateTime),
+      addTime: n(row.addTime),
       detail: 'ok',
     };
   } catch (err) {

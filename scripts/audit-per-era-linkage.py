@@ -190,11 +190,20 @@ def read_exact(buf: bytes, offset: int, size: int) -> tuple:
     return buf[offset:end], end
 
 
-def read_class(data: bytes) -> dict:
-    """Parse header metadata, declared methods, and tagged method refs."""
-    if len(data) < 10 or data[:4] != b"\xca\xfe\xba\xbe":
-        raise ValueError("not a class file")
-    pos = 8
+def utf8_str(cp: list, tags: list, at: int) -> str:
+    if tags[at] != 1:
+        raise ValueError("bad Utf8 reference")
+    return cp[at]
+
+
+def class_name_of(cp: list, tags: list, at: int) -> str:
+    if tags[at] != 7:
+        raise ValueError("bad Class reference")
+    return utf8_str(cp, tags, cp[at])
+
+
+def read_constant_pool(data: bytes, pos: int) -> tuple:
+    """Parse the constant pool starting at pos; returns (cp, tags, pos)."""
     cp_count = struct.unpack(">H", data[pos:pos + 2])[0]
     pos += 2
     cp = [None] * cp_count
@@ -225,16 +234,61 @@ def read_class(data: bytes) -> dict:
         else:
             raise ValueError(f"unknown constant-pool tag {tag}")
         index += 1
+    return cp, tags, pos
 
-    def utf8(at: int) -> str:
-        if tags[at] != 1:
-            raise ValueError("bad Utf8 reference")
-        return cp[at]
 
-    def class_name(at: int) -> str:
-        if tags[at] != 7:
-            raise ValueError("bad Class reference")
-        return utf8(cp[at])
+def skip_members(data: bytes, cursor: int) -> int:
+    count = struct.unpack(">H", data[cursor:cursor + 2])[0]
+    cursor += 2
+    for _ in range(count):
+        cursor += 6  # access, name, descriptor
+        attr_count = struct.unpack(">H", data[cursor:cursor + 2])[0]
+        cursor += 2
+        for _ in range(attr_count):
+            cursor += 2
+            size = struct.unpack(">I", data[cursor:cursor + 4])[0]
+            cursor += 4 + size
+    return cursor
+
+
+def read_declared_methods(data: bytes, method_table: int, cp: list, tags: list) -> set:
+    cursor = method_table + 2
+    method_count = struct.unpack(">H", data[method_table:method_table + 2])[0]
+    methods = set()
+    for _ in range(method_count):
+        cursor += 2  # access
+        name_at = struct.unpack(">H", data[cursor:cursor + 2])[0]
+        desc_at = struct.unpack(">H", data[cursor + 2:cursor + 4])[0]
+        cursor += 4  # name + descriptor
+        methods.add((utf8_str(cp, tags, name_at), utf8_str(cp, tags, desc_at)))
+        attr_count = struct.unpack(">H", data[cursor:cursor + 2])[0]
+        cursor += 2
+        for _ in range(attr_count):
+            cursor += 2
+            size = struct.unpack(">I", data[cursor:cursor + 4])[0]
+            cursor += 4 + size
+    return methods
+
+
+def collect_method_refs(cp: list, tags: list) -> list:
+    refs = []
+    for i in range(1, len(cp)):
+        if tags[i] in (10, 11):  # Methodref, InterfaceMethodref
+            owner_at, name_type_at = cp[i]
+            if tags[owner_at] != 7 or tags[name_type_at] != 12:
+                raise ValueError("malformed method reference")
+            name_at, desc_at = cp[name_type_at]
+            refs.append((class_name_of(cp, tags, owner_at),
+                         utf8_str(cp, tags, name_at), utf8_str(cp, tags, desc_at)))
+    return refs
+
+
+def read_class(data: bytes) -> dict:
+    """Parse header metadata, declared methods, and tagged method refs."""
+    if len(data) < 10 or data[:4] != b"\xca\xfe\xba\xbe":
+        raise ValueError("not a class file")
+    pos = 8
+    cp, tags, pos = read_constant_pool(data, pos)
 
     pos += 2  # access_flags
     this_at, super_at = struct.unpack(">HH", data[pos:pos + 4])
@@ -244,57 +298,20 @@ def read_class(data: bytes) -> dict:
     interfaces = []
     for _ in range(interface_count):
         at = struct.unpack(">H", data[pos:pos + 2])[0]
-        interfaces.append(class_name(at))
+        interfaces.append(class_name_of(cp, tags, at))
         pos += 2
 
-    def skip_members(cursor: int) -> int:
-        count = struct.unpack(">H", data[cursor:cursor + 2])[0]
-        cursor += 2
-        for _ in range(count):
-            cursor += 6  # access, name, descriptor
-            attr_count = struct.unpack(">H", data[cursor:cursor + 2])[0]
-            cursor += 2
-            for _ in range(attr_count):
-                cursor += 2
-                size = struct.unpack(">I", data[cursor:cursor + 4])[0]
-                cursor += 4 + size
-        return cursor
-
-    pos = skip_members(pos)  # fields
+    pos = skip_members(data, pos)  # fields
     method_table = pos
-    pos = skip_members(pos)  # methods
-
-    cursor = method_table + 2
-    method_count = struct.unpack(">H", data[method_table:method_table + 2])[0]
-    methods = set()
-    for _ in range(method_count):
-        cursor += 2  # access
-        name_at = struct.unpack(">H", data[cursor:cursor + 2])[0]
-        desc_at = struct.unpack(">H", data[cursor + 2:cursor + 4])[0]
-        cursor += 4  # name + descriptor
-        methods.add((utf8(name_at), utf8(desc_at)))
-        attr_count = struct.unpack(">H", data[cursor:cursor + 2])[0]
-        cursor += 2
-        for _ in range(attr_count):
-            cursor += 2
-            size = struct.unpack(">I", data[cursor:cursor + 4])[0]
-            cursor += 4 + size
-
-    refs = []
-    for i in range(1, cp_count):
-        if tags[i] in (10, 11):  # Methodref, InterfaceMethodref
-            owner_at, name_type_at = cp[i]
-            if tags[owner_at] != 7 or tags[name_type_at] != 12:
-                raise ValueError("malformed method reference")
-            name_at, desc_at = cp[name_type_at]
-            refs.append((class_name(owner_at), utf8(name_at), utf8(desc_at)))
+    skip_members(data, pos)  # methods (attributes skipped; table parsed below)
+    methods = read_declared_methods(data, method_table, cp, tags)
 
     return {
-        "this": class_name(this_at),
-        "super": class_name(super_at) if super_at else None,
+        "this": class_name_of(cp, tags, this_at),
+        "super": class_name_of(cp, tags, super_at) if super_at else None,
         "interfaces": interfaces,
         "methods": methods,
-        "refs": refs,
+        "refs": collect_method_refs(cp, tags),
     }
 
 
@@ -578,6 +595,43 @@ def emit_failure_annotation(line: str) -> None:
     print(f"::error title=Linkage failure::{escape_annotation(line)}")
 
 
+def scan_class_entry(entry: str, data: bytes, payload_eras, source_index: dict,
+                     oldest_jars: dict, indexes: dict, jrt_path: Path | None) -> tuple:
+    """Scan one class's net/minecraft refs; returns (scanned, checked, fails, abstains)."""
+    try:
+        info = read_class(data)
+        era_set = payload_eras if payload_eras is not None else map_era(entry, source_index)
+    except (ValueError, struct.error, SystemExit) as err:
+        return 0, 0, [f"{entry}: class/origin parse failure: {err}"], []
+    net_refs = [ref for ref in info["refs"] if ref[0].startswith("net/minecraft/")]
+    if not net_refs:
+        return 0, 0, [], []
+    version = oldest_of(era_set)
+    if version not in indexes:
+        if version not in oldest_jars:
+            raise SystemExit(f"no runtime jar supplied for oldest era {version}")
+        try:
+            indexes[version] = RuntimeIndex(Path(oldest_jars[version]), jrt_path)
+        except (OSError, zipfile.BadZipFile, ValueError) as err:
+            raise SystemExit(f"cannot index runtime jar for {version}: {err}") from err
+    index = indexes[version]
+    failures = []
+    abstains = []
+    for owner, name, desc in net_refs:
+        try:
+            verdict = index.resolve(owner, name, desc)
+        except (ValueError, struct.error) as err:
+            verdict = f"fail: reader error: {err}"
+        if verdict == "pass":
+            continue
+        label = f"{entry} -> {owner}.{name}{desc} (era {version})"
+        if verdict.startswith("abstain"):
+            abstains.append(f"{label}: {verdict}")
+        else:
+            failures.append(f"{label}: {verdict}")
+    return 1, len(net_refs), failures, abstains
+
+
 def audit(universal: Path, oldest_jars: dict, source_index: dict,
           jrt_path: Path | None) -> int:
     classes = iter_universal_classes(universal)
@@ -591,38 +645,12 @@ def audit(universal: Path, oldest_jars: dict, source_index: dict,
     scanned = 0
 
     for entry, data, payload_eras in classes:
-        try:
-            info = read_class(data)
-            era_set = payload_eras if payload_eras is not None else map_era(entry, source_index)
-        except (ValueError, struct.error, SystemExit) as err:
-            failures.append(f"{entry}: class/origin parse failure: {err}")
-            continue
-        net_refs = [ref for ref in info["refs"] if ref[0].startswith("net/minecraft/")]
-        if not net_refs:
-            continue
-        scanned += 1
-        version = oldest_of(era_set)
-        if version not in indexes:
-            if version not in oldest_jars:
-                raise SystemExit(f"no runtime jar supplied for oldest era {version}")
-            try:
-                indexes[version] = RuntimeIndex(Path(oldest_jars[version]), jrt_path)
-            except (OSError, zipfile.BadZipFile, ValueError) as err:
-                raise SystemExit(f"cannot index runtime jar for {version}: {err}") from err
-        index = indexes[version]
-        for owner, name, desc in net_refs:
-            checked += 1
-            try:
-                verdict = index.resolve(owner, name, desc)
-            except (ValueError, struct.error) as err:
-                verdict = f"fail: reader error: {err}"
-            label = f"{entry} -> {owner}.{name}{desc} (era {version})"
-            if verdict == "pass":
-                continue
-            if verdict.startswith("abstain"):
-                abstains.append(f"{label}: {verdict}")
-            else:
-                failures.append(f"{label}: {verdict}")
+        n_scanned, n_checked, entry_fails, entry_abstains = scan_class_entry(
+            entry, data, payload_eras, source_index, oldest_jars, indexes, jrt_path)
+        scanned += n_scanned
+        checked += n_checked
+        failures.extend(entry_fails)
+        abstains.extend(entry_abstains)
 
     print(f"classes with net/minecraft method refs: {scanned}")
     print(f"method refs checked against oldest runtimes: {checked}")
