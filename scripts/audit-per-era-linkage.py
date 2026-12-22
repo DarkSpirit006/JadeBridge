@@ -496,7 +496,12 @@ def materialise_oldest(version: str, fixtures_dir: Path, java_bin: str, repo_roo
 
 
 def find_patched_jar(workdir: Path, version: str) -> Path:
-    """Locate the patched server jar: net/minecraft + org/bukkit markers."""
+    """Locate the patched server jar: NMS + CraftBukkit markers.
+
+    The API interface org/bukkit/Bukkit lives in the paper-api library jar,
+    not in the patched versions jar, so the marker is CraftServer (always
+    compiled into paper-server).
+    """
     candidates = []
     for path in sorted(workdir.rglob("*.jar")):
         try:
@@ -504,15 +509,23 @@ def find_patched_jar(workdir: Path, version: str) -> Path:
                 names = set(jar.namelist())
         except zipfile.BadZipFile:
             continue
-        has_nms = "net/minecraft/server/level/ServerPlayer.class" in names
-        has_bukkit = "org/bukkit/Bukkit.class" in names
-        if has_nms and has_bukkit:
+        if ("net/minecraft/server/level/ServerPlayer.class" in names
+                and "org/bukkit/craftbukkit/CraftServer.class" in names):
             candidates.append(path)
+    # prefer the paperclip versions/ output over any cache copy
+    candidates.sort(key=lambda p: (0 if "versions" in p.parts else 1, str(p)))
     if not candidates:
-        listing = [str(p.relative_to(workdir)) for p in sorted(workdir.rglob("*.jar"))]
-        raise SystemExit(f"{version}: no patched jar with NMS+Bukkit markers; found {listing}")
+        jars = sorted(p.relative_to(workdir) for p in workdir.rglob("*.jar"))
+        # keep the message inside the ~4k annotation budget
+        shown = ", ".join(str(p) for p in jars[:25])
+        raise SystemExit(
+            f"{version}: no patched jar with NMS+CraftBukkit markers; "
+            f"{len(jars)} jars under workdir: {shown}"
+            + (" ..." if len(jars) > 25 else ""))
     if len(candidates) > 1:
-        raise SystemExit(f"{version}: ambiguous patched jars: {candidates}")
+        raise SystemExit(
+            f"{version}: ambiguous patched jars: "
+            + ", ".join(str(p.relative_to(workdir)) for p in candidates))
     return candidates[0]
 
 
