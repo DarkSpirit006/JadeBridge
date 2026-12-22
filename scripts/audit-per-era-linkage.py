@@ -117,7 +117,7 @@ FIXTURES = {
     "1.21.9": ("Paper/paper-1.21.9-59.jar",
                "aec002e77c7566e49494fdf05430b96078ffd1d7430e652d4f338fef951e7a10",
                "Mojang/mojang_1.21.9.jar",
-               "ebc9161abcd57523c14a04ce108f0b671da0d0d74a28926b19a7d139ebabaf31"),
+               "ebc5161abcd57523c14a04ce108f0b671da0d0d74a28926b19a7d139ebabaf31"),
     "1.21.10": ("Paper/paper-1.21.10-130.jar",
                 "158703f75a26f842ea656b3dc6d75bf3d1ec176b97a2c36384d0b80b3871af53",
                 "Mojang/mojang_1.21.10.jar",
@@ -468,10 +468,15 @@ def materialise_oldest(version: str, fixtures_dir: Path, java_bin: str, repo_roo
     """Fetch fixtures and run paperclip patch-only; return the patched jar."""
     paper_rel, paper_sha, mojang_rel, mojang_sha = FIXTURES[version]
     fetch = repo_root / "scripts/fetch-official-fixture.sh"
-    subprocess.run([str(fetch), paper_rel, paper_sha, str(fixtures_dir)], check=True,
-                   cwd=repo_root)
-    subprocess.run([str(fetch), mojang_rel, mojang_sha, str(fixtures_dir)], check=True,
-                   cwd=repo_root)
+    for fixture_rel, fixture_sha in ((paper_rel, paper_sha), (mojang_rel, mojang_sha)):
+        result = subprocess.run(
+            [str(fetch), fixture_rel, fixture_sha, str(fixtures_dir)],
+            cwd=repo_root, capture_output=True, text=True)
+        if result.returncode != 0:
+            tail = (result.stdout + result.stderr)[-2000:]
+            raise SystemExit(
+                f"{version}: fixture fetch failed for {fixture_rel} "
+                f"(exit {result.returncode}): {tail}")
     paper_jar = fixtures_dir / posixpath.basename(paper_rel)
     mojang_jar = fixtures_dir / posixpath.basename(mojang_rel)
     expected_sha256, context_name = parse_download_context(paper_jar)
