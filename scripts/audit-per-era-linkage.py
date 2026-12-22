@@ -36,6 +36,7 @@ from __future__ import annotations
 import argparse
 import io
 import os
+import posixpath
 import shutil
 import struct
 import subprocess
