@@ -313,8 +313,9 @@ class RuntimeIndex:
         if self.jrt is not None:
             for entry in self.jrt.namelist():
                 if entry.startswith("modules/") and entry.endswith(".class"):
-                    _, module, *rest = entry.split("/")
-                    self.jrt_names.setdefault("/".join(rest), entry)
+                    # modules/<module>/<internal/name>.class -> internal name
+                    internal = entry.split("/", 2)[2][: -len(".class")]
+                    self.jrt_names.setdefault(internal, entry)
         self.abstains: list = []
 
     def in_jar(self, internal: str) -> bool:
@@ -435,7 +436,9 @@ def map_era(class_entry: str, source_index: dict) -> list:
             return eras
     if relative.startswith(("universal/", "legacy/", "lib/")):
         return ALL_ERAS
-    eras = source_index.get(strip_inner(relative))
+    # Source-tree keys are full class paths (com/darkspirit69/...) without the
+    # .class suffix; inner classes resolve to their outer source file.
+    eras = source_index.get(strip_inner(class_entry[: -len(".class")]))
     if eras is None:
         raise SystemExit(f"cannot map class to a source tree: {class_entry}")
     return eras
@@ -538,6 +541,16 @@ def find_jrt(java_bin: str) -> Path | None:
 # --- audit ----------------------------------------------------------------
 
 
+def escape_annotation(text: str) -> str:
+    return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
+def emit_failure_annotation(line: str) -> None:
+    # Annotations are the API-retrievable evidence channel; job logs are not
+    # fetchable from restricted clients.
+    print(f"::error title=Linkage failure::{escape_annotation(line)}")
+
+
 def audit(universal: Path, oldest_jars: dict, source_index: dict,
           jrt_path: Path | None) -> int:
     classes = iter_universal_classes(universal)
@@ -551,8 +564,12 @@ def audit(universal: Path, oldest_jars: dict, source_index: dict,
     scanned = 0
 
     for entry, data, payload_eras in classes:
-        info = read_class(data)
-        era_set = payload_eras if payload_eras is not None else map_era(entry, source_index)
+        try:
+            info = read_class(data)
+            era_set = payload_eras if payload_eras is not None else map_era(entry, source_index)
+        except (ValueError, struct.error, SystemExit) as err:
+            failures.append(f"{entry}: class/origin parse failure: {err}")
+            continue
         net_refs = [ref for ref in info["refs"] if ref[0].startswith("net/minecraft/")]
         if not net_refs:
             continue
@@ -561,11 +578,17 @@ def audit(universal: Path, oldest_jars: dict, source_index: dict,
         if version not in indexes:
             if version not in oldest_jars:
                 raise SystemExit(f"no runtime jar supplied for oldest era {version}")
-            indexes[version] = RuntimeIndex(Path(oldest_jars[version]), jrt_path)
+            try:
+                indexes[version] = RuntimeIndex(Path(oldest_jars[version]), jrt_path)
+            except (OSError, zipfile.BadZipFile, ValueError) as err:
+                raise SystemExit(f"cannot index runtime jar for {version}: {err}") from err
         index = indexes[version]
         for owner, name, desc in net_refs:
             checked += 1
-            verdict = index.resolve(owner, name, desc)
+            try:
+                verdict = index.resolve(owner, name, desc)
+            except (ValueError, struct.error) as err:
+                verdict = f"fail: reader error: {err}"
             label = f"{entry} -> {owner}.{name}{desc} (era {version})"
             if verdict == "pass":
                 continue
@@ -588,6 +611,7 @@ def audit(universal: Path, oldest_jars: dict, source_index: dict,
         print("FAILURES:")
         for line in failures:
             print(f"  {line}")
+            emit_failure_annotation(line)
         return 1
     print("per-era linkage audit: PASS")
     return 0
@@ -646,5 +670,18 @@ def main() -> int:
     return audit(args.universal, oldest_jars, source_index, jrt_path)
 
 
+def run_cli() -> int:
+    try:
+        return main()
+    except SystemExit as err:
+        message = str(err) or "exit"
+        print(f"::error title=Per-era linkage audit::{escape_annotation(message)}")
+        return 1
+    except Exception as err:  # fail-closed: any reader/index bug still fails the gate
+        message = f"{type(err).__name__}: {err}"
+        print(f"::error title=Per-era linkage audit::{escape_annotation(message)}")
+        return 1
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run_cli())

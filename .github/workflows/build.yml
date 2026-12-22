@@ -822,8 +822,8 @@ jobs:
         if: ${{ !matrix.overlay_pinned_data }}
         run: |
           set -euo pipefail
-          echo "wire_client_artifact_sha256=" >> "$GITHUB_ENV"
-          echo "wire_client_artifact_name=" >> "$GITHUB_ENV"
+          echo "wire_client_artifact_sha256=not-applicable-protocol-bot-only" >> "$GITHUB_ENV"
+          echo "wire_client_artifact_name=not-applicable-protocol-bot-only" >> "$GITHUB_ENV"
 
       - name: Run wire-validation smoke with protocol bot
         shell: bash
