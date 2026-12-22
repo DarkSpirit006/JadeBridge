@@ -1250,7 +1250,7 @@ jobs:
               "universal_jar_sha256": "$EXPECTED_PLUGIN_SHA256",
               "status": status_word,
               "exit": int(exit_code),
-              "wire_results_present": wire_results_present == "true",
+              "wire_results_present": "$wire_results_present" == "true",
               "assertions_total": assertions_total,
               "assertions_passed": assertions_passed,
               "assertions_failed": assertions_failed,
