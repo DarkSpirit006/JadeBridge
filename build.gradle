@@ -124,6 +124,11 @@ subprojects { sub ->
     sub.tasks.named('compileJava') {
         classpath = sub.files(classpath, project(':compat-bootstrap').tasks.named('jar'))
     }
+    // Tests exercising the universal UpdateGate SPI implementation need the
+    // bootstrap interface on the test compile classpath and the bootstrap
+    // classes on the test runtime classpath (files() covers both).
+    sub.dependencies.add('testImplementation',
+            sub.files(project(':compat-bootstrap').tasks.named('jar')))
 
     sub.tasks.named('jar') {
         enabled = false
