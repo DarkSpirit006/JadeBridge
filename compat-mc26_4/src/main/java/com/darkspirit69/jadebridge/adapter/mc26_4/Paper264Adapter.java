@@ -80,6 +80,146 @@ public final class Paper264Adapter implements JadeAdapter, Listener {
                 + JadeProtocol.protocolVersion());
     }
 
+    /**
+     * Full command-tree bridge for the 26.4 era: live handshake sessions,
+     * provider counts and ids, reload/debug actions from the shared settings,
+     * and the adventure-based chest GUI rendered against this era's exact API.
+     */
+    @Override
+    public com.darkspirit69.jadebridge.universal.EraCommandBridge eraCommandBridge() {
+        return new com.darkspirit69.jadebridge.universal.EraCommandBridge() {
+            @Override
+            public String eraLabel() {
+                return "Paper 26.4 Jade adapter (protocol "
+                        + com.darkspirit69.jadebridge.protocol.JadeProtocol.protocolVersion() + ")";
+            }
+
+            @Override
+            public int activeSessions() {
+                return sessions == null ? -1 : sessions.countActiveHandshakes();
+            }
+
+            @Override
+            public java.util.List<String> blockProviderIds() {
+                return providers == null ? null : providers.blockProviderIds();
+            }
+
+            @Override
+            public java.util.List<String> entityProviderIds() {
+                return providers == null ? null : providers.entityProviderIds();
+            }
+
+            @Override
+            public int blockProviderCount() {
+                return providers == null ? -1 : providers.blockProviderCount();
+            }
+
+            @Override
+            public int entityProviderCount() {
+                return providers == null ? -1 : providers.entityProviderCount();
+            }
+
+            @Override
+            public boolean reload() {
+                if (settings == null || plugin == null) {
+                    return false;
+                }
+                settings.load(plugin);
+                if (sessions != null) {
+                    sessions.clearCounters();
+                }
+                return true;
+            }
+
+            @Override
+            public String debugState() {
+                return settings == null ? null : (settings.isDebug() ? "on" : "off");
+            }
+
+            @Override
+            public boolean setDebug(boolean enabled) {
+                if (settings == null) {
+                    return false;
+                }
+                settings.setDebug(enabled);
+                return true;
+            }
+
+            @Override
+            public boolean openStatusGui(Player player,
+                    com.darkspirit69.jadebridge.universal.StatusModel model) {
+                return Paper264Adapter.this.openStatusGui(player, model);
+            }
+        };
+    }
+
+    /** Adventure-based chest renderer; per-era compile against the 26.4 bundle is the proof. */
+    private boolean openStatusGui(Player player,
+            com.darkspirit69.jadebridge.universal.StatusModel model) {
+        if (plugin == null || player == null || model == null) {
+            return false;
+        }
+        try {
+            player.getScheduler().run(plugin, task -> {
+                if (!player.isOnline()) {
+                    return;
+                }
+                org.bukkit.inventory.Inventory inventory = Bukkit.createInventory(
+                        null, 27, net.kyori.adventure.text.Component.text(model.title()));
+                setItem(inventory, 4, org.bukkit.Material.PAPER,
+                        model.pluginName() + " " + model.pluginVersion(),
+                        java.util.List.of(model.artifactLine()));
+                setItem(inventory, 10, org.bukkit.Material.RECOVERY_COMPASS, model.tupleLine(),
+                        java.util.List.of("adapter: " + model.adapterLabel(),
+                                "era: " + model.eraLabel()));
+                setItem(inventory, 12, org.bukkit.Material.CLOCK, "update",
+                        java.util.List.of(model.updateState()));
+                setItem(inventory, 13, org.bukkit.Material.PLAYER_HEAD,
+                        "sessions (Jade handshake)",
+                        java.util.List.of(model.sessions() >= 0
+                                ? Integer.toString(model.sessions())
+                                : "not tracked on this era"));
+                setItem(inventory, 14, org.bukkit.Material.HOPPER, "providers",
+                        java.util.List.of(
+                                com.darkspirit69.jadebridge.universal.StatusModel.providerLine(
+                                        "block", model.blockProviderCount(), model.blockProviders()),
+                                com.darkspirit69.jadebridge.universal.StatusModel.providerLine(
+                                        "entity", model.entityProviderCount(), model.entityProviders())));
+                setItem(inventory, 16, org.bukkit.Material.REDSTONE, "debug / uptime",
+                        java.util.List.of("debug: " + (model.debugState() == null
+                                        ? "not tracked on this era" : model.debugState()),
+                                "uptime: "
+                                        + com.darkspirit69.jadebridge.universal.StatusModel
+                                                .formatUptime(model.uptimeMillis())));
+                setItem(inventory, 21, org.bukkit.Material.LIME_STAINED_GLASS_PANE,
+                        "works (evidence-backed)", model.works());
+                setItem(inventory, 23, org.bukkit.Material.RED_STAINED_GLASS_PANE,
+                        "doesn't work / not verified", model.doesNotWork());
+                player.openInventory(inventory);
+            }, null);
+            return true;
+        } catch (RuntimeException | LinkageError e) {
+            return false;
+        }
+    }
+
+    private static void setItem(org.bukkit.inventory.Inventory inventory, int slot,
+            org.bukkit.Material material, String name,
+            java.util.List<String> lore) {
+        org.bukkit.inventory.ItemStack item = new org.bukkit.inventory.ItemStack(material);
+        org.bukkit.inventory.meta.ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.displayName(net.kyori.adventure.text.Component.text(name));
+            java.util.List<net.kyori.adventure.text.Component> components = new java.util.ArrayList<>();
+            for (String line : lore) {
+                components.add(net.kyori.adventure.text.Component.text(line));
+            }
+            meta.lore(components);
+            item.setItemMeta(meta);
+        }
+        inventory.setItem(slot, item);
+    }
+
     @Override
     public void disable() {
         JavaPlugin activePlugin = plugin;

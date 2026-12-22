@@ -10,6 +10,11 @@ public class LegacyPingHandshakeRegistryCore {
     protected LegacyPingHandshakeRegistryCore() {
     }
 
+    /** Live completed handshakes; forwarded to the shared state. */
+    public int activeCount() {
+        return state.activeCount();
+    }
+
     public boolean onChannelRegistered(UUID playerId, String channel, boolean channelIsListening) {
         return state.onChannelRegistered(playerId, channel, SERVER_PING_CHANNEL, channelIsListening);
     }

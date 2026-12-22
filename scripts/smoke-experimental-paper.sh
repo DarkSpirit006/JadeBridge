@@ -244,6 +244,54 @@ else
   fi
 fi
 
+# C9 console-command gate: on every supported cell the admin command tree must
+# answer — `jadebridge version` returns the running plugin version and
+# `jadebridge status` returns the text form — fail-closed.
+if [[ $EXPECT_ADAPTER == active ]]; then
+  version_expected=$(python3 - "$EXPERIMENTAL_PLUGIN_JAR" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    text = archive.read("plugin.yml").decode("utf-8")
+for line in text.splitlines():
+    if line.startswith("version:"):
+        print(line.split(":", 1)[1].strip())
+        break
+PY
+)
+  [[ -n "$version_expected" ]] || {
+    echo "Could not read the plugin version from $EXPERIMENTAL_PLUGIN_JAR" >&2
+    exit 1
+  }
+  echo "=== console command gate (jadebridge version / status) ==="
+  gate_offset=$(wc -c < "$server_log")
+  printf 'jadebridge version\n' >&3
+  printf 'jadebridge status\n' >&3
+  version_seen=0
+  status_seen=0
+  for _ in $(seq 1 60); do
+    sleep 1
+    tail -c +"$((gate_offset + 1))" "$server_log" > "$SMOKE_OUTPUT_DIR/command-gate.log" || true
+    if [[ $version_seen == 0 ]] && grep -Fq "JadeBridge $version_expected (Minecraft $EXPECTED_MINECRAFT" "$SMOKE_OUTPUT_DIR/command-gate.log"; then
+      version_seen=1
+    fi
+    if [[ $status_seen == 0 ]] && grep -Fq "JadeBridge $version_expected — Minecraft $EXPECTED_MINECRAFT" "$SMOKE_OUTPUT_DIR/command-gate.log"; then
+      status_seen=1
+    fi
+    [[ $version_seen == 1 && $status_seen == 1 ]] && break
+  done
+  if [[ $version_seen != 1 ]]; then
+    echo "jadebridge version did not return the running version $version_expected" >&2
+    tail -n 60 "$SMOKE_OUTPUT_DIR/command-gate.log" >&2 || true
+    exit 1
+  fi
+  if [[ $status_seen != 1 ]]; then
+    echo "jadebridge status did not return the text form with Minecraft $EXPECTED_MINECRAFT" >&2
+    tail -n 60 "$SMOKE_OUTPUT_DIR/command-gate.log" >&2 || true
+    exit 1
+  fi
+  echo "command gate passed: version=$version_expected, status text form observed"
+fi
+
 if [[ "${WIRE_VALIDATION:-0}" == 1 ]]; then
   wire_cell="${WIRE_CELL:-paper-26.4}"
   echo "=== wire bot phase ($wire_cell automated protocol validation) ==="

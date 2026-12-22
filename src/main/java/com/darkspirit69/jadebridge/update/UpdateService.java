@@ -1,6 +1,6 @@
 package com.darkspirit69.jadebridge.update;
 
-import com.darkspirit69.jadebridge.JadeBridge;
+import org.bukkit.plugin.java.JavaPlugin;
 import java.util.Objects;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ForkJoinPool;
@@ -21,12 +21,12 @@ public final class UpdateService {
     static final long UPDATE_CACHE_MILLIS = UpdateLifecycle.UPDATE_CACHE_MILLIS;
     static final long FAILURE_CACHE_MILLIS = UpdateLifecycle.FAILURE_CACHE_MILLIS;
 
-    private final JadeBridge plugin;
+    private final JavaPlugin plugin;
     private final VersionComparator versionComparator;
     private final Supplier<String> serverMinecraftVersionSupplier;
     private final UpdateLifecycle lifecycle;
 
-    public UpdateService(JadeBridge plugin) {
+    public UpdateService(JavaPlugin plugin) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.versionComparator = new VersionComparator();
         ModrinthReleaseClient client = new ModrinthReleaseClient(plugin, versionComparator);

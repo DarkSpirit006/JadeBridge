@@ -50,6 +50,47 @@ import org.bukkit.plugin.messaging.PluginMessageListener;
 
 /** Jade 15.1.5 / Paper 1.21.0 adapter; wire contracts pinned to the upstream 15.1.5 tag. */
 public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, PluginMessageListener {
+
+    /**
+     * Universal command-tree data for the 15.1.5 ping era. This era's handshake
+     * does not advertise provider id lists, so those stay honestly untracked;
+     * sessions come from the shared ping registry and the GUI is the shared
+     * legacy chest renderer compiled against this module's own bundle.
+     */
+    @Override
+    public com.darkspirit69.jadebridge.universal.EraCommandBridge eraCommandBridge() {
+        return new com.darkspirit69.jadebridge.universal.EraCommandBridge() {
+            @Override
+            public String eraLabel() {
+                return "Paper 1.21.0 Jade 15.1.5 (legacy server_ping_v1)";
+            }
+
+            @Override
+            public int activeSessions() {
+                return handshakes.activeCount();
+            }
+
+            @Override
+            public boolean openStatusGui(Player player,
+                    com.darkspirit69.jadebridge.universal.StatusModel model) {
+                if (plugin == null || player == null) {
+                    return false;
+                }
+                try {
+                    // Player entity scheduler: Folia-safe on Paper and Folia alike.
+                    player.getScheduler().run(plugin, task -> {
+                        if (player.isOnline()) {
+                            com.darkspirit69.jadebridge.universal.StatusGui.openNow(player, model);
+                        }
+                    }, null);
+                    return true;
+                } catch (RuntimeException | LinkageError e) {
+                    return false;
+                }
+            }
+        };
+    }
+
     private static final String SERVER_PING = LegacyHandshakeRegistry.SERVER_PING_CHANNEL;
     private static final String REQUEST_BLOCK = "jade:request_block";
     private static final String REQUEST_ENTITY = "jade:request_entity";

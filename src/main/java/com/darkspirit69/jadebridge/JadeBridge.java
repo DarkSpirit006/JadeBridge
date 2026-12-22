@@ -224,12 +224,21 @@ public final class JadeBridge extends JavaPlugin implements Listener {
         switch (subcommand) {
             case "status" -> {
                 String protocol = JadeProtocol.protocolVersion();
-                sender.sendMessage("JadeBridge " + getDescription().getVersion() + " — Minecraft "
+                String headline = "JadeBridge " + getDescription().getVersion() + " — Minecraft "
                         + getServer().getMinecraftVersion() + " / Jade "
-                        + (protocol == null ? "legacy server_ping_v1" : "protocol " + protocol));
-                sender.sendMessage("Providers: " + (providers == null ? 0 : providers.blockProviderCount())
+                        + (protocol == null ? "legacy server_ping_v1" : "protocol " + protocol);
+                String detail = "Providers: " + (providers == null ? 0 : providers.blockProviderCount())
                         + " block, " + (providers == null ? 0 : providers.entityProviderCount())
-                        + " entity; sessions: " + (sessions == null ? 0 : sessions.activeSessions()));
+                        + " entity; sessions: " + (sessions == null ? 0 : sessions.activeSessions());
+                // Players get the chest GUI (per-era renderer compiled against this
+                // payload's exact bundle) plus the headline; console keeps the text form.
+                if (sender instanceof org.bukkit.entity.Player player
+                        && openStatusGui(player, headline, protocol)) {
+                    sender.sendMessage(headline);
+                } else {
+                    sender.sendMessage(headline);
+                    sender.sendMessage(detail);
+                }
             }
             case "providers" -> {
                 sender.sendMessage("Block providers: " + providers.blockProviderIds().stream()
@@ -253,6 +262,152 @@ public final class JadeBridge extends JavaPlugin implements Listener {
             default -> sender.sendMessage("Usage: /jadebridge <status|providers|reload|update|debug [on|off]>");
         }
         return true;
+    }
+
+    /**
+     * Payload-era chest status GUI. Compiled inside each payload module against
+     * that module's exact bundle (the C8 per-era proof), using the adventure
+     * inventory surface those runtimes share. Returns false on any linkage or
+     * API failure so the caller falls back to the text form.
+     */
+    private boolean openStatusGui(org.bukkit.entity.Player player, String headline, String protocol) {
+        try {
+            player.getScheduler().run(this, task -> {
+                if (!player.isOnline()) {
+                    return;
+                }
+                org.bukkit.inventory.Inventory inventory = org.bukkit.Bukkit.createInventory(
+                        null, 27, net.kyori.adventure.text.Component.text(
+                                "JadeBridge " + getDescription().getVersion()));
+                setItem(inventory, 4, org.bukkit.Material.PAPER,
+                        "JadeBridge " + getDescription().getVersion(),
+                        java.util.List.of(getPluginArtifactLine()));
+                setItem(inventory, 10, org.bukkit.Material.RECOVERY_COMPASS,
+                        "PAPER " + getServer().getMinecraftVersion(),
+                        java.util.List.of("adapter: payload JadeBridge",
+                                "era: " + (protocol == null
+                                        ? "legacy server_ping_v1" : "protocol " + protocol)));
+                setItem(inventory, 12, org.bukkit.Material.CLOCK, "update",
+                        java.util.List.of(updateNotifier == null
+                                ? "update service not wired in this artifact"
+                                : "run /jadebridge version for an async check (6h cache)"));
+                setItem(inventory, 13, org.bukkit.Material.PLAYER_HEAD,
+                        "sessions (Jade handshake)",
+                        java.util.List.of(sessions == null
+                                ? "not tracked" : Integer.toString(sessions.activeSessions())));
+                setItem(inventory, 14, org.bukkit.Material.HOPPER, "providers",
+                        java.util.List.of(
+                                "block: " + (providers == null ? 0 : providers.blockProviderCount())
+                                        + " registered, "
+                                        + (providers == null ? 0 : providers.blockProviderIds().size())
+                                        + " advertised",
+                                "entity: " + (providers == null ? 0 : providers.entityProviderCount())
+                                        + " registered, "
+                                        + (providers == null ? 0 : providers.entityProviderIds().size())
+                                        + " advertised"));
+                setItem(inventory, 16, org.bukkit.Material.REDSTONE, "debug / uptime",
+                        java.util.List.of("debug: " + (settings != null && settings.isDebug() ? "on" : "off"),
+                                "uptime: " + formatUptime(java.lang.management.ManagementFactory
+                                                .getRuntimeMXBean().getUptime())));
+                EvidenceSplit split = payloadEvidenceSplit();
+                setItem(inventory, 21, org.bukkit.Material.LIME_STAINED_GLASS_PANE,
+                        "works (evidence-backed)", split.works);
+                setItem(inventory, 23, org.bukkit.Material.RED_STAINED_GLASS_PANE,
+                        "doesn't work / not verified", split.gaps);
+                player.openInventory(inventory);
+            }, null);
+            return true;
+        } catch (RuntimeException | LinkageError e) {
+            return false;
+        }
+    }
+
+    private static final class EvidenceSplit {
+        final java.util.List<String> works;
+        final java.util.List<String> gaps;
+
+        EvidenceSplit(java.util.List<String> works, java.util.List<String> gaps) {
+            this.works = works;
+            this.gaps = gaps;
+        }
+    }
+
+    /** Registry-derived works/doesn't split; same checked-in evidence as the universal status. */
+    private EvidenceSplit payloadEvidenceSplit() {
+        java.util.List<String> works = new java.util.ArrayList<>();
+        java.util.List<String> gaps = new java.util.ArrayList<>();
+        com.darkspirit69.jadebridge.compat.PlatformSupportRegistry registry =
+                com.darkspirit69.jadebridge.compat.PlatformSupportRegistry.current();
+        String mc = getServer().getMinecraftVersion();
+        for (var entry : registry.entries()) {
+            var tuple = entry.tuple();
+            if (tuple.artifactKind() != com.darkspirit69.jadebridge.compat.ArtifactKind.PAPER_FAMILY
+                    || tuple.family() != com.darkspirit69.jadebridge.compat.RuntimePlatform.PAPER
+                    || !tuple.minecraftVersion().equals(mc)) {
+                continue;
+            }
+            var evidence = entry.evidence();
+            addEvidence(works, gaps, "build", evidence.build());
+            addEvidence(works, gaps, "artifact", evidence.artifact());
+            addEvidence(works, gaps, "startup", evidence.startup());
+            addEvidence(works, gaps, "shutdown", evidence.shutdown());
+            addEvidence(works, gaps, "handshake", evidence.handshake());
+            addEvidence(works, gaps, "block/entity requests", evidence.requests());
+            addEvidence(works, gaps, "visible behavior", evidence.visibleBehavior());
+            addEvidence(works, gaps, "threading", evidence.threading());
+            break;
+        }
+        gaps.add("visual rendering not verified (docs/JADE_CLIENT_VALIDATION.md, Evidence boundary)");
+        gaps.add("Jade client not executed in CI — client-visible behavior stays unverified"
+                + " (docs/JADE_CLIENT_VALIDATION.md, Evidence boundary)");
+        return new EvidenceSplit(java.util.List.copyOf(works), java.util.List.copyOf(gaps));
+    }
+
+    private static void addEvidence(java.util.List<String> works, java.util.List<String> gaps,
+            String label, com.darkspirit69.jadebridge.compat.PlatformSupportRegistry.EvidenceItem item) {
+        if (item.status() == com.darkspirit69.jadebridge.compat.PlatformSupportRegistry.EvidenceStatus.PASS) {
+            works.add(label + ": " + item.reference());
+        } else {
+            gaps.add(label + " not verified (" + item.status() + ") — " + item.reference());
+        }
+    }
+
+    private static String formatUptime(long millis) {
+        long totalSeconds = Math.max(0, millis) / 1000;
+        long hours = totalSeconds / 3600;
+        long minutes = (totalSeconds % 3600) / 60;
+        long seconds = totalSeconds % 60;
+        if (hours > 0) {
+            return hours + "h " + minutes + "m";
+        }
+        if (minutes > 0) {
+            return minutes + "m " + seconds + "s";
+        }
+        return seconds + "s";
+    }
+
+    private String getPluginArtifactLine() {
+        try {
+            return getFile().getName() + " (sha256 recorded in the CI run summary)";
+        } catch (RuntimeException | LinkageError e) {
+            return "artifact sha256 recorded in the CI run summary";
+        }
+    }
+
+    private static void setItem(org.bukkit.inventory.Inventory inventory, int slot,
+            org.bukkit.Material material, String name, java.util.List<String> lore) {
+        org.bukkit.inventory.ItemStack item = new org.bukkit.inventory.ItemStack(material);
+        org.bukkit.inventory.meta.ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.displayName(net.kyori.adventure.text.Component.text(name));
+            java.util.List<net.kyori.adventure.text.Component> components = new java.util.ArrayList<>();
+            for (String line : lore) {
+                components.add(net.kyori.adventure.text.Component.text(line));
+            }
+            meta.lore(components);
+            item.setItemMeta(meta);
+        }
+        inventory.setItem(slot, item);
     }
 
     @EventHandler

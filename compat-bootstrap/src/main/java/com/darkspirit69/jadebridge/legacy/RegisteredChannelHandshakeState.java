@@ -8,6 +8,11 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class RegisteredChannelHandshakeState {
     private final Set<UUID> handshaken = ConcurrentHashMap.newKeySet();
 
+    /** Live completed pings — the honest per-era session count. */
+    public int activeCount() {
+        return handshaken.size();
+    }
+
     public boolean onChannelRegistered(UUID playerId, String channel, String expectedChannel,
                                         boolean channelIsListening) {
         if (playerId == null || channel == null || expectedChannel == null

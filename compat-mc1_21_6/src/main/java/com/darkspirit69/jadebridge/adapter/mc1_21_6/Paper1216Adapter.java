@@ -93,6 +93,56 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
         return "object_name";
     }
 
+    /**
+     * Universal command-tree data for every handshake-era subclass: the per-version
+     * label, live handshake count, wire-pinned provider ids, and the shared legacy
+     * chest GUI. Compiled against each module's own bundle (C8 parity), so the
+     * inventory surface links on every runtime this class executes on.
+     */
+    @Override
+    public com.darkspirit69.jadebridge.universal.EraCommandBridge eraCommandBridge() {
+        return new com.darkspirit69.jadebridge.universal.EraCommandBridge() {
+            @Override
+            public String eraLabel() {
+                return adapterLabel();
+            }
+
+            @Override
+            public int activeSessions() {
+                return handshakes.activeCount();
+            }
+
+            @Override
+            public List<String> blockProviderIds() {
+                return Paper1216Adapter.this.blockProviderIds();
+            }
+
+            @Override
+            public List<String> entityProviderIds() {
+                return Paper1216Adapter.this.entityProviderIds();
+            }
+
+            @Override
+            public boolean openStatusGui(Player player,
+                    com.darkspirit69.jadebridge.universal.StatusModel model) {
+                if (plugin == null || player == null) {
+                    return false;
+                }
+                try {
+                    // Player entity scheduler: Folia-safe on Paper and Folia alike.
+                    player.getScheduler().run(plugin, task -> {
+                        if (player.isOnline()) {
+                            com.darkspirit69.jadebridge.universal.StatusGui.openNow(player, model);
+                        }
+                    }, null);
+                    return true;
+                } catch (RuntimeException | LinkageError e) {
+                    return false;
+                }
+            }
+        };
+    }
+
     @Override
     public void enable(JavaPlugin plugin) {
         this.plugin = plugin;

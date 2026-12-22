@@ -4,45 +4,183 @@
 // Automated offline-mode protocol bot for the wire-validation cells:
 // joins the booted server, speaks the jade:* plugin channels, and byte-asserts
 // the run-book sequence (handshake, block, entity rows, negative controls).
-// Era-parameterised: paper-26.4 speaks the Jade 19/protocol-9 envelope on
-// minecraft-data's pinned 26.4 overlay; paper-1.21.1 speaks the Jade 15.11.1
-// ping-era wire (jade:server_ping_v1 push + Jade15 codecs). Assertions the
-// run-book does not define for an era are skipped with a stated reason.
+// Era-parameterised across the C9 wire matrix: the workflow passes WIRE_ERA
+// (legacy-ping-1/2/3, protocol7, protocol8, protocol9-jade20/jade21/26x),
+// WIRE_CELL (report name) and WIRE_MINECRAFT; every wire expectation below is
+// pinned to that era's codec sources (bootstrap legacy/ + per-module codecs +
+// the run-book table). Assertions the run-book does not define for an era are
+// skipped with a stated reason — never faked.
 // Automated protocol validation; visual rendering not verified.
 
 const fs = require('fs');
 const path = require('path');
 
-const ERAS = {
-  'paper-26.4': {
-    cell: 'paper-26.4',
-    mc: '26.4',
-    protocol: 778,
-    modern: true,
-    jadeProtocol: '9',
-    armTickEnd: true,
-    armPlayerLoaded: true,
-  },
-  'paper-1.21.1': {
-    cell: 'paper-1.21.1',
-    mc: '1.21.1',
-    protocol: 767,
-    modern: false,
-    jadeProtocol: null,
+const ERA_DEFS = {
+  // 1.21.0 / Jade 15.1.5: ping carries config JSON + shearables only (no
+  // provider lists), requests end after the ItemStack (no provider suffix),
+  // responses use given_name / GrowingTime / mob_effects (NBT data codec).
+  'legacy-ping-1': {
+    kind: 'ping',
+    pingFormat: '15_1_5',
+    requestLayout: 'legacy-no-providers',
+    responseEra: '15_1_5',
+    providersAdvertised: false,
+    redstoneAdvertised: false,
+    potionListNbt: true,
     armTickEnd: false,
     armPlayerLoaded: false,
+    jadeProtocol: null,
+    modernNegatives: false,
+  },
+  // 1.21.1 / Jade 15.11.1: ping with provider lists; legacy requests with
+  // provider indices; jade19-family response keys (byte-array streams).
+  'legacy-ping-2': {
+    kind: 'ping',
+    pingFormat: '15',
+    requestLayout: 'legacy',
+    responseEra: 'jade19',
+    providersAdvertised: true,
+    redstoneAdvertised: false,
+    potionListNbt: false,
+    armTickEnd: false,
+    armPlayerLoaded: false,
+    jadeProtocol: null,
+    modernNegatives: false,
+  },
+  // 1.21.3 / Jade 16: primitive config-map ping; requests/responses share
+  // the byte-identical Jade19 implementation (Jade16* extends Jade19*).
+  'legacy-ping-3': {
+    kind: 'ping',
+    pingFormat: '16',
+    requestLayout: 'legacy',
+    responseEra: 'jade19',
+    providersAdvertised: true,
+    redstoneAdvertised: false,
+    potionListNbt: false,
+    armTickEnd: false,
+    armPlayerLoaded: false,
+    jadeProtocol: null,
+    modernNegatives: false,
+  },
+  // 1.21.4-1.21.5 / Jade 17-18: protocol-7 handshake, legacy request layout.
+  'protocol7': {
+    kind: 'handshake',
+    requestLayout: 'legacy',
+    responseEra: 'jade19',
+    providersAdvertised: true,
+    redstoneAdvertised: false,
+    potionListNbt: false,
+    armTickEnd: true,
+    armPlayerLoaded: false,
+    jadeProtocol: '7',
+    modernNegatives: false,
+  },
+  // 1.21.6-1.21.8 / Jade 19: protocol-8 handshake, legacy request layout;
+  // potion timestamps only from 1.21.8 (pinned per cell below).
+  'protocol8': {
+    kind: 'handshake',
+    requestLayout: 'legacy',
+    responseEra: 'jade19',
+    providersAdvertised: true,
+    redstoneAdvertised: false,
+    potionListNbt: false,
+    armTickEnd: true,
+    armPlayerLoaded: true,
+    jadeProtocol: '8',
+    modernNegatives: false,
+  },
+  // 1.21.9-1.21.10 / Jade 20: protocol-9 handshake, modern request layout
+  // (BOOL, hit, ItemStack, CompoundTag, provider indices).
+  'protocol9-jade20': {
+    kind: 'handshake',
+    requestLayout: 'modern',
+    responseEra: 'jade19',
+    providersAdvertised: true,
+    redstoneAdvertised: false,
+    potionListNbt: false,
+    armTickEnd: true,
+    armPlayerLoaded: true,
+    jadeProtocol: '9',
+    modernNegatives: false,
+  },
+  // 1.21.11 / Jade 21: protocol-9 handshake; this server advertises
+  // jade:object_name + minecraft:redstone (Paper12111Adapter).
+  'protocol9-jade21': {
+    kind: 'handshake',
+    requestLayout: 'modern',
+    responseEra: 'jade19',
+    providersAdvertised: true,
+    redstoneAdvertised: true,
+    potionListNbt: false,
+    armTickEnd: true,
+    armPlayerLoaded: true,
+    jadeProtocol: '9',
+    modernNegatives: false,
+  },
+  // 26.x / Jade 21-family on the modern envelope: the only era whose reject
+  // paths answer with bare x/y/z (src/main handlers), and the only era that
+  // runs the pinned Jade client artifact (paper-26.4 cell).
+  'protocol9-26x': {
+    kind: 'handshake',
+    requestLayout: 'modern',
+    responseEra: 'jade19',
+    providersAdvertised: true,
+    redstoneAdvertised: false,
+    potionListNbt: false,
+    armTickEnd: true,
+    armPlayerLoaded: true,
+    jadeProtocol: '9',
+    modernNegatives: true,
   },
 };
+
+// Potion rows: MobEffectInstance network details gain updateTime/addTime
+// from 1.21.8 on (run-book table); pinned per version, never inferred.
+const POTION_TIMESTAMPS = new Set([
+  '1.21.8', '1.21.9', '1.21.10', '1.21.11',
+  '26.1.2', '26.2', '26.3', '26.4', '26.4.1',
+]);
+
 const CELL = process.env.WIRE_CELL || 'paper-26.4';
-const ERA = ERAS[CELL];
-if (!ERA) {
-  process.stderr.write(`[wire-bot] unknown WIRE_CELL ${CELL}\n`);
+const WIRE_ERA = process.env.WIRE_ERA || (CELL === 'paper-1.21.1' ? 'legacy-ping-2' : 'protocol9-26x');
+const WIRE_MINECRAFT = process.env.WIRE_MINECRAFT
+  || (CELL === 'paper-1.21.1' ? '1.21.1' : '26.4');
+// Data-version alias: some server versions share a protocol with a pinned
+// data version (1.21.7 = 772 = 1.21.8; 26.1.2 = 775 = 26.1 — protocol ids
+// pinned from PrismarineJS/minecraft-data issues #1026/#1174 and PR #1069).
+const WIRE_DATA_VERSION = process.env.WIRE_DATA_VERSION || WIRE_MINECRAFT;
+const WIRE_FAMILY = process.env.WIRE_FAMILY || 'PAPER';
+// Cells whose protocol has NO pinned minecraft-data anywhere (open
+// PrismarineJS issues: 26.2 = 776 #1197, 26.3 = 777 #1299, 26.4.1 = 779
+// #1363) run status-ping only and skip the session with a stated reason.
+const WIRE_STATUS_ONLY = process.env.WIRE_STATUS_ONLY === '1';
+const WIRE_PROTOCOL = Number(process.env.WIRE_PROTOCOL || 0);
+const ERA_DEF = ERA_DEFS[WIRE_ERA];
+if (!ERA_DEF) {
+  process.stderr.write(`[wire-bot] unknown WIRE_ERA ${WIRE_ERA}\n`);
   process.exit(2);
 }
+if (WIRE_STATUS_ONLY && !(WIRE_PROTOCOL > 0)) {
+  process.stderr.write('[wire-bot] status-only cell requires WIRE_PROTOCOL\n');
+  process.exit(2);
+}
+const ERA = {
+  ...ERA_DEF,
+  cell: CELL,
+  mc: WIRE_DATA_VERSION, // minecraft-data lookups resolve against this
+  serverMc: WIRE_MINECRAFT,
+  family: WIRE_FAMILY,
+  statusOnly: WIRE_STATUS_ONLY,
+  pinnedProtocol: WIRE_PROTOCOL,
+  potionTimestamps: POTION_TIMESTAMPS.has(WIRE_MINECRAFT),
+};
+const FOLIA = WIRE_FAMILY === 'FOLIA';
 
-if (ERA.modern) {
-  const { install264 } = require('./setup-data');
-  install264();
+// 26.x targets predate the published minecraft-data package: wire the pinned
+// overlay entry in (no-op when the version already resolves natively).
+if (!ERA.statusOnly && ERA.mc.startsWith('26.')) {
+  const { installPinned } = require('./setup-data');
+  installPinned(ERA.mc);
 }
 
 const mc = require('minecraft-protocol');
@@ -53,7 +191,6 @@ const PORT = Number(process.env.WIRE_PORT || 25565);
 const RCON_PORT = Number(process.env.WIRE_RCON_PORT || 25575);
 const RCON_PASSWORD = process.env.WIRE_RCON_PASSWORD || 'wirebot';
 const USERNAME = process.env.WIRE_USERNAME || 'WireBot';
-const DATA_PROTOCOL = ERA.protocol; // pinned data protocol for this era's cell
 const JADE_PROTOCOL = process.env.WIRE_JADE_PROTOCOL || ERA.jadeProtocol || '';
 const OUT_DIR = process.env.SMOKE_OUTPUT_DIR || process.cwd();
 const WATCHDOG_MS = Number(process.env.WIRE_WATCHDOG_MS || 420000);
@@ -270,14 +407,15 @@ function waitForPayload(client, channel, timeoutMs) {
 }
 
 async function doHandshake(client) {
-  if (ERA.modern) {
+  const waitMs = FOLIA ? 30000 : 20000;
+  if (ERA.kind === 'handshake') {
     // Register the channels the server may reply on, then send the client
-    // handshake exactly as Jade's ClientHandshakePacket does (Utf "9").
+    // handshake exactly as Jade's ClientHandshakePacket does (Utf protocol).
     client.write('custom_payload', {
       channel: 'minecraft:register',
       data: Buffer.from('jade:server_handshake\0jade:receive_data', 'utf8'),
     });
-    const replyPromise = waitForPayload(client, 'jade:server_handshake', 20000);
+    const replyPromise = waitForPayload(client, 'jade:server_handshake', waitMs);
     client.write('custom_payload', {
       channel: 'jade:client_handshake',
       data: lib.clientHandshakeBody(JADE_PROTOCOL),
@@ -286,21 +424,24 @@ async function doHandshake(client) {
     const parsed = lib.parseServerHandshake(reply);
     return { reply, parsed, kind: 'client_handshake' };
   }
-  // Jade 15.11.1 ping era: the client only registers the channels; the server
-  // pushes jade:server_ping_v1 (serverConfig, shearables, provider ids).
+  // Ping eras: the client only registers the channels; the server pushes
+  // jade:server_ping_v1 (era-specific payload, parsed per pingFormat).
   client.write('custom_payload', {
     channel: 'minecraft:register',
     data: Buffer.from('jade:server_ping_v1\0jade:receive_data', 'utf8'),
   });
-  const reply = await waitForPayload(client, 'jade:server_ping_v1', 20000);
-  const parsed = lib.parseServerPing(reply);
+  const reply = await waitForPayload(client, 'jade:server_ping_v1', waitMs);
+  let parsed;
+  if (ERA.pingFormat === '15_1_5') parsed = lib.parseServerPing15_1_5(reply);
+  else if (ERA.pingFormat === '16') parsed = lib.parseServerPing16(reply);
+  else parsed = lib.parseServerPing(reply);
   return { reply, parsed, kind: 'server_ping_v1' };
 }
 
 function handshakeLabel(hs) {
   return hs.kind === 'server_ping_v1'
-    ? 'jade:server_ping_v1 push after channel register'
-    : 'jade:client_handshake → jade:server_handshake';
+    ? `jade:server_ping_v1 push after channel register (ping format ${ERA.pingFormat})`
+    : `jade:client_handshake \u2192 jade:server_handshake (protocol ${JADE_PROTOCOL})`;
 }
 
 function spawnTracker(client) {
@@ -335,20 +476,32 @@ function chestBlockStateId() {
 }
 
 async function requestBlock(client, x, y, z, providerIds) {
-  const payload = ERA.modern
-    ? lib.buildBlockRequest(lib.encodeBlockHit(x, y, z), lib.emptyCompoundTag(), providerIds)
-    : lib.buildLegacyBlockRequest(lib.encodeLegacyBlockHit(x, y, z), chestBlockStateId(), providerIds);
-  const replyPromise = waitForPayload(client, 'jade:receive_data', 20000);
+  const waitMs = FOLIA ? 30000 : 20000;
+  let payload;
+  if (ERA.requestLayout === 'modern') {
+    payload = lib.buildBlockRequest(lib.encodeBlockHit(x, y, z), lib.emptyCompoundTag(), providerIds);
+  } else if (ERA.requestLayout === 'legacy-no-providers') {
+    payload = lib.buildLegacyBlockRequestNoProviders(lib.encodeLegacyBlockHit(x, y, z), chestBlockStateId());
+  } else {
+    payload = lib.buildLegacyBlockRequest(lib.encodeLegacyBlockHit(x, y, z), chestBlockStateId(), providerIds);
+  }
+  const replyPromise = waitForPayload(client, 'jade:receive_data', waitMs);
   client.write('custom_payload', { channel: 'jade:request_block', data: payload });
   const reply = await replyPromise;
   return { payload, reply, nbt: lib.readNetworkNbt(reply) };
 }
 
 async function requestEntity(client, entityId, hitVec, providerIds) {
-  const payload = ERA.modern
-    ? lib.buildEntityRequest(entityId, hitVec, lib.emptyCompoundTag(), providerIds)
-    : lib.buildLegacyEntityRequest(entityId, hitVec, providerIds);
-  const replyPromise = waitForPayload(client, 'jade:receive_data', 20000);
+  const waitMs = FOLIA ? 30000 : 20000;
+  let payload;
+  if (ERA.requestLayout === 'modern') {
+    payload = lib.buildEntityRequest(entityId, hitVec, lib.emptyCompoundTag(), providerIds);
+  } else if (ERA.requestLayout === 'legacy-no-providers') {
+    payload = lib.buildLegacyEntityRequestNoProviders(entityId, hitVec);
+  } else {
+    payload = lib.buildLegacyEntityRequest(entityId, hitVec, providerIds);
+  }
+  const replyPromise = waitForPayload(client, 'jade:receive_data', waitMs);
   client.write('custom_payload', { channel: 'jade:request_entity', data: payload });
   const reply = await replyPromise;
   return { payload, reply, nbt: lib.readNetworkNbt(reply) };
@@ -419,39 +572,84 @@ async function waitForChunkUnload(rcon, pos, timeoutMs) {
 
 // Assertions this cell does not run, with the era reason (never faked).
 function skippedAssertions() {
-  if (ERA.modern) return [];
-  return [
-    {
+  if (ERA.statusOnly) {
+    const reason = `no pinned minecraft-data exists for ${ERA.serverMc} protocol `
+      + `${ERA.pinnedProtocol} (PrismarineJS/minecraft-data support issue still open); `
+      + 'the session assertions cannot run without protocol tables — status pin only, never faked';
+    return [
+      'handshake', 'block_request', 'entity_growth', 'entity_potion',
+      'negative_out_of_range', 'negative_unloaded_chunk', 'negative_rejoin',
+      'item_storage_row', 'modern_handshake_envelope', 'tick_end_player_loaded',
+      'jade_client_artifact', 'handshake_provider_set',
+    ].map((id) => ({ id, reason }));
+  }
+  const skips = [];
+  if (!ERA.providersAdvertised) {
+    skips.push({
+      id: 'handshake_provider_set',
+      reason: 'the 1.21.0 Jade 15.1.5 ping carries only config JSON and shearable '
+        + 'ids \u2014 this wire has no provider-id lists to assert '
+        + '(Jade15_1_5ServerPingCodec)',
+    });
+  }
+  if (ERA.kind === 'ping') {
+    skips.push({
       id: 'negative_out_of_range',
-      reason: 'the legacy 1.21.1 adapter drops rejected requests with no reply; '
-        + 'the bare x/y/z reject response is a 26.4-era src/main behavior, so '
-        + 'awaiting one here would only time out',
-    },
-    {
+      reason: 'the ping-era adapters drop rejected requests with no reply; the bare '
+        + 'x/y/z reject response is a 26.x src/main behavior, so awaiting one here '
+        + 'would only time out',
+    });
+    skips.push({
       id: 'negative_unloaded_chunk',
-      reason: 'same silent-drop reject path as negative_out_of_range on the legacy adapter',
-    },
-    {
+      reason: 'same silent-drop reject path as negative_out_of_range on the ping-era adapter',
+    });
+    skips.push({
       id: 'item_storage_row',
-      reason: 'run-book 1.21.1 row advertises byte-array stream providers only '
-        + '(jade:object_name, minecraft:mob_growth, minecraft:potion_effects)',
-    },
-    {
+      reason: `run-book ${ERA.serverMc} row advertises this era's provider set only `
+        + '(no item_storage provider on the ping wire)',
+    });
+    skips.push({
       id: 'modern_handshake_envelope',
-      reason: 'this era announces over jade:server_ping_v1 (Jade 15.11.1), '
+      reason: `this era announces over jade:server_ping_v1 (ping format ${ERA.pingFormat}), `
         + 'not jade:client_handshake/jade:server_handshake',
-    },
-    {
+    });
+    skips.push({
       id: 'tick_end_player_loaded',
-      reason: 'tick_end and player_loaded do not exist in the 1.21.1 protocol '
-        + 'tables (minecraft-data packet maps); the vanilla 1.21.1 client never sends them',
-    },
-    {
+      reason: 'ping-era cells run the 15.x/16 client path; tick_end and player_loaded '
+        + 'are armed only on handshake-era cells',
+    });
+  } else if (!ERA.modernNegatives) {
+    skips.push({
+      id: 'negative_out_of_range',
+      reason: 'the Jade 17-21 adapters drop rejected requests with no reply; the bare '
+        + 'x/y/z reject response is a 26.x src/main behavior, so awaiting one here '
+        + 'would only time out',
+    });
+    skips.push({
+      id: 'negative_unloaded_chunk',
+      reason: 'same silent-drop reject path as negative_out_of_range on this era\'s adapter',
+    });
+    skips.push({
+      id: 'item_storage_row',
+      reason: `run-book ${ERA.serverMc} row advertises this era's provider set only `
+        + '(jade:object_name block; minecraft:mob_growth/minecraft:potion_effects entity'
+        + (ERA.redstoneAdvertised ? '; minecraft:redstone block' : '') + ')',
+    });
+  } else {
+    skips.push({
+      id: 'item_storage_row',
+      reason: 'this matrix advertises no item_storage provider on any era; the run-book '
+        + 'row exists only for the client-artifact path',
+    });
+  }
+  if (ERA.cell !== 'paper-26.4') {
+    skips.push({
       id: 'jade_client_artifact',
       reason: 'protocol-bot cell only; the pinned Jade client artifact applies '
         + 'to the paper-26.4 cell',
-    },
-  ];
+    });
+  }
+  return skips;
 }
 
 function writeResults(extra) {
@@ -497,11 +695,11 @@ function toMarkdown(report) {
 
 // --- core run -------------------------------------------------------------
 
-async function statusWithRetry() {
+async function statusWithRetry(declaredProtocol) {
   let lastErr;
   for (let i = 0; i < 3; i++) {
     try {
-      return await lib.statusPing(HOST, PORT, 10000, DATA_PROTOCOL);
+      return await lib.statusPing(HOST, PORT, 10000, declaredProtocol);
     } catch (err) {
       lastErr = err;
       await sleep(1000);
@@ -518,7 +716,7 @@ async function statusWithRetry() {
 // Wire layout of one potion-effects row: count, VarInt effect/amplifier/
 // duration, ambient/particles/icon bytes, hidden-effect byte; the 26.4 era
 // appends two i64 timestamps that the 1.21.1 ping-era row does not carry.
-function readPotionRow(bytes, modern) {
+function readPotionRow(bytes, timestamps) {
   let pos = 0;
   const countRead = lib.readVarInt(bytes, pos);
   pos = countRead.offset;
@@ -536,7 +734,7 @@ function readPotionRow(bytes, modern) {
   if (hiddenPresent !== 0) return { ok: false, detail: 'unexpected hidden effect present' };
   let updateTime = null;
   let addTime = null;
-  if (modern) {
+  if (timestamps) {
     updateTime = bytes.readBigInt64BE(pos);
     pos += 8;
     addTime = bytes.readBigInt64BE(pos);
@@ -561,7 +759,7 @@ function readPotionRow(bytes, modern) {
 
 // Fixture expectations: the Speed row at amplifier 0 with a sane remaining
 // duration and the display flags set.
-function checkPotionRow(row, speedId, modern) {
+function checkPotionRow(row, speedId, timestamps) {
   const problems = [];
   if (row.effectId !== speedId) problems.push(`effect id ${row.effectId} != speed ${speedId}`);
   if (row.amplifier !== 0) problems.push(`amplifier ${row.amplifier} != 0`);
@@ -569,16 +767,16 @@ function checkPotionRow(row, speedId, modern) {
   if (row.ambient !== 0) problems.push('ambient flag set');
   if (row.particles === 0) problems.push('showParticles clear');
   if (row.icon === 0) problems.push('showIcon clear');
-  if (modern && row.updateTime === 0n) problems.push('updateTime is zero');
-  if (modern && row.addTime === 0n) problems.push('addTime is zero');
+  if (timestamps && row.updateTime === 0n) problems.push('updateTime is zero');
+  if (timestamps && row.addTime === 0n) problems.push('addTime is zero');
   return problems;
 }
 
-function decodePotionRow(bytes, speedId, modern) {
+function decodePotionRow(bytes, speedId, timestamps) {
   try {
-    const row = readPotionRow(bytes, modern);
+    const row = readPotionRow(bytes, timestamps);
     if (!row.ok) return row;
-    const problems = checkPotionRow(row, speedId, modern);
+    const problems = checkPotionRow(row, speedId, timestamps);
     if (problems.length > 0) return { ok: false, detail: problems.join('; ') };
     const n = (value) => (value === null ? 'n/a (era has no timestamps)' : value.toString());
     return {
@@ -600,7 +798,7 @@ function decodePotionRow(bytes, speedId, modern) {
 // registries.json; minecraft-data 3.120.0 ships none for 1.21.1, so that era
 // reads the loader's effect/entity index instead (Speed = 0, cow = 22).
 function resolveEraIds(mcData) {
-  if (ERA.modern) {
+  if (hasPinnedRegistries()) {
     const registries = loadPinnedRegistries();
     const speedId = registryId(registries, 'minecraft:mob_effect', 'minecraft:speed');
     const cowType = registryId(registries, 'minecraft:entity_type', 'minecraft:cow');
@@ -619,17 +817,32 @@ function resolveEraIds(mcData) {
 }
 
 async function run() {
+  if (ERA.statusOnly) {
+    // No pinned minecraft-data exists for this protocol anywhere (see the
+    // era comment in the workflow). Prove the server speaks the pinned
+    // protocol over the status handshake, then skip the session honestly.
+    const status = await statusWithRetry(ERA.pinnedProtocol);
+    const serverProtocol = status.version && status.version.protocol;
+    assert(serverProtocol === ERA.pinnedProtocol, 'protocol_pin', 'server status protocol',
+      `server reports protocol ${serverProtocol}, pinned ${ERA.pinnedProtocol}; STOP — mismatched wire data`);
+    record('protocol_pin', 'server status protocol', 'pass',
+      `server ${ERA.serverMc} speaks protocol ${ERA.pinnedProtocol} `
+      + '(protocol id pinned from PrismarineJS/minecraft-data issue for this version)',
+      null);
+    return { status: 'skipped' };
+  }
   const mcData = require('minecraft-data')(ERA.mc);
   assert(!!mcData, 'data_pin', `pinned ${ERA.mc} data resolves`,
     `require("minecraft-data")("${ERA.mc}") returned null`
-    + (ERA.modern ? ' — overlay the pinned data first' : ' — minecraft-data lacks this version'));
-  assert(mcData.version.version === DATA_PROTOCOL, 'data_pin', 'pinned data protocol',
-    `pinned data protocol ${mcData.version.version} != expected ${DATA_PROTOCOL}`);
+    + (ERA.mc.startsWith('26.') ? ' — overlay the pinned data first' : ' — minecraft-data lacks this version'));
+  // Single source of truth: the pinned dataset's own protocol number (the
+  // era table no longer hardcodes protocol ids).
+  const DATA_PROTOCOL = mcData.version.version;
 
   const { speedId, cowType } = resolveEraIds(mcData);
-  log(`pinned data protocol ${mcData.version.version}; speed=${speedId}; cow=${cowType}`);
+  log(`pinned data protocol ${DATA_PROTOCOL}; speed=${speedId}; cow=${cowType}`);
 
-  const status = await statusWithRetry();
+  const status = await statusWithRetry(DATA_PROTOCOL);
   const serverProtocol = status.version && status.version.protocol;
   assert(serverProtocol === DATA_PROTOCOL, 'protocol_pin', 'server status protocol',
     `server reports protocol ${serverProtocol}, pinned ${ERA.mc} data expects ${DATA_PROTOCOL}; STOP — mismatched wire data`);
@@ -645,8 +858,15 @@ async function run() {
   await rcon.connect(10000);
   const fixtures = await setupFixtures(rcon, position);
   log(`fixtures: chest ${JSON.stringify(fixtures.chest)}, cow ${JSON.stringify(fixtures.cow)}`);
+  // Folia schedules console commands onto owning regions: give the fixture
+  // region extra time to settle before asserting on its entities.
+  if (FOLIA) {
+    log('folia: extra settle time after RCON fixture commands');
+    await sleep(5000);
+  }
 
-  const cowSpawn = await awaitCowAt(spawns, cowType, fixtures.cow.x, fixtures.cow.z, 20000);
+  const cowSpawn = await awaitCowAt(spawns, cowType, fixtures.cow.x, fixtures.cow.z,
+    FOLIA ? 45000 : 20000);
   log(`cow entity id ${cowSpawn.entityId} at ${cowSpawn.x}, ${cowSpawn.y}, ${cowSpawn.z}`);
   // data get entity takes a name/UUID/selector, not a numeric entity id.
   const cowAge = await rcon.command(
@@ -659,23 +879,37 @@ async function run() {
   const hs = await doHandshake(client);
   const blockUids = hs.parsed.blockProviderIds;
   const entityUids = hs.parsed.entityProviderIds;
-  assert(blockUids.includes('jade:object_name'), 'handshake', 'server handshake provider set',
-    `block providers missing jade:object_name: ${JSON.stringify(blockUids)}`, hs.reply);
-  assert(entityUids.includes('minecraft:mob_growth') && entityUids.includes('minecraft:potion_effects'),
-    'handshake', 'server handshake provider set',
-    `entity providers missing growth/potion: ${JSON.stringify(entityUids)}`, hs.reply);
+  if (ERA.providersAdvertised) {
+    assert(blockUids.includes('jade:object_name'), 'handshake', 'server handshake provider set',
+      `block providers missing jade:object_name: ${JSON.stringify(blockUids)}`, hs.reply);
+    assert(entityUids.includes('minecraft:mob_growth') && entityUids.includes('minecraft:potion_effects'),
+      'handshake', 'server handshake provider set',
+      `entity providers missing growth/potion: ${JSON.stringify(entityUids)}`, hs.reply);
+    if (ERA.redstoneAdvertised) {
+      assert(blockUids.includes('minecraft:redstone'), 'handshake', 'server handshake provider set',
+        `block providers missing minecraft:redstone: ${JSON.stringify(blockUids)}`, hs.reply);
+    }
+  }
   record('handshake', handshakeLabel(hs), 'pass',
-    `${ERA.modern ? `protocol ${JADE_PROTOCOL} accepted` : 'server_ping_v1 pushed after channel register'}; `
+    `${ERA.kind === 'handshake' ? `protocol ${JADE_PROTOCOL} accepted` : 'server_ping_v1 pushed after channel register'}; `
     + `${hs.parsed.config.length} config entries; `
-    + `${hs.parsed.shearables.length} shearable blocks; ${blockUids.length} block / ${entityUids.length} entity providers`,
+    + `${hs.parsed.shearables.length} shearable blocks; ${blockUids.length} block / ${entityUids.length} entity providers`
+    + (ERA.redstoneAdvertised ? '; minecraft:redstone advertised (Paper12111Adapter)' : ''),
     hs.reply);
 
-  const objectNameId = lib.providerIdList(blockUids, ['jade:object_name'])[0];
-  const growthId = lib.providerIdList(entityUids, ['minecraft:mob_growth'])[0];
-  const potionId = lib.providerIdList(entityUids, ['minecraft:potion_effects'])[0];
+  // Provider indices only exist on eras that advertise provider lists; the
+  // 1.21.0 wire carries none and its request layout has no index suffix.
+  const objectNameId = ERA.providersAdvertised
+    ? lib.providerIdList(blockUids, ['jade:object_name'])[0] : null;
+  const growthId = ERA.providersAdvertised
+    ? lib.providerIdList(entityUids, ['minecraft:mob_growth'])[0] : null;
+  const potionId = ERA.providersAdvertised
+    ? lib.providerIdList(entityUids, ['minecraft:potion_effects'])[0] : null;
+  const objectNameIds = objectNameId === null ? [] : [objectNameId];
+  const growthPotionIds = objectNameId === null ? [] : [growthId, potionId];
 
   // 2) Block request on the renamed Quarry Chest
-  const blockRes = await requestBlock(client, fixtures.chest.x, fixtures.chest.y, fixtures.chest.z, [objectNameId]);
+  const blockRes = await requestBlock(client, fixtures.chest.x, fixtures.chest.y, fixtures.chest.z, objectNameIds);
   const bx = intTag(blockRes.nbt, 'x');
   const by = intTag(blockRes.nbt, 'y');
   const bz = intTag(blockRes.nbt, 'z');
@@ -683,51 +917,100 @@ async function run() {
     'block_request', 'block request response position',
     `expected ${fixtures.chest.x},${fixtures.chest.y},${fixtures.chest.z} got ${bx},${by},${bz}`,
     blockRes.reply);
-  const nameBytes = byteArrayTag(blockRes.nbt, 'jade:object_name');
-  assert(!!nameBytes, 'block_request', 'jade:object_name row present',
-    `response keys: ${JSON.stringify(Object.keys(blockRes.nbt.value))}`, blockRes.reply);
-  assert(nameBytes.includes(Buffer.from('Quarry Chest', 'utf8')),
-    'block_request', 'custom-name field bytes',
-    `object_name payload ${hex(nameBytes)} does not contain "Quarry Chest"`, blockRes.reply);
-  record('block_request', 'renamed Quarry Chest block row', 'pass',
-    `x/y/z=${bx},${by},${bz}; jade:object_name=${nameBytes.length} bytes containing "Quarry Chest"`,
-    blockRes.reply);
+  if (ERA.responseEra === '15_1_5') {
+    // 1.21.0: top-level given_name tag (Jade15_1_5ResponseCodec), not a
+    // byte-array provider row; assert presence + raw bytes contain the name.
+    const givenName = blockRes.nbt.value && blockRes.nbt.value.given_name;
+    assert(!!givenName, 'block_request', 'given_name row present',
+      `response keys: ${JSON.stringify(Object.keys((blockRes.nbt.value || {})))}`, blockRes.reply);
+    assert(blockRes.reply.includes(Buffer.from('Quarry Chest', 'utf8')),
+      'block_request', 'custom-name bytes in reply',
+      `reply ${hex(blockRes.reply).slice(0, 240)} does not contain "Quarry Chest"`, blockRes.reply);
+    record('block_request', 'renamed Quarry Chest block row',
+      'pass',
+      `x/y/z=${bx},${by},${bz}; given_name tag type=${givenName.type} contains "Quarry Chest"`,
+      blockRes.reply);
+  } else {
+    const nameBytes = byteArrayTag(blockRes.nbt, 'jade:object_name');
+    assert(!!nameBytes, 'block_request', 'jade:object_name row present',
+      `response keys: ${JSON.stringify(Object.keys(blockRes.nbt.value))}`, blockRes.reply);
+    assert(nameBytes.includes(Buffer.from('Quarry Chest', 'utf8')),
+      'block_request', 'custom-name field bytes',
+      `object_name payload ${hex(nameBytes)} does not contain "Quarry Chest"`, blockRes.reply);
+    record('block_request', 'renamed Quarry Chest block row', 'pass',
+      `x/y/z=${bx},${by},${bz}; jade:object_name=${nameBytes.length} bytes containing "Quarry Chest"`,
+      blockRes.reply);
+  }
 
   // 3) Entity request: growth row + potion-effect row
   const cowPos = { x: cowSpawn.x, y: cowSpawn.y, z: cowSpawn.z };
   const entRes = await requestEntity(client, cowSpawn.entityId,
-    [cowPos.x, cowPos.y + 0.5, cowPos.z], [growthId, potionId]);
+    [cowPos.x, cowPos.y + 0.5, cowPos.z], growthPotionIds);
   const respEntityId = intTag(entRes.nbt, 'EntityId');
   assert(respEntityId === cowSpawn.entityId, 'entity_growth', 'EntityId echo',
     `expected ${cowSpawn.entityId} got ${respEntityId}`, entRes.reply);
 
-  const growthBytes = byteArrayTag(entRes.nbt, 'minecraft:mob_growth');
-  assert(!!growthBytes, 'entity_growth', 'minecraft:mob_growth row present',
-    `response keys: ${JSON.stringify(Object.keys(entRes.nbt.value))}`, entRes.reply);
-  const growthRead = lib.readVarInt(growthBytes, 0);
-  assert(growthRead.offset === growthBytes.length && growthRead.value >= 900 && growthRead.value <= 1210,
-    'entity_growth', 'growth ticks value',
-    `expected single VarInt in [900,1210], got ${growthRead.value} (${growthBytes.length} bytes)`,
-    entRes.reply);
+  if (ERA.responseEra === '15_1_5') {
+    // 1.21.0: GrowingTime int + mob_effects NBT data-codec list
+    // (MobEffectInstance.CODEC.listOf — not the byte-array provider stream).
+    const growing = intTag(entRes.nbt, 'GrowingTime');
+    assert(typeof growing === 'number' && growing >= 900 && growing <= 1210,
+      'entity_growth', 'GrowingTime value',
+      `expected int in [900,1210], got ${growing}`, entRes.reply);
+    const mobEffects = entRes.nbt.value && entRes.nbt.value.mob_effects;
+    assert(!!mobEffects && mobEffects.type === lib.NBT.LIST,
+      'entity_potion', 'mob_effects list present',
+      `response keys: ${JSON.stringify(Object.keys(entRes.nbt.value || {}))}`, entRes.reply);
+    const effectEntries = mobEffects.value || [];
+    const speedEntry = effectEntries.find((e) => e.effect && e.effect.value === 'minecraft:speed');
+    assert(!!speedEntry, 'entity_potion', 'speed entry in mob_effects',
+      `list entries: ${JSON.stringify(effectEntries.map((e) => e.effect && e.effect.value))}`, entRes.reply);
+    const amp = speedEntry.amplifier && speedEntry.amplifier.value;
+    const dur = speedEntry.duration && speedEntry.duration.value;
+    const ambient = speedEntry.ambient && speedEntry.ambient.value;
+    const showParticles = speedEntry.showParticles && speedEntry.showParticles.value;
+    const showIcon = speedEntry.showIcon && speedEntry.showIcon.value;
+    assert(amp === 0 && dur >= 300 && dur <= 650 && ambient === 0
+      && showParticles !== 0 && showIcon !== 0,
+      'entity_potion', 'speed entry fields',
+      `amplifier=${amp} duration=${dur} ambient=${ambient} showParticles=${showParticles} showIcon=${showIcon}`,
+      entRes.reply);
+    record('entity_growth', 'baby-cow growth row', 'pass',
+      `EntityId=${respEntityId}; GrowingTime=${growing} ticks (Age:-1200 command)`,
+      entRes.reply);
+    record('entity_potion', 'visible potion-effect row', 'pass',
+      `mob_effects list size=${effectEntries.length}; speed amplifier=${amp}; duration=${dur} ticks; `
+      + 'ambient=0; showParticles/showIcon set (1.21.0 MobEffectInstance.CODEC data format)',
+      entRes.reply);
+  } else {
+    const growthBytes = byteArrayTag(entRes.nbt, 'minecraft:mob_growth');
+    assert(!!growthBytes, 'entity_growth', 'minecraft:mob_growth row present',
+      `response keys: ${JSON.stringify(Object.keys(entRes.nbt.value))}`, entRes.reply);
+    const growthRead = lib.readVarInt(growthBytes, 0);
+    assert(growthRead.offset === growthBytes.length && growthRead.value >= 900 && growthRead.value <= 1210,
+      'entity_growth', 'growth ticks value',
+      `expected single VarInt in [900,1210], got ${growthRead.value} (${growthBytes.length} bytes)`, entRes.reply);
 
-  const potionBytes = byteArrayTag(entRes.nbt, 'minecraft:potion_effects');
-  assert(!!potionBytes, 'entity_potion', 'minecraft:potion_effects row present',
-    `response keys: ${JSON.stringify(Object.keys(entRes.nbt.value))}`, entRes.reply);
-  const potion = decodePotionRow(potionBytes, speedId, ERA.modern);
-  assert(potion.ok, 'entity_potion', 'potion-effect row structure', potion.detail, entRes.reply);
-  record('entity_growth', 'baby-cow growth row', 'pass',
-    `EntityId=${respEntityId}; mob_growth VarInt=${growthRead.value} ticks (Age:-1200 command)`,
-    entRes.reply);
-  record('entity_potion', 'visible potion-effect row', 'pass',
-    `count=${potion.count}; effect id ${potion.effectId} == speed ${speedId}; `
-    + `amplifier=${potion.amplifier}; duration=${potion.duration} ticks; updateTime=${potion.updateTime}; addTime=${potion.addTime}`,
-    entRes.reply);
+    const potionBytes = byteArrayTag(entRes.nbt, 'minecraft:potion_effects');
+    assert(!!potionBytes, 'entity_potion', 'minecraft:potion_effects row present',
+      `response keys: ${JSON.stringify(Object.keys(entRes.nbt.value))}`, entRes.reply);
+    const potion = decodePotionRow(potionBytes, speedId, ERA.potionTimestamps);
+    assert(potion.ok, 'entity_potion', 'potion-effect row structure', potion.detail, entRes.reply);
+    record('entity_growth', 'baby-cow growth row', 'pass',
+      `EntityId=${respEntityId}; mob_growth VarInt=${growthRead.value} ticks (Age:-1200 command)`,
+      entRes.reply);
+    record('entity_potion', 'visible potion-effect row', 'pass',
+      `count=${potion.count}; effect id ${potion.effectId} == speed ${speedId}; `
+      + `amplifier=${potion.amplifier}; duration=${potion.duration} ticks; updateTime=${potion.updateTime}; addTime=${potion.addTime}`
+      + ` (timestamps ${ERA.potionTimestamps ? 'present' : 'absent'} for ${ERA.serverMc} per run-book)`,
+      entRes.reply);
+  }
 
-  // 4a/4b run on the 26.4 cell only: the legacy 1.21.1 adapter answers a
-  // rejected request with silence (fail-closed drop), while the 26.4 src/main
-  // handler replies bare x/y/z — see skippedAssertions() for the stated era
-  // reason; the legacy cell never waits on a reply that cannot arrive.
-  if (ERA.modern) {
+  // 4a/4b run on 26.x only: the Jade 17-21 adapters answer a rejected
+  // request with silence (fail-closed drop), while the 26.x src/main handler
+  // replies bare x/y/z — see skippedAssertions() for the stated era reason;
+  // other eras never wait on a reply that cannot arrive.
+  if (ERA.modernNegatives) {
     // 4a) Negative control: out-of-range target (loaded chunk, beyond reach)
     const farX = fixtures.chest.x + 16;
     const neg1 = await requestBlock(client, farX, fixtures.chest.y, fixtures.chest.z, [objectNameId]);
@@ -742,9 +1025,10 @@ async function run() {
 
     // 4b) Negative control: unloaded chunk — server must not force-load it
     await rcon.command(`tp ${USERNAME} ${fixtures.chest.x + 512} ${fixtures.chest.y} ${fixtures.chest.z}`);
-    const unloaded = await waitForChunkUnload(rcon, fixtures.chest, 180000);
+    const unloadTimeout = FOLIA ? 240000 : 180000;
+    const unloaded = await waitForChunkUnload(rcon, fixtures.chest, unloadTimeout);
     assert(unloaded, 'negative_unloaded_chunk', 'chunk unload observed',
-      'chest chunk still loaded 180s after teleporting the player away');
+      `chest chunk still loaded ${unloadTimeout / 1000}s after teleporting the player away`);
     const neg2 = await requestBlock(client, fixtures.chest.x, fixtures.chest.y, fixtures.chest.z, [objectNameId]);
     const neg2Keys = Object.keys(neg2.nbt.value).sort();
     assert(JSON.stringify(neg2Keys) === JSON.stringify(['x', 'y', 'z']),
@@ -764,13 +1048,15 @@ async function run() {
   // must be a clean session, not a walk-back — walking is out of scope).
   await rcon.command(`tp ${USERNAME} ${position.x} ${position.y} ${position.z}`);
   client.end('wire-bot rejoin test');
-  await sleep(1500);
+  await sleep(FOLIA ? 3500 : 1500);
   session = await connect(USERNAME);
   client = session.client;
   const rejoinPos = await session.positionPromise;
   const hs2 = await doHandshake(client);
-  assert(hs2.parsed.blockProviderIds.includes('jade:object_name'), 'negative_rejoin', 'fresh-session handshake',
-    `rejoin handshake providers: ${JSON.stringify(hs2.parsed.blockProviderIds)}`, hs2.reply);
+  if (ERA.providersAdvertised) {
+    assert(hs2.parsed.blockProviderIds.includes('jade:object_name'), 'negative_rejoin', 'fresh-session handshake',
+      `rejoin handshake providers: ${JSON.stringify(hs2.parsed.blockProviderIds)}`, hs2.reply);
+  }
   const distToChest = Math.hypot(
     rejoinPos.x - (fixtures.chest.x + 0.5),
     rejoinPos.y - (fixtures.chest.y + 0.5),
@@ -779,12 +1065,21 @@ async function run() {
   assert(distToChest < 6, 'negative_rejoin', 'rejoin position in reach of fixture',
     `rejoin at ${rejoinPos.x.toFixed(1)},${rejoinPos.y.toFixed(1)},${rejoinPos.z.toFixed(1)}; `
     + `chest ${distToChest.toFixed(1)} blocks away`);
-  const objectNameId2 = lib.providerIdList(hs2.parsed.blockProviderIds, ['jade:object_name'])[0];
-  const rejoinRes = await requestBlock(client, fixtures.chest.x, fixtures.chest.y, fixtures.chest.z, [objectNameId2]);
-  const rejoinName = byteArrayTag(rejoinRes.nbt, 'jade:object_name');
-  assert(!!rejoinName && rejoinName.includes(Buffer.from('Quarry Chest', 'utf8')),
-    'negative_rejoin', 'fresh session full response',
-    `rejoin block response keys: ${JSON.stringify(Object.keys(rejoinRes.nbt.value))}`, rejoinRes.reply);
+  const objectNameId2 = ERA.providersAdvertised
+    ? lib.providerIdList(hs2.parsed.blockProviderIds, ['jade:object_name'])[0] : null;
+  const rejoinRes = await requestBlock(client, fixtures.chest.x, fixtures.chest.y, fixtures.chest.z,
+    objectNameId2 === null ? [] : [objectNameId2]);
+  if (ERA.responseEra === '15_1_5') {
+    const rejoinGiven = rejoinRes.nbt.value && rejoinRes.nbt.value.given_name;
+    assert(!!rejoinGiven && rejoinRes.reply.includes(Buffer.from('Quarry Chest', 'utf8')),
+      'negative_rejoin', 'fresh session full response',
+      `rejoin block response keys: ${JSON.stringify(Object.keys(rejoinRes.nbt.value || {}))}`, rejoinRes.reply);
+  } else {
+    const rejoinName = byteArrayTag(rejoinRes.nbt, 'jade:object_name');
+    assert(!!rejoinName && rejoinName.includes(Buffer.from('Quarry Chest', 'utf8')),
+      'negative_rejoin', 'fresh session full response',
+      `rejoin block response keys: ${JSON.stringify(Object.keys(rejoinRes.nbt.value))}`, rejoinRes.reply);
+  }
   record('negative_rejoin', 'disconnect → clean rejoin', 'pass',
     `fresh handshake OK; in-range request returned full row after rejoin (dist ${distToChest.toFixed(1)} blocks); no leaked session/rate-limit state`,
     rejoinRes.reply);

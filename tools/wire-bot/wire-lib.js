@@ -276,6 +276,85 @@ function parseServerHandshake(buf) {
   return { config, shearables, blockProviderIds, entityProviderIds };
 }
 
+// Jade 15.1.5 (1.21.0) server ping: Utf config JSON + shearable ids only —
+// this wire carries NO provider-id lists (Jade15_1_5ServerPingCodec).
+function parseServerPing15_1_5(buf) {
+  let pos = 0;
+  const configRead = readUtf(buf, pos);
+  pos = configRead.offset;
+  const shearCount = readVarInt(buf, pos);
+  pos = shearCount.offset;
+  const shearables = [];
+  for (let i = 0; i < shearCount.value; i++) {
+    const v = readVarInt(buf, pos);
+    pos = v.offset;
+    shearables.push(v.value);
+  }
+  if (pos !== buf.length) {
+    throw new Error(`server ping 15.1.5 trailing bytes: ${buf.length - pos}`);
+  }
+  const config = configRead.value === '' ? [] : [{ key: '', value: configRead.value }];
+  return { config, shearables, blockProviderIds: [], entityProviderIds: [] };
+}
+
+// Jade 16 (1.21.3) server ping: VarInt config count of (Utf key, primitive)
+// pairs — the same primitive encoding as the handshake config map — then
+// shearables and the provider-id lists (Jade16ServerPingCodec).
+function parseServerPing16(buf) {
+  let pos = 0;
+  const configCount = readVarInt(buf, pos);
+  pos = configCount.offset;
+  const config = [];
+  for (let i = 0; i < configCount.value; i++) {
+    const key = readUtf(buf, pos);
+    pos = key.offset;
+    const primitive = buf.readInt8(pos);
+    pos += 1;
+    let value;
+    if (primitive === 0) value = false;
+    else if (primitive === 1) value = true;
+    else if (primitive === 2) {
+      const v = readVarInt(buf, pos);
+      value = v.value;
+      pos = v.offset;
+    } else if (primitive === 3) {
+      value = buf.readFloatBE(pos);
+      pos += 4;
+    } else if (primitive === 4) {
+      const v = readUtf(buf, pos);
+      value = v.value;
+      pos = v.offset;
+    } else if (primitive > 20) value = primitive - 20;
+    else throw new Error(`unknown ping primitive ${primitive}`);
+    config.push({ key: key.value, value });
+  }
+  const shearCount = readVarInt(buf, pos);
+  pos = shearCount.offset;
+  const shearables = [];
+  for (let i = 0; i < shearCount.value; i++) {
+    const v = readVarInt(buf, pos);
+    pos = v.offset;
+    shearables.push(v.value);
+  }
+  const readUidList = () => {
+    const count = readVarInt(buf, pos);
+    pos = count.offset;
+    const list = [];
+    for (let i = 0; i < count.value; i++) {
+      const v = readUtf(buf, pos);
+      pos = v.offset;
+      list.push(v.value);
+    }
+    return list;
+  };
+  const blockProviderIds = readUidList();
+  const entityProviderIds = readUidList();
+  if (pos !== buf.length) {
+    throw new Error(`server ping 16 trailing bytes: ${buf.length - pos}`);
+  }
+  return { config, shearables, blockProviderIds, entityProviderIds };
+}
+
 function providerIdList(uids, wanted) {
   const ids = [];
   for (const uid of wanted) {
@@ -328,6 +407,30 @@ function buildLegacyBlockRequest(hit, blockStateId, providerIds) {
   ];
   for (const id of providerIds) parts.push(writeVarInt(id));
   return Buffer.concat(parts);
+}
+
+// Jade 15.1.5 (1.21.0) block request: BOOL, BlockHitResult, BLOCK_STATE id,
+// OPTIONAL ItemStack — the packet ends there (no provider-index suffix).
+function buildLegacyBlockRequestNoProviders(hit, blockStateId) {
+  return Buffer.concat([
+    writeBool(true), // showDetails
+    hit,
+    writeVarInt(blockStateId),
+    emptyItemStack(),
+  ]);
+}
+
+// Jade 15.1.5 (1.21.0) entity request: BOOL, VarInt entityId, VarInt partIndex,
+// Vector3f — no provider-index suffix.
+function buildLegacyEntityRequestNoProviders(entityId, hitVec) {
+  return Buffer.concat([
+    writeBool(true), // showDetails
+    writeVarInt(entityId),
+    writeVarInt(-1), // partIndex: no part
+    writeFloat(hitVec[0]),
+    writeFloat(hitVec[1]),
+    writeFloat(hitVec[2]),
+  ]);
 }
 
 // Jade 15.11.1 entity request: BOOL, VarInt entityId, VarInt partIndex,
@@ -566,11 +669,15 @@ module.exports = {
   clientHandshakeBody,
   parseServerHandshake,
   parseServerPing,
+  parseServerPing15_1_5,
+  parseServerPing16,
   providerIdList,
   buildBlockRequest,
   buildEntityRequest,
   buildLegacyBlockRequest,
   buildLegacyEntityRequest,
+  buildLegacyBlockRequestNoProviders,
+  buildLegacyEntityRequestNoProviders,
   statusPing,
   Rcon,
 };

@@ -12,18 +12,25 @@ const fs = require('fs');
 const path = require('path');
 
 function install264() {
+  installPinned('26.4');
+}
+
+// Wires any pinned overlay version (26.1.2, 26.2, 26.3, 26.4, 26.4.1, ...)
+// into minecraft-data's generated data.js map when the published package
+// predates it. No-op when the version already resolves natively.
+function installPinned(mcVersion) {
   const dataJsPath = require.resolve('minecraft-data/data.js');
   require(dataJsPath);
   const dataMap = require.cache[dataJsPath].exports;
-  if (dataMap.pc['26.4']) {
+  if (dataMap.pc[mcVersion]) {
     return;
   }
   const pkgRoot = path.dirname(dataJsPath);
   const dataPathsFile = path.join(pkgRoot, 'minecraft-data', 'data', 'dataPaths.json');
   const dataPaths = JSON.parse(fs.readFileSync(dataPathsFile, 'utf8'));
-  const entry = dataPaths.pc && dataPaths.pc['26.4'];
+  const entry = dataPaths.pc && dataPaths.pc[mcVersion];
   if (!entry) {
-    throw new Error('pinned dataPaths.json has no pc/26.4 entry; overlay the pinned 26.4 data first');
+    throw new Error(`pinned dataPaths.json has no pc/${mcVersion} entry; overlay the pinned data first`);
   }
   const record = {};
   for (const [group, dir] of Object.entries(entry)) {
@@ -43,9 +50,9 @@ function install264() {
     });
   }
   if (!Object.getOwnPropertyDescriptor(record, 'protocol')) {
-    throw new Error('pinned 26.4 data is missing protocol.json');
+    throw new Error(`pinned ${mcVersion} data is missing protocol.json`);
   }
-  dataMap.pc['26.4'] = record;
+  dataMap.pc[mcVersion] = record;
   installWireTypes();
 }
 
@@ -233,4 +240,4 @@ function installWireTypes() {
   }
 }
 
-module.exports = { install264, installWireTypes };
+module.exports = { install264, installPinned, installWireTypes };

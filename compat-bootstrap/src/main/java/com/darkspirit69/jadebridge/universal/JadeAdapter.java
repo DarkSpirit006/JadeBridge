@@ -14,4 +14,13 @@ public interface JadeAdapter {
     default boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         return false;
     }
+
+    /**
+     * Per-era data for the universal command tree. The no-op default keeps the
+     * tree honest on adapters that expose no counters; payload adapters keep
+     * their existing {@link #onCommand} delegation instead.
+     */
+    default EraCommandBridge eraCommandBridge() {
+        return EraCommandBridge.UNAVAILABLE;
+    }
 }

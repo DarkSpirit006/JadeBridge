@@ -8,16 +8,21 @@ import java.util.regex.Pattern;
 /**
  * Parses and compares JadeBridge semantic plugin versions ({@code MAJOR.MINOR.PATCH}),
  * ignoring Modrinth {@code +mc<MINECRAFT_VERSION>} build metadata for precedence while
- * rejecting prerelease tags and malformed or mismatched metadata suffixes.
+ * rejecting malformed or mismatched metadata suffixes. The project's own prerelease
+ * convention ({@code MAJOR.MINOR.PATCH-pre.N}, e.g. {@code 2.0.0-pre.1}) parses and
+ * orders below its release ({@code 2.0.0-pre.1 < 2.0.0}); other prerelease tags
+ * ({@code -beta}, {@code -rc}, ...) stay rejected.
  */
 public final class VersionComparator {
 
     private static final Pattern SEMVER_WITH_OPTIONAL_MC = Pattern.compile(
-            "^(\\d+)\\.(\\d+)\\.(\\d+)(?:\\+mc([0-9]+\\.[0-9]+(?:\\.[0-9]+)?))?$");
+            "^(\\d+)\\.(\\d+)\\.(\\d+)(?:-(pre\\.(\\d+)))?"
+                    + "(?:\\+mc([0-9]+\\.[0-9]+(?:\\.[0-9]+)?))?$");
     private static final Pattern EXACT_MC_VERSION = Pattern.compile(
             "^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?$");
 
-    public record ParsedVersion(int major, int minor, int patch, String normalized, String minecraftBuildMetadata) {
+    public record ParsedVersion(int major, int minor, int patch, String normalized,
+            String minecraftBuildMetadata, String prerelease) {
     }
 
     public ParsedVersion parse(String version) {
@@ -36,8 +41,10 @@ public final class VersionComparator {
             int major = Integer.parseInt(matcher.group(1));
             int minor = Integer.parseInt(matcher.group(2));
             int patch = Integer.parseInt(matcher.group(3));
-            String normalized = major + "." + minor + "." + patch;
-            return new ParsedVersion(major, minor, patch, normalized, matcher.group(4));
+            String prerelease = matcher.group(4);
+            String normalized = major + "." + minor + "." + patch
+                    + (prerelease == null ? "" : "-" + prerelease);
+            return new ParsedVersion(major, minor, patch, normalized, matcher.group(6), prerelease);
         } catch (NumberFormatException e) {
             return null;
         }
@@ -84,7 +91,36 @@ public final class VersionComparator {
         if (parsedCandidate.minor() != parsedCurrent.minor()) {
             return parsedCandidate.minor() > parsedCurrent.minor();
         }
-        return parsedCandidate.patch() > parsedCurrent.patch();
+        if (parsedCandidate.patch() != parsedCurrent.patch()) {
+            return parsedCandidate.patch() > parsedCurrent.patch();
+        }
+        return isPrereleaseNewer(parsedCandidate.prerelease(), parsedCurrent.prerelease());
+    }
+
+    /**
+     * Equal release core: a release outranks its own prerelease, and two
+     * prereleases order by their {@code pre.N} number ({@code pre.1 < pre.2}).
+     */
+    private static boolean isPrereleaseNewer(String candidate, String current) {
+        if (candidate == null) {
+            return current != null;
+        }
+        if (current == null) {
+            return false;
+        }
+        return prereleaseNumber(candidate) > prereleaseNumber(current);
+    }
+
+    private static int prereleaseNumber(String prerelease) {
+        int dot = prerelease.indexOf('.');
+        if (dot < 0) {
+            return -1;
+        }
+        try {
+            return Integer.parseInt(prerelease.substring(dot + 1));
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     public int countVersionsBehind(Iterable<String> releases, String current, String latest) {

@@ -87,6 +87,43 @@ jobs:
             exit "$build_status"
           fi
 
+      - name: Write machine-readable test counts
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import glob
+          import json
+          import xml.etree.ElementTree as ET
+          total = failed = skipped = suites = 0
+          for path in glob.glob('**/build/test-results/test/*.xml', recursive=True):
+              try:
+                  root = ET.parse(path).getroot()
+              except Exception:
+                  continue
+              suites += 1
+              total += int(root.get('tests') or 0)
+              failed += int(root.get('failures') or 0) + int(root.get('errors') or 0)
+              skipped += int(root.get('skipped') or 0)
+          json.dump(
+              {"suites": suites, "total": total, "passed": total - failed - skipped,
+               "failed": failed, "skipped": skipped},
+              open('tests.json', 'w'), indent=1, sort_keys=True)
+          print(f"test counts: suites={suites} total={total} passed={total - failed - skipped}"
+                f" failed={failed} skipped={skipped}")
+          PY
+          test -s tests.json
+
+      - name: Upload build evidence (test counts)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-evidence-${{ github.run_id }}
+          path: tests.json
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Verify optional extra fixture source
         if: github.event_name == 'workflow_dispatch' && (inputs.extra_fixture_url != '' || inputs.extra_fixture_sha256 != '')
         env:
@@ -130,6 +167,21 @@ jobs:
           test "$first" = "$second"
           echo "sha256=$second" >> "$GITHUB_OUTPUT"
           echo "Universal JAR SHA-256 (reproducible rebuild verified): $second" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Live Modrinth project notice (informational)
+        shell: bash
+        run: |
+          set +e
+          code=$(curl -sS --max-time 15 -o "$RUNNER_TEMP/modrinth-project.json" -w '%{http_code}' \
+            https://api.modrinth.com/v2/project/jadebridge/version 2>/dev/null)
+          if [[ "$code" == "200" ]]; then
+            line="Live Modrinth query (notice-only): /v2/project/jadebridge/version reachable, HTTP 200 — update checks have a live endpoint; fixture tests remain the blocking update coverage."
+          else
+            line="Live Modrinth query (notice-only): /v2/project/jadebridge/version returned HTTP ${code:-unreachable} from CI — update checks stay fail-soft ('update check: unavailable'); fixture tests remain the blocking update coverage."
+          fi
+          echo "$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          exit 0
 
       - name: Report B1 pure-core / native test split
         shell: bash
@@ -638,6 +690,30 @@ jobs:
             ./scripts/smoke-experimental-paper.sh 2>&1 | tee "$smoke_dir/step-output.txt"
           smoke_status=$?
           set -e
+          # C9 evidence: every cell publishes result.json (pass or fail) for the
+          # composed run summary; the upload step below is fail-closed on it.
+          smoke_status_word=pass
+          if [[ $smoke_status -ne 0 ]]; then smoke_status_word=fail; fi
+          command_gate=not-observed
+          if [[ -f "$smoke_dir/command-gate.log" ]] && grep -Fq "command gate passed" "$smoke_dir/step-output.txt" 2>/dev/null; then
+            command_gate=pass
+          fi
+          python3 - "$smoke_dir/result.json" <<PYEOF
+          import json, sys
+          json.dump({
+              "kind": "smoke",
+              "cell": "${{ matrix.name }}",
+              "family": "${{ matrix.family }}",
+              "minecraft": "${{ matrix.minecraft }}",
+              "java": "${{ matrix.java }}",
+              "fixture": "${{ matrix.fixture }}",
+              "fixture_sha256": "${{ matrix.fixture_sha256 }}",
+              "universal_jar_sha256": "$EXPECTED_PLUGIN_SHA256",
+              "status": "$smoke_status_word",
+              "exit": int("$smoke_status"),
+              "command_gate": "$command_gate",
+          }, open(sys.argv[1], "w"), indent=1, sort_keys=True)
+          PYEOF
           if [[ $smoke_status -ne 0 ]]; then
             echo "::error title=Smoke failure::${{ matrix.name }} (Minecraft ${{ matrix.minecraft }}, Java ${{ matrix.java }}, ${{ matrix.family }}) exited $smoke_status; see server log tail in this step."
             echo "::group::Failed smoke diagnostics: ${{ matrix.name }} (exit $smoke_status)"
@@ -692,6 +768,15 @@ jobs:
           if-no-files-found: warn
           retention-days: 3
 
+      - name: Upload smoke result (always)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-result-${{ matrix.name }}
+          path: build/smoke/${{ matrix.name }}/result.json
+          if-no-files-found: error
+          retention-days: 7
+
   # Wire cells: the run-book sequence spoken by the protocol bot. Cell 1 is
   # paper-26.4 (protocol 9 envelope, pinned minecraft-data overlay, pinned
   # Jade client artifact). Cell 2 is paper-1.21.1 — the exact cell that
@@ -703,12 +788,181 @@ jobs:
     name: wire-validation (${{ matrix.name }})
     needs: build
     runs-on: ubuntu-latest
+    env:
+      WIRE_ERA: ${{ matrix.wire_era }}
+      WIRE_MINECRAFT: ${{ matrix.minecraft }}
+      WIRE_FAMILY: ${{ matrix.family }}
+      WIRE_DATA_VERSION: ${{ matrix.data_version || matrix.minecraft }}
+      WIRE_STATUS_ONLY: ${{ matrix.status_only && '1' || '0' }}
+      WIRE_PROTOCOL: ${{ matrix.pinned_protocol || 0 }}
     strategy:
       fail-fast: false
       matrix:
         include:
+          - name: paper-1.21.0
+            wire_cell: paper-1.21.0
+            wire_era: legacy-ping-1
+            family: PAPER
+            fixture: Paper/paper-1.21-130.jar
+            fixture_sha256: ab9bb1afc3cea6978a0c03ce8448aa654fe8a9c4dddf341e7cbda1b0edaa73f5
+            mojang: Mojang/mojang_1.21.jar
+            mojang_sha256: ''
+            minecraft: '1.21'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-1.21.1
+            wire_cell: paper-1.21.1
+            wire_era: legacy-ping-2
+            family: PAPER
+            fixture: Paper/paper-1.21.1-133.jar
+            fixture_sha256: 39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9
+            mojang: Mojang/mojang_1.21.1.jar
+            mojang_sha256: ''
+            minecraft: '1.21.1'
+            java: '21'
+            jade_source_sha: 41cc9019eb10e0b6d692292fe46e31418ac87b81
+          - name: paper-1.21.3
+            wire_cell: paper-1.21.3
+            wire_era: legacy-ping-3
+            family: PAPER
+            fixture: Paper/paper-1.21.3-83.jar
+            fixture_sha256: 87e973e1d338e869e7fdbc4b8fadc1579d7bb0246a0e0cf6e5700ace6c8bc17e
+            mojang: Mojang/mojang_1.21.3.jar
+            mojang_sha256: ''
+            minecraft: '1.21.3'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-1.21.4
+            wire_cell: paper-1.21.4
+            wire_era: protocol7
+            family: PAPER
+            fixture: Paper/paper-1.21.4-232.jar
+            fixture_sha256: 5ee4f542f628a14c644410b08c94ea42e772ef4d29fe92973636b6813d4eaffc
+            mojang: Mojang/mojang_1.21.4.jar
+            mojang_sha256: '1066970b09e9c671844572291c4a871cc1ac2b85838bf7004fa0e778e10f1358'
+            minecraft: '1.21.4'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-1.21.5
+            wire_cell: paper-1.21.5
+            wire_era: protocol7
+            family: PAPER
+            fixture: Paper/paper-1.21.5-114.jar
+            fixture_sha256: 2ae6ae22adf417699746e0f89fc2ef6cb6ee050a5f6608cee58f0535d60b509e
+            mojang: Mojang/mojang_1.21.5.jar
+            mojang_sha256: 'ae7681dadce21b6b4017d28e7eb567d86b6c100a6969994f540b9e54f812dc29'
+            minecraft: '1.21.5'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-1.21.6
+            wire_cell: paper-1.21.6
+            wire_era: protocol8
+            family: PAPER
+            fixture: Paper/paper-1.21.6-48.jar
+            fixture_sha256: 35e2dfa66b3491b9d2f0bb033679fa5aca1e1fdf097e7a06a80ce8afeda5c214
+            mojang: Mojang/mojang_1.21.6.jar
+            mojang_sha256: '08abf384c48afb9e822144ad8a99166482857994389269e26c6a04c6c91d9171'
+            minecraft: '1.21.6'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-1.21.7
+            wire_cell: paper-1.21.7
+            wire_era: protocol8
+            family: PAPER
+            fixture: Paper/paper-1.21.7-32.jar
+            fixture_sha256: 83838188699cb2837e55b890fb1a1d39ad0710285ed633fbf9fc14e9f47ce078
+            mojang: Mojang/mojang_1.21.7.jar
+            mojang_sha256: 'b955b8f75d811cc326179472174941358eeaf97a68999ee119ccd3873350c4ee'
+            minecraft: '1.21.7'
+            java: '21'
+            data_version: '1.21.8'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-1.21.8
+            wire_cell: paper-1.21.8
+            wire_era: protocol8
+            family: PAPER
+            fixture: Paper/paper-1.21.8-60.jar
+            fixture_sha256: 8de7c52c3b02403503d16fac58003f1efef7dd7a0256786843927fa92ee57f1e
+            mojang: Mojang/mojang_1.21.8.jar
+            mojang_sha256: '2349d9a8f0d4be2c40e7692890ef46a4b07015e7955b075460d02793be7fbbe7'
+            minecraft: '1.21.8'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-1.21.9
+            wire_cell: paper-1.21.9
+            wire_era: protocol9-jade20
+            family: PAPER
+            fixture: Paper/paper-1.21.9-59.jar
+            fixture_sha256: aec002e77c7566e49494fdf05430b96078ffd1d7430e652d4f338fef951e7a10
+            mojang: Mojang/mojang_1.21.9.jar
+            mojang_sha256: 'ebc5161abcd57523c14a04ce108f0b671da0d0d74a28926b19a7d139ebabaf31'
+            minecraft: '1.21.9'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-1.21.10
+            wire_cell: paper-1.21.10
+            wire_era: protocol9-jade20
+            family: PAPER
+            fixture: Paper/paper-1.21.10-130.jar
+            fixture_sha256: 158703f75a26f842ea656b3dc6d75bf3d1ec176b97a2c36384d0b80b3871af53
+            mojang: Mojang/mojang_1.21.10.jar
+            mojang_sha256: '5bb64dc47379903e8f288bd6a4b276e889075c5c0f4c0b714e958d835c1874e7'
+            minecraft: '1.21.10'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-1.21.11
+            wire_cell: paper-1.21.11
+            wire_era: protocol9-jade21
+            family: PAPER
+            fixture: Paper/paper-1.21.11-133.jar
+            fixture_sha256: 2b1e11c038d4ea44d7932c3bbd00c41b120f7e5b7824dd008fdc4dd18e5e8db1
+            mojang: Mojang/mojang_1.21.11.jar
+            mojang_sha256: 'f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726'
+            minecraft: '1.21.11'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-26.1.2
+            wire_cell: paper-26.1.2
+            wire_era: protocol9-26x
+            family: PAPER
+            fixture: Paper/paper-26.1.2-74.jar
+            fixture_sha256: 1d70b1dab9cf4a6de615209a536f3a45a2186240253c428213ce2188ab95e5f7
+            mojang: Mojang/mojang_26.1.2.jar
+            mojang_sha256: ''
+            minecraft: '26.1.2'
+            java: '25'
+            data_version: '26.1'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-26.2
+            wire_cell: paper-26.2
+            wire_era: protocol9-26x
+            family: PAPER
+            fixture: Paper/paper-26.2-135.jar
+            fixture_sha256: ef3dbc68b013deafdbbee3bebf1ba351671ebcda94a8f136809b7532d5ba2fe1
+            mojang: Mojang/mojang_26.2.jar
+            mojang_sha256: ''
+            minecraft: '26.2'
+            java: '25'
+            status_only: true
+            pinned_protocol: 776
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-26.3
+            wire_cell: paper-26.3
+            wire_era: protocol9-26x
+            family: PAPER
+            fixture: Paper/paper-26.3-277.jar
+            fixture_sha256: 7b1ede07ecd07adea3b6fa1f6438a4e05c9ad7884306f9f91529e702be66c425
+            mojang: Mojang/mojang_26.3.jar
+            mojang_sha256: ''
+            minecraft: '26.3'
+            java: '25'
+            status_only: true
+            pinned_protocol: 777
+            jade_source_sha: not-applicable-protocol-bot-only
           - name: paper-26.4
             wire_cell: paper-26.4
+            wire_era: protocol9-26x
+            family: PAPER
             fixture: Paper/paper-26.4-67.jar
             fixture_sha256: ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215
             mojang: Mojang/mojang_26.4.jar
@@ -717,16 +971,112 @@ jobs:
             java: '25'
             overlay_pinned_data: true
             jade_source_sha: e7e78d9fb2f03c3cef484747451de997d550102c
-          - name: paper-1.21.1
-            wire_cell: paper-1.21.1
-            fixture: Paper/paper-1.21.1-133.jar
-            fixture_sha256: 39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9
-            mojang: Mojang/mojang_1.21.1.jar
+          - name: paper-26.4.1
+            wire_cell: paper-26.4.1
+            wire_era: protocol9-26x
+            family: PAPER
+            fixture: Paper/paper-26.4.1-81.jar
+            fixture_sha256: 4fb4350f1b0f19aab3b0f0467b7f0c2607b2d14f4b2920b8605eef35b2c28e20
+            mojang: Mojang/mojang_26.4.1.jar
             mojang_sha256: ''
-            minecraft: '1.21.1'
+            minecraft: '26.4.1'
+            java: '25'
+            status_only: true
+            pinned_protocol: 779
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: folia-1.21.4
+            wire_cell: folia-1.21.4
+            wire_era: protocol7
+            family: FOLIA
+            fixture: Folia/folia-1.21.4-6.jar
+            fixture_sha256: dcf2333211c1468c8eddc482bc8549600818cc661a709124a79c752f8fa2ac3a
+            mojang: Mojang/mojang_1.21.4.jar
+            mojang_sha256: ''
+            minecraft: '1.21.4'
             java: '21'
-            overlay_pinned_data: false
-            jade_source_sha: 41cc9019eb10e0b6d692292fe46e31418ac87b81
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: folia-1.21.5
+            wire_cell: folia-1.21.5
+            wire_era: protocol7
+            family: FOLIA
+            fixture: Folia/folia-1.21.5-12.jar
+            fixture_sha256: ebeb8f2f9e97fd972c89ebc276bc547c6194c6542d3a1884e3cfef7228f69cdb
+            mojang: Mojang/mojang_1.21.5.jar
+            mojang_sha256: ''
+            minecraft: '1.21.5'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: folia-1.21.6
+            wire_cell: folia-1.21.6
+            wire_era: protocol8
+            family: FOLIA
+            fixture: Folia/folia-1.21.6-6.jar
+            fixture_sha256: 917a8abaa542c1d0ef0e969693e227a7bfe1c42e671aaa806309e00a64efc234
+            mojang: Mojang/mojang_1.21.6.jar
+            mojang_sha256: ''
+            minecraft: '1.21.6'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: folia-1.21.8
+            wire_cell: folia-1.21.8
+            wire_era: protocol8
+            family: FOLIA
+            fixture: Folia/folia-1.21.8-6.jar
+            fixture_sha256: 233843cfd5001b6f658fcab549178d694cc37f0277d004ea295de0a94c57278f
+            mojang: Mojang/mojang_1.21.8.jar
+            mojang_sha256: ''
+            minecraft: '1.21.8'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: folia-1.21.11
+            wire_cell: folia-1.21.11
+            wire_era: protocol9-jade21
+            family: FOLIA
+            fixture: Folia/folia-1.21.11-14.jar
+            fixture_sha256: f52c408490a0225611e67907a3ca19f7e6da2c6bc899e715d5f46844e7103c39
+            mojang: Mojang/mojang_1.21.11.jar
+            mojang_sha256: ''
+            minecraft: '1.21.11'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: folia-26.1.2
+            wire_cell: folia-26.1.2
+            wire_era: protocol9-26x
+            family: FOLIA
+            fixture: Folia/folia-26.1.2-8.jar
+            fixture_sha256: 607afd1c3320008e1ffd2eaee6780ace4419d5f8c527b75e79f259be79ebf57b
+            mojang: Mojang/mojang_26.1.2.jar
+            mojang_sha256: ''
+            minecraft: '26.1.2'
+            java: '25'
+            data_version: '26.1'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: folia-26.2
+            wire_cell: folia-26.2
+            wire_era: protocol9-26x
+            family: FOLIA
+            fixture: Folia/folia-26.2-7.jar
+            fixture_sha256: 128a634192261cd38bb4a5dc54075018a0f896fd6c6f529e37dca6e99e32b3b3
+            mojang: Mojang/mojang_26.2.jar
+            mojang_sha256: ''
+            minecraft: '26.2'
+            java: '25'
+            status_only: true
+            pinned_protocol: 776
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: folia-26.3
+            wire_cell: folia-26.3
+            wire_era: protocol9-26x
+            family: FOLIA
+            fixture: Folia/folia-26.3-31.jar
+            fixture_sha256: c6c4db65d72cad13f3c6b3ebb994298c787db4b71e849ce44153876b349a086e
+            mojang: Mojang/mojang_26.3.jar
+            mojang_sha256: ''
+            minecraft: '26.3'
+            java: '25'
+            status_only: true
+            pinned_protocol: 777
+            jade_source_sha: not-applicable-protocol-bot-only
     steps:
       - uses: actions/checkout@v7
         with:
@@ -847,7 +1197,7 @@ jobs:
           EXPECTED_MINECRAFT="${{ matrix.minecraft }}" \
           EXPECTED_JAVA="${{ matrix.java }}" \
           EXPECT_ADAPTER=active \
-          EXPECT_PLATFORM="PAPER" \
+          EXPECT_PLATFORM="${{ matrix.family }}" \
           SMOKE_OUTPUT_DIR="$smoke_dir" \
           WIRE_VALIDATION=1 \
           WIRE_CELL="${{ matrix.wire_cell }}" \
@@ -862,6 +1212,51 @@ jobs:
             ./scripts/smoke-experimental-paper.sh 2>&1 | tee "$smoke_dir/step-output.txt"
           smoke_status=$?
           set -e
+          # C9 evidence: every wire cell publishes a wrapper result.json (the
+          # bot's wire-results.json rides along) for the composed run summary.
+          wire_status_word=pass
+          if [[ $smoke_status -ne 0 ]]; then wire_status_word=fail; fi
+          wire_results_present=false
+          if [[ -f "$smoke_dir/wire-results.json" ]]; then wire_results_present=true; fi
+          python3 - "$smoke_dir/result.json" "$smoke_dir/wire-results.json" "$wire_status_word" "$smoke_status" <<PYEOF
+          import json, os, sys
+          wrapper_path, results_path, status_word, exit_code = sys.argv[1:5]
+          assertions_total = 0
+          assertions_passed = 0
+          assertions_failed = 0
+          skipped_reasons = []
+          if os.path.exists(results_path):
+              try:
+                  report = json.load(open(results_path))
+                  rows = report.get("assertions", [])
+                  assertions_total = len(rows)
+                  assertions_passed = sum(1 for a in rows if a.get("status") == "pass")
+                  assertions_failed = sum(1 for a in rows if a.get("status") != "pass")
+                  # honest status-only cells report 'skipped' from the bot
+                  if report.get("status") == "skipped" and status_word == "pass":
+                      status_word = "skipped"
+                  skipped_reasons = [s.get("reason", "") for s in report.get("skipped", [])]
+              except Exception:
+                  pass
+          json.dump({
+              "kind": "wire",
+              "cell": "${{ matrix.name }}",
+              "wire_cell": "${{ matrix.wire_cell }}",
+              "family": "${{ matrix.family }}",
+              "minecraft": "${{ matrix.minecraft }}",
+              "java": "${{ matrix.java }}",
+              "fixture": "${{ matrix.fixture }}",
+              "fixture_sha256": "${{ matrix.fixture_sha256 }}",
+              "universal_jar_sha256": "$EXPECTED_PLUGIN_SHA256",
+              "status": status_word,
+              "exit": int(exit_code),
+              "wire_results_present": wire_results_present == "true",
+              "assertions_total": assertions_total,
+              "assertions_passed": assertions_passed,
+              "assertions_failed": assertions_failed,
+              "skipped": [{"reason": r} for r in skipped_reasons],
+          }, open(wrapper_path, "w"), indent=1, sort_keys=True)
+          PYEOF
           if [[ $smoke_status -ne 0 ]]; then
             echo "::error title=Wire validation failure::${{ matrix.name }} wire bot exited $smoke_status; see server log tail in this step."
             # Job logs are not retrievable from every environment; surface the
@@ -902,8 +1297,10 @@ jobs:
           import json, sys
           report = json.load(open(sys.argv[1]))
           failed = [a for a in report.get('assertions', []) if a.get('status') != 'pass']
-          if report.get('status') != 'pass' or failed:
+          status = report.get('status')
+          if status not in ('pass', 'skipped') or failed:
               raise SystemExit('wire assertions failed: ' + json.dumps(failed))
+          print('wire report status: ' + str(status))
           " "$smoke_dir/wire-results.json"
           {
             echo "### Wire validation (${{ matrix.name }}) — PASS"
@@ -948,3 +1345,65 @@ jobs:
             build/smoke/**/step-output.txt
           if-no-files-found: warn
           retention-days: 3
+
+      - name: Upload wire result (always)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: wire-result-${{ matrix.name }}
+          path: |
+            build/smoke/wire-${{ matrix.name }}/result.json
+            build/smoke/wire-${{ matrix.name }}/wire-results.json
+          if-no-files-found: error
+          retention-days: 7
+
+  # C9 composed run summary: ONE evidence page built from the actual uploaded
+  # per-cell result files (fail-closed on missing/mismatched counts) plus the
+  # registry tuples from the checked-in PlatformSupportRegistry source.
+  summarize:
+    name: run summary (evidence page)
+    needs: [build, linkage-audit, smoke, wire-validation]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Download per-cell smoke results (fail-closed counts in the composer)
+        uses: actions/download-artifact@v7
+        with:
+          pattern: smoke-result-*
+          path: evidence/smoke
+
+      - name: Download per-cell wire results
+        uses: actions/download-artifact@v7
+        with:
+          pattern: wire-result-*
+          path: evidence/wire
+
+      - name: Download build test counts
+        uses: actions/download-artifact@v7
+        with:
+          pattern: build-evidence-*
+          path: evidence/build
+          merge-multiple: true
+
+      - name: Compose evidence page (fail-closed)
+        shell: bash
+        env:
+          SMOKE_RESULTS_DIR: evidence/smoke
+          WIRE_RESULTS_DIR: evidence/wire
+          TESTS_JSON: evidence/build/tests.json
+          REGISTRY_SOURCE: bukkit-core/src/shared/java/com/darkspirit69/jadebridge/compat/PlatformSupportRegistry.java
+          UNIVERSAL_SHA: ${{ needs.build.outputs.jar_sha256 }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_ID: ${{ github.run_id }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          LINKAGE_RESULT: ${{ needs.linkage-audit.result }}
+          SMOKE_RESULT: ${{ needs.smoke.result }}
+          WIRE_RESULT: ${{ needs.wire-validation.result }}
+        run: |
+          set -euo pipefail
+          python3 scripts/compose_run_summary.py | tee -a "$GITHUB_STEP_SUMMARY"

@@ -200,13 +200,19 @@ subprojects { sub ->
                 exclude '**/JadeBridge.java'
                 exclude '**/JadeBridgeBootstrap.java'
                 exclude '**/command/**'
-                exclude '**/update/**'
+                // update/** ships in the universal JAR: the /jadebridge version and
+                // status paths need the update gate (widened to JavaPlugin, C9).
             }
-            classpath = sub.sourceSets.main.compileClasspath
+            // The update gate references the bootstrap UpdateGate interface, so the
+            // bootstrap JAR joins this task's classpath (mirrors the adapter task below).
+            classpath = sub.files(
+                    sub.sourceSets.main.compileClasspath,
+                    bootstrapJarForAdapter.map { it.archiveFile.get().asFile })
             destinationDirectory = sub.layout.buildDirectory.dir('classes/universal-java21')
             javaCompiler = universalCompiler
             options.encoding = 'UTF-8'
             options.release = 21
+            dependsOn(bootstrapJarForAdapter)
         }
         sub.tasks.register('compileUniversalPaper264Adapter', JavaCompile) {
             group = 'build'

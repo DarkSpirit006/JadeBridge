@@ -10,6 +10,11 @@ public class LegacyJoinHandshakeRegistryCore {
     protected LegacyJoinHandshakeRegistryCore() {
     }
 
+    /** Live completed handshakes; forwarded to the shared state. */
+    public int activeCount() {
+        return state.activeCount();
+    }
+
     public boolean onJoin(UUID playerId, boolean channelIsListening) {
         return state.onJoin(playerId, channelIsListening);
     }

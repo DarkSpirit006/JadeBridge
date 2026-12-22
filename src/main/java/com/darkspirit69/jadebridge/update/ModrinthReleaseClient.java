@@ -1,6 +1,6 @@
 package com.darkspirit69.jadebridge.update;
 
-import com.darkspirit69.jadebridge.JadeBridge;
+import org.bukkit.plugin.java.JavaPlugin;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -41,7 +41,7 @@ public final class ModrinthReleaseClient {
     private final String userAgent;
     private final Logger logger;
 
-    public ModrinthReleaseClient(JadeBridge plugin, VersionComparator versionComparator) {
+    public ModrinthReleaseClient(JavaPlugin plugin, VersionComparator versionComparator) {
         this(
                 versionComparator,
                 HttpClient.newBuilder()

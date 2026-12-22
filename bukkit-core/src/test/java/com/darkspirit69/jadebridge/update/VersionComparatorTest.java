@@ -75,4 +75,20 @@ class VersionComparatorTest {
         assertEquals(3, comparator.countVersionsBehind(releases, "1.1.0", "1.3.0"));
         assertEquals(0, comparator.countVersionsBehind(releases, "1.3.0", "1.3.0"));
     }
+
+    @Test
+    void ordersProjectPreReleaseVersionsBelowTheirRelease() {
+        // C9 requirement: 2.0.0-pre.1 < 2.0.0, pre.N ordered numerically.
+        assertTrue(comparator.isNewer("2.0.0", "2.0.0-pre.1"));
+        assertFalse(comparator.isNewer("2.0.0-pre.1", "2.0.0"));
+        assertTrue(comparator.isNewer("2.0.0-pre.2", "2.0.0-pre.1"));
+        assertFalse(comparator.isNewer("2.0.0-pre.1", "2.0.0-pre.1"));
+        assertTrue(comparator.isNewer("2.0.0-pre.1", "1.99.99"));
+        assertEquals("2.0.0-pre.1", comparator.normalize("2.0.0-pre.1"));
+        assertEquals("2.0.0-pre.1", comparator.normalize("2.0.0-pre.1+mc26.4"));
+        assertEquals("26.4", comparator.parse("2.0.0-pre.1+mc26.4").minecraftBuildMetadata());
+        // Other prerelease tag shapes stay rejected (frozen expectations above hold).
+        assertNull(comparator.normalize("2.0.0-rc.1"));
+        assertNull(comparator.normalize("2.0.0-beta.1"));
+    }
 }

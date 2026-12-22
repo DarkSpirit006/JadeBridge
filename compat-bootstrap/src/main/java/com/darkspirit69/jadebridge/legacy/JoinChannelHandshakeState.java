@@ -13,6 +13,11 @@ public final class JoinChannelHandshakeState {
     private final Set<UUID> handshaken = new HashSet<>();
     private final Set<UUID> pending = new HashSet<>();
 
+    /** Live completed handshakes — the honest per-era session count. */
+    public synchronized int activeCount() {
+        return handshaken.size();
+    }
+
     public synchronized boolean onJoin(UUID playerId, boolean channelIsListening) {
         if (playerId == null) {
             return false;
