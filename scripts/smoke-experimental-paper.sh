@@ -267,13 +267,16 @@ PY
   }
   echo "=== console command gate (jadebridge version / status) ==="
   gate_offset=$(wc -c < "$server_log")
-  printf 'list\n' >&3
-  printf 'jadebridge version\n' >&3
-  printf 'jadebridge status\n' >&3
   list_seen=0
   version_seen=0
   status_seen=0
-  for _ in $(seq 1 60); do
+  # Console stdin is serviced with high latency on these builds (outputs have
+  # been observed arriving a minute or more after the write): resend each
+  # pending command every few seconds inside a long window.
+  for _ in $(seq 1 180); do
+    [[ $list_seen == 1 ]] || printf 'list\n' >&3
+    [[ $version_seen == 1 ]] || printf 'jadebridge version\n' >&3
+    [[ $status_seen == 1 ]] || printf 'jadebridge status\n' >&3
     sleep 1
     tail -c +"$((gate_offset + 1))" "$server_log" > "$SMOKE_OUTPUT_DIR/command-gate.log" || true
     if [[ $list_seen == 0 ]] && grep -Fq "There are" "$SMOKE_OUTPUT_DIR/command-gate.log"; then
