@@ -19,6 +19,7 @@ import io.papermc.paper.event.server.ServerResourcesReloadedEvent;
 import java.util.logging.Level;
 import net.minecraft.server.MinecraftServer;
 import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.server.ServerLoadEvent;
@@ -91,22 +92,26 @@ public final class Paper264Adapter implements JadeAdapter, Listener {
             @Override
             public String eraLabel() {
                 return "Paper 26.4 Jade adapter (protocol "
-                        + com.darkspirit69.jadebridge.protocol.JadeProtocol.protocolVersion() + ")";
+                        + JadeProtocol.protocolVersion() + ")";
             }
 
             @Override
             public int activeSessions() {
-                return sessions == null ? -1 : sessions.countActiveHandshakes();
+                return sessions == null ? -1 : sessions.activeSessions();
             }
 
             @Override
             public java.util.List<String> blockProviderIds() {
-                return providers == null ? null : providers.blockProviderIds();
+                return providers == null ? null
+                        : providers.blockProviderIds().stream()
+                              .map(java.util.Objects::toString).toList();
             }
 
             @Override
             public java.util.List<String> entityProviderIds() {
-                return providers == null ? null : providers.entityProviderIds();
+                return providers == null ? null
+                        : providers.entityProviderIds().stream()
+                              .map(java.util.Objects::toString).toList();
             }
 
             @Override
