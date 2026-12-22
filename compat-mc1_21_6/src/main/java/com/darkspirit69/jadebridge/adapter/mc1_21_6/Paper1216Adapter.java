@@ -352,8 +352,15 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
         }
     }
 
+    /**
+     * The server level of a server player. Resolves through {@code Entity#level()}, the
+     * declaring type present on every supported runtime: a receiver typed {@code ServerPlayer}
+     * emits {@code ServerPlayer.level():ServerLevel} — a covariant override that exists only
+     * on newer bundles (compiled against 1.21.6) and is absent on Paper 1.21.1, where the
+     * constant-pool descriptor itself threw {@code NoSuchMethodError} on every entity request.
+     */
     protected static ServerLevel serverLevel(ServerPlayer player) {
-        return (ServerLevel) player.level();
+        return (ServerLevel) ((Entity) player).level();
     }
 
     private static boolean canBeTarget(Entity target, ServerPlayer player) {

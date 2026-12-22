@@ -21,6 +21,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.Nameable;
@@ -59,6 +60,17 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
     private final LegacyRequestPolicy requestPolicy = new LegacyRequestPolicy();
     private volatile List<Integer> shearableBlockRegistryIds;
     private JavaPlugin plugin;
+
+    /**
+     * Resolves the server level through {@code Entity#level()}, the declaring type present
+     * on every supported runtime (descriptor {@code Entity.level():Level} + checkcast), rather
+     * than the vanilla zero-arg {@code ServerPlayer.serverLevel()} whose constant-pool owner
+     * is the receiver's static type. Same descriptor-stable pattern as the shared
+     * Paper1216Adapter helper the per-era linkage audit gates.
+     */
+    private static ServerLevel serverLevel(ServerPlayer player) {
+        return (ServerLevel) ((Entity) player).level();
+    }
 
     @Override
     public void enable(JavaPlugin plugin) {
@@ -205,35 +217,35 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
         if (!admit(bukkitPlayer, bytes, false)) return;
         try {
             ServerPlayer player = ((CraftPlayer) bukkitPlayer).getHandle();
-            var request = Jade15_1_5BlockRequestCodec.decode(bytes, player.serverLevel().registryAccess());
+            var request = Jade15_1_5BlockRequestCodec.decode(bytes, serverLevel(player).registryAccess());
             BlockPos pos = request.hit().getBlockPos();
             // Cross-region hover reads are refused before any block state or block-entity access.
-            if (!Bukkit.isOwnedByCurrentRegion(player.serverLevel().getWorld(),
+            if (!Bukkit.isOwnedByCurrentRegion(serverLevel(player).getWorld(),
                     pos.getX() >> 4, pos.getZ() >> 4, 1)) {
                 return;
             }
-            boolean loaded = player.serverLevel().hasChunkAt(pos);
+            boolean loaded = serverLevel(player).hasChunkAt(pos);
             if (!LegacyRequestPolicy.canReadBlock(pos.distToCenterSqr(player.position()),
                     player.blockInteractionRange(), loaded)) return;
-            BlockState state = player.serverLevel().getBlockState(pos);
+            BlockState state = serverLevel(player).getBlockState(pos);
             if (state.isAir()) return;
             Tag givenName = null;
-            BlockEntity blockEntity = player.serverLevel().getBlockEntity(pos);
+            BlockEntity blockEntity = serverLevel(player).getBlockEntity(pos);
             if (blockEntity instanceof Nameable nameable) {
                 Component name = null;
                 if (blockEntity instanceof ChestBlockEntity && state.getBlock() instanceof ChestBlock) {
-                    MenuProvider menu = state.getMenuProvider(player.serverLevel(), pos);
+                    MenuProvider menu = state.getMenuProvider(serverLevel(player), pos);
                     if (menu != null) name = menu.getDisplayName();
                 } else if (nameable.hasCustomName()) {
                     name = nameable.getDisplayName();
                 }
                 if (name != null) {
                     givenName = ComponentSerialization.CODEC.encodeStart(
-                            RegistryOps.create(NbtOps.INSTANCE, player.serverLevel().registryAccess()), name)
+                            RegistryOps.create(NbtOps.INSTANCE, serverLevel(player).registryAccess()), name)
                             .result().orElse(null);
                 }
             }
-            byte[] response = Jade15_1_5ResponseCodec.encode(player.serverLevel().registryAccess(),
+            byte[] response = Jade15_1_5ResponseCodec.encode(serverLevel(player).registryAccess(),
                     Jade15_1_5ResponseCodec.blockData(pos,
                             BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(), givenName));
             sendData(bukkitPlayer, response);
@@ -246,15 +258,15 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
         if (!admit(bukkitPlayer, bytes, true)) return;
         try {
             ServerPlayer player = ((CraftPlayer) bukkitPlayer).getHandle();
-            var request = Jade15_1_5EntityRequestCodec.decode(bytes, player.serverLevel().registryAccess());
-            Entity entity = player.serverLevel().getEntity(request.entityId());
+            var request = Jade15_1_5EntityRequestCodec.decode(bytes, serverLevel(player).registryAccess());
+            Entity entity = serverLevel(player).getEntity(request.entityId());
             if (!canReadEntity(entity)) return;
             if (request.partIndex() >= 0) {
                 if (!(entity instanceof EnderDragon dragon)
                         || request.partIndex() >= dragon.getSubEntities().length) return;
                 // Jade 15.1.5 resolves dragon parts to the parent before provider invocation/response.
             }
-            boolean loaded = player.serverLevel().hasChunkAt(entity.blockPosition());
+            boolean loaded = serverLevel(player).hasChunkAt(entity.blockPosition());
             boolean targetable = entity != player && canBeTarget(entity, player);
             if (!LegacyRequestPolicy.canReadEntity(entity.distanceToSqr(player), player.entityInteractionRange(),
                     loaded, entity.isRemoved(), targetable)) return;
@@ -272,11 +284,11 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
                         .filter(MobEffectInstance::isVisible).toList();
                 if (!visible.isEmpty()) {
                     mobEffects = MobEffectInstance.CODEC.listOf().encodeStart(
-                            RegistryOps.create(NbtOps.INSTANCE, player.serverLevel().registryAccess()), visible)
+                            RegistryOps.create(NbtOps.INSTANCE, serverLevel(player).registryAccess()), visible)
                             .result().orElse(null);
                 }
             }
-            byte[] response = Jade15_1_5ResponseCodec.encode(player.serverLevel().registryAccess(),
+            byte[] response = Jade15_1_5ResponseCodec.encode(serverLevel(player).registryAccess(),
                     Jade15_1_5ResponseCodec.entityData(entity.getId(), growingTime, mobEffects));
             sendData(bukkitPlayer, response);
         } catch (Exception e) {
