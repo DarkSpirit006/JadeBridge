@@ -72,7 +72,8 @@ public class Paper1218Adapter extends Paper1216Adapter {
                     living.getActiveEffects().stream()
                             .filter(MobEffectInstance::isVisible)
                             .map(effect -> new JadeEffectTimeTracker.Observation<>(
-                                    BuiltInRegistries.MOB_EFFECT.getKey(effect.getEffect().value()).toString(),
+                                    effect.getEffect().unwrapKey().map(key -> key.location().toString())
+                                            .orElse("minecraft:unknown"),
                                     effect.getDuration(), effect.getAmplifier(), effect.isAmbient(), effect))
                             .toList();
             visibleEffects = effectTimes.update(target.getUUID(), observations, currentTimeMillis).stream()

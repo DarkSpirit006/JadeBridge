@@ -330,7 +330,11 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
                 if (menu != null) {
                     component = menu.getDisplayName();
                 }
-            } else if (nameable.hasCustomName()) {
+            }
+            // Fallback when the menu provider is unavailable: a directly set
+            // custom name must still surface (paper-1.21.7 intermittently
+            // produced a name-less response while the name was stored).
+            if (component == null && nameable.hasCustomName()) {
                 component = nameable.getDisplayName();
             }
             if (component != null) {
@@ -346,8 +350,13 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
             }
         }
 
+        // Holder-based key: the registry classes' getKey signature differs
+        // between paperweight dev bundles and the runtime jar on 1.21.11
+        // (NoSuchMethodError DefaultedRegistry.getKey otherwise).
+        String blockId = state.getBlock().builtInRegistryHolder().unwrapKey()
+                .map(key -> key.location().toString()).orElse("minecraft:air");
         byte[] response = encodeBlockResponse(serverLevel(player).registryAccess(), pos,
-                BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(), encodedObjectName,
+                blockId, encodedObjectName,
                 blockRedstoneSignal(player, pos, request, blockEntity));
         player.getBukkitEntity().sendPluginMessage(plugin, RECEIVE_DATA, response);
     }
