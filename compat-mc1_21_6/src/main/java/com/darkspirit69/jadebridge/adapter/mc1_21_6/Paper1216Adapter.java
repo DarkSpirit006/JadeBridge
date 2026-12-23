@@ -287,7 +287,9 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
             ServerPlayer serverPlayer = ((CraftPlayer) player).getHandle();
             BlockRequestView request = decodeBlockRequest(bytes, serverLevel(serverPlayer).registryAccess());
             respondWithBlockData(serverPlayer, request);
-        } catch (Exception e) {
+        } catch (Throwable e) {
+            // Throwable: LinkageErrors (NoSuchMethodError etc.) are exactly the
+            // kind of era-specific failure that otherwise vanishes as a timeout.
             logRejected("block", player, e);
         }
     }
@@ -384,7 +386,7 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
                 return;
             }
             respondWithEntityData(serverPlayer, target, request);
-        } catch (Exception e) {
+        } catch (Throwable e) {
             logRejected("entity", player, e);
         }
     }
@@ -439,7 +441,7 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
         sendWireError(kind, player, reason);
     }
 
-    private void logRejected(String kind, Player player, Exception e) {
+    private void logRejected(String kind, Player player, Throwable e) {
         JavaPlugin active = plugin;
         if (active != null) {
             // WARNING (not FINE): a rejected request means the wire contract

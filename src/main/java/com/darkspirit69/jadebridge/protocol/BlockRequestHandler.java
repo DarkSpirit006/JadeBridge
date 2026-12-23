@@ -75,13 +75,28 @@ public final class BlockRequestHandler {
                 plugin.getLogger().info("Served Jade block data request from " + player.getName());
             }
             respond(serverPlayer, request);
-        } catch (Exception e) {
+        } catch (Throwable e) {
             sessions.countRejected();
             if (settings.isDebug()) {
                 plugin.getLogger().log(Level.WARNING, "Dropped malformed block request from " + player.getName(), e);
             }
+            sendWireError(serverPlayer, "block: " + e);
         } finally {
             buf.release();
+        }
+    }
+
+    /**
+     * Surfaces a dropped request's cause to the wire client — CI job logs are
+     * not always retrievable, so the failure must name itself over the wire.
+     */
+    private void sendWireError(ServerPlayer player, String detail) {
+        try {
+            CompoundTag error = new CompoundTag();
+            error.putString("jade:wire_error", detail);
+            ReceiveData.send(player.getBukkitEntity(), plugin, error);
+        } catch (Exception sendFailure) {
+            plugin.getLogger().log(Level.FINE, "wire error diagnostic could not be sent", sendFailure);
         }
     }
 

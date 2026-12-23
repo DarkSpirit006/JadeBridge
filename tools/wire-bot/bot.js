@@ -427,6 +427,14 @@ async function doHandshake(client) {
       channel: 'minecraft:register',
       data: Buffer.from('jade:server_handshake\0jade:receive_data', 'utf8'),
     });
+    // Standalone re-register: the reply channel must be listening or every
+    // jade:receive_data answer (and every wire_error diagnostic) is dropped
+    // by Bukkit's sendPluginMessage channel check while the handshake — a
+    // different channel — still works. Idempotent when already registered.
+    client.write('custom_payload', {
+      channel: 'minecraft:register',
+      data: Buffer.from('jade:receive_data\0', 'utf8'),
+    });
     const replyPromise = waitForPayload(client, 'jade:server_handshake', waitMs, 'handshake');
     client.write('custom_payload', {
       channel: 'jade:client_handshake',
@@ -558,14 +566,19 @@ async function setupFixtures(rcon, pos) {
   // selector is separately blocked on Folia 1.21.x/26.1.2 ("An unexpected
   // error occurred trying to execute that command"), so summon NBT is the
   // only reliable effect path there.
-  const cowNbt = FOLIA
+  // PersistenceRequired blocks despawn and NoAI stops wandering; the stone
+  // floor below guarantees the cow cannot fall out of its chunk (paper-1.21.7
+  // failed once with "entity N not found" — a vanished target).
+  const cowNbt = (FOLIA
     ? '{Age:-1200,active_effects:[{id:"minecraft:speed",duration:600,amplifier:0b,'
-      + 'ambient:false,show_particles:true,show_icon:true}]}'
-    : '{Age:-1200}';
+      + 'ambient:false,show_particles:true,show_icon:true}],'
+    : '{Age:-1200,')
+    + 'PersistenceRequired:1b,NoAI:1b}';
   const commands = [
     'gamerule doMobSpawning false',
     `setblock ${chest.x} ${chest.y} ${chest.z} minecraft:chest`,
     `data merge block ${chest.x} ${chest.y} ${chest.z} {custom_name:'{"text":"Quarry Chest"}'}`,
+    `setblock ${cow.x} ${cow.y - 1} ${cow.z} minecraft:stone`,
     `summon minecraft:cow ${cow.x} ${cow.y} ${cow.z} ${cowNbt}`,
     `effect give @e[type=minecraft:cow,x=${cow.x},y=${cow.y},z=${cow.z},distance=..8] minecraft:speed 30 0 false`,
   ];

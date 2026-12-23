@@ -76,22 +76,39 @@ public final class EntityRequestHandler {
                 plugin.getLogger().info("Served Jade entity data request from " + player.getName());
             }
             respond(serverPlayer, request);
-        } catch (Exception e) {
+        } catch (Throwable e) {
             sessions.countRejected();
             if (settings.isDebug()) {
                 plugin.getLogger().log(Level.WARNING, "Dropped malformed entity request from " + player.getName(), e);
             }
+            sendWireError(serverPlayer, "entity: " + e);
         } finally {
             buf.release();
+        }
+    }
+
+    /**
+     * Surfaces a dropped request's cause to the wire client — CI job logs are
+     * not always retrievable, so the failure must name itself over the wire.
+     */
+    private void sendWireError(ServerPlayer player, String detail) {
+        try {
+            CompoundTag error = new CompoundTag();
+            error.putString("jade:wire_error", detail);
+            ReceiveData.send(player.getBukkitEntity(), plugin, error);
+        } catch (Exception sendFailure) {
+            plugin.getLogger().log(Level.FINE, "wire error diagnostic could not be sent", sendFailure);
         }
     }
 
     private void respond(ServerPlayer player, EntityRequest request) {
         Entity parent = player.level().getEntity(request.entityId());
         if (parent == null) {
+            sendWireError(player, "entity: target " + request.entityId() + " not found on the server");
             return;
         }
         if (!Bukkit.isOwnedByCurrentRegion(parent.getBukkitEntity())) {
+            sendWireError(player, "entity: target " + request.entityId() + " owned by another region");
             return;
         }
         Entity entity = resolveEntity(parent, request.partIndex());
