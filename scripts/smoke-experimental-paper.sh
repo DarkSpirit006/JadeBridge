@@ -257,10 +257,15 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
     text = archive.read("plugin.yml").decode("utf-8")
 for line in text.splitlines():
     if line.startswith("version:"):
-        print(line.split(":", 1)[1].strip())
+        # plugin.yml keeps YAML quotes after expand(): version: 'pr.7'
+        print(line.split(":", 1)[1].strip().strip("'\""))
         break
 PY
 )
+  # The emitted command text carries the unquoted meta version (Bukkit strips
+  # YAML quotes), so drop any quotes here too before grepping for it.
+  version_expected=${version_expected//\'/}
+  version_expected=${version_expected//\"/}
   [[ -n "$version_expected" ]] || {
     echo "Could not read the plugin version from $EXPERIMENTAL_PLUGIN_JAR" >&2
     exit 1
@@ -290,18 +295,19 @@ PY
     fi
     [[ $version_seen == 1 && $status_seen == 1 ]] && break
   done
-  if [[ $list_seen != 1 ]]; then
-    { echo "::error title=Smoke failure::console dispatch probe 'list' produced no output — FIFO console input is not reaching the command dispatcher; gate log tail follows"; tail -n 40 "$SMOKE_OUTPUT_DIR/command-gate.log" 2>/dev/null | sed 's/^/::error title=command-gate::/' || true; } >&2
+  gate_fail() {
+    local msg="$1"
+    local gate_tail
+    gate_tail=$(tail -c 4000 "$SMOKE_OUTPUT_DIR/command-gate.log" 2>/dev/null | tr '\n' '\v' | sed 's/%/%25/g' || true)
+    echo "::error title=Smoke failure::${msg}"
+    if [[ -n "$gate_tail" ]]; then
+      echo "::error title=command-gate::${gate_tail}"
+    fi
     exit 1
-  fi
-  if [[ $version_seen != 1 ]]; then
-    { echo "::error title=Smoke failure::jadebridge version did not return the running version $version_expected — gate log tail follows"; tail -n 40 "$SMOKE_OUTPUT_DIR/command-gate.log" 2>/dev/null | sed 's/^/::error title=command-gate::/' || true; } >&2
-    exit 1
-  fi
-  if [[ $status_seen != 1 ]]; then
-    { echo "::error title=Smoke failure::jadebridge status did not return the text form with Minecraft $EXPECTED_MINECRAFT — gate log tail follows"; tail -n 40 "$SMOKE_OUTPUT_DIR/command-gate.log" 2>/dev/null | sed 's/^/::error title=command-gate::/' || true; } >&2
-    exit 1
-  fi
+  }
+  [[ $list_seen == 1 ]] || gate_fail "console dispatch probe 'list' produced no output — FIFO console input is not reaching the command dispatcher"
+  [[ $version_seen == 1 ]] || gate_fail "jadebridge version did not return the running version $version_expected (expected a line containing: JadeBridge $version_expected (Minecraft $EXPECTED_MINECRAFT)"
+  [[ $status_seen == 1 ]] || gate_fail "jadebridge status did not return the text form with Minecraft $EXPECTED_MINECRAFT (expected a line containing: JadeBridge $version_expected — Minecraft $EXPECTED_MINECRAFT)"
   echo "command gate passed: version=$version_expected, status text form observed"
 fi
 
