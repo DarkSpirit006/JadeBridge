@@ -578,7 +578,8 @@ async function setupFixtures(rcon, pos) {
     'gamerule doMobSpawning false',
     `setblock ${chest.x} ${chest.y} ${chest.z} minecraft:chest`,
     `data merge block ${chest.x} ${chest.y} ${chest.z} {custom_name:'{"text":"Quarry Chest"}'}`,
-    `setblock ${cow.x} ${cow.y - 1} ${cow.z} minecraft:stone`,
+    `fill ${cow.x} ${cow.y} ${cow.z} ${cow.x} ${cow.y + 1} ${cow.z} minecraft:air`,
+    `fill ${cow.x} ${cow.y - 1} ${cow.z} ${cow.x} ${cow.y - 1} ${cow.z} minecraft:stone`,
     `summon minecraft:cow ${cow.x} ${cow.y} ${cow.z} ${cowNbt}`,
     `effect give @e[type=minecraft:cow,x=${cow.x},y=${cow.y},z=${cow.z},distance=..8] minecraft:speed 30 0 false`,
   ];
@@ -652,7 +653,7 @@ async function setupFixtures(rcon, pos) {
     log(`WARNING: custom name not visible in data get output at `
       + `${chest.x},${chest.y},${chest.z}; proceeding — wire block_request decides`);
   }
-  return { chest, cow };
+  return { chest, cow, cowNbt };
 }
 
 async function chunkLoaded(rcon, pos) {
@@ -968,15 +969,37 @@ async function run() {
     await sleep(5000);
   }
 
-  const cowSpawn = await awaitCowAt(spawns, cowType, fixtures.cow.x, fixtures.cow.z,
+  let cowSpawn = await awaitCowAt(spawns, cowType, fixtures.cow.x, fixtures.cow.z,
     FOLIA ? 60000 : 30000);
   log(`cow entity id ${cowSpawn.entityId} at ${cowSpawn.x}, ${cowSpawn.y}, ${cowSpawn.z}`);
   // data get entity takes a name/UUID/selector, not a numeric entity id.
-  const cowAge = await rcon.command(
+  let cowAge = await rcon.command(
     `data get entity @e[type=minecraft:cow,x=${fixtures.cow.x},y=${fixtures.cow.y},`
     + `z=${fixtures.cow.z},distance=..4,limit=1,sort=nearest] Age`,
   );
   log(`rcon data get entity Age: ${cowAge}`);
+  if (/No entity|not found/i.test(cowAge)) {
+    // The spawn packet reached the client but the entity is gone server-side
+    // (typically suffocation: the picked surface cell can be solid terrain).
+    // Clear the 1x2 cell, guarantee the floor, re-summon, re-verify.
+    log('fixture cow missing server-side — re-clearing and re-summoning (attempt 2)');
+    await rcon.command(`fill ${fixtures.cow.x} ${fixtures.cow.y} ${fixtures.cow.z} `
+      + `${fixtures.cow.x} ${fixtures.cow.y + 1} ${fixtures.cow.z} minecraft:air`);
+    await rcon.command(`fill ${fixtures.cow.x} ${fixtures.cow.y - 1} ${fixtures.cow.z} `
+      + `${fixtures.cow.x} ${fixtures.cow.y - 1} ${fixtures.cow.z} minecraft:stone`);
+    await rcon.command(`summon minecraft:cow ${fixtures.cow.x} ${fixtures.cow.y} `
+      + `${fixtures.cow.z} ${fixtures.cowNbt}`);
+    cowSpawn = await awaitCowAt(spawns, cowType, fixtures.cow.x, fixtures.cow.z,
+      FOLIA ? 60000 : 30000);
+    log(`cow entity id (retry) ${cowSpawn.entityId} at ${cowSpawn.x}, ${cowSpawn.y}, ${cowSpawn.z}`);
+    cowAge = await rcon.command(
+      `data get entity @e[type=minecraft:cow,x=${fixtures.cow.x},y=${fixtures.cow.y},`
+      + `z=${fixtures.cow.z},distance=..4,limit=1,sort=nearest] Age`,
+    );
+    log(`rcon data get entity Age (retry): ${cowAge}`);
+  }
+  assert(!/No entity|not found/i.test(cowAge), 'entity_request', 'fixture cow present server-side',
+    `cow missing after summon and retry: ${cowAge}`);
 
   // 1) Handshake
   const hs = await doHandshake(client);
