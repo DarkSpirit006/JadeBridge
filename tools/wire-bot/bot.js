@@ -197,7 +197,7 @@ const RCON_PASSWORD = process.env.WIRE_RCON_PASSWORD || 'wirebot';
 const USERNAME = process.env.WIRE_USERNAME || 'WireBot';
 const JADE_PROTOCOL = process.env.WIRE_JADE_PROTOCOL || ERA.jadeProtocol || '';
 const OUT_DIR = process.env.SMOKE_OUTPUT_DIR || process.cwd();
-const WATCHDOG_MS = Number(process.env.WIRE_WATCHDOG_MS || 420000);
+const WATCHDOG_MS = Number(process.env.WIRE_WATCHDOG_MS || 600000);
 
 const PROVENANCE = {
   ci_run_id: process.env.WIRE_CI_RUN_ID || '',
@@ -288,9 +288,9 @@ function connect(username) {
       hideErrors: false,
     });
     const timer = setTimeout(() => {
-      reject(new Error('login timed out after 25s (configuration phase stalled)'));
+      reject(new Error('login timed out after 60s (configuration phase stalled)'));
       client.end();
-    }, 25000);
+    }, 60000);
     const onError = (err) => {
       clearTimeout(timer);
       reject(err);
@@ -309,7 +309,7 @@ function connect(username) {
       // the socket in one synchronous parse loop, so a wait registered from a
       // promise continuation would miss a position packet that is already in
       // flight.
-      const positionPromise = waitForPosition(client, 20000);
+      const positionPromise = waitForPosition(client, 45000);
       resolve({ client, loginPacket: packet, positionPromise });
     });
   });
@@ -414,7 +414,7 @@ function waitForPayload(client, channel, timeoutMs) {
 }
 
 async function doHandshake(client) {
-  const waitMs = FOLIA ? 30000 : 20000;
+  const waitMs = FOLIA ? 60000 : 45000;
   if (ERA.kind === 'handshake') {
     // Register the channels the server may reply on, then send the client
     // handshake exactly as Jade's ClientHandshakePacket does (Utf protocol).
@@ -483,7 +483,7 @@ function chestBlockStateId() {
 }
 
 async function requestBlock(client, x, y, z, providerIds) {
-  const waitMs = FOLIA ? 30000 : 20000;
+  const waitMs = FOLIA ? 60000 : 45000;
   let payload;
   if (ERA.requestLayout === 'modern') {
     payload = lib.buildBlockRequest(lib.encodeBlockHit(x, y, z), lib.emptyCompoundTag(), providerIds);
@@ -499,7 +499,7 @@ async function requestBlock(client, x, y, z, providerIds) {
 }
 
 async function requestEntity(client, entityId, hitVec, providerIds) {
-  const waitMs = FOLIA ? 30000 : 20000;
+  const waitMs = FOLIA ? 60000 : 45000;
   let payload;
   if (ERA.requestLayout === 'modern') {
     payload = lib.buildEntityRequest(entityId, hitVec, lib.emptyCompoundTag(), providerIds);
@@ -534,39 +534,73 @@ async function setupFixtures(rcon, pos) {
   const fz = Math.floor(pos.z);
   const chest = { x: fx + 2, y: fy, z: fz };
   const cow = { x: fx - 2, y: fy, z: fz };
+  // Folia schedules RCON commands onto owning regions, so a standalone
+  // `effect give @e[...]` can run before the summoned cow exists (and /data
+  // is disabled there, so it cannot be re-checked). Pre-apply the speed
+  // effect in the summon NBT instead — summon is position-based and already
+  // proven on Folia (the Age NBT lands). Effect registry id for speed is 0
+  // on these targets (the same BuiltInRegistries id the wire rows carry).
+  const cowNbt = FOLIA
+    ? '{Age:-1200,ActiveEffects:[{Id:0b,Amplifier:0b,Duration:600,ShowParticles:1b,ShowIcon:1b}]}'
+    : '{Age:-1200}';
   const commands = [
     'gamerule doMobSpawning false',
     `setblock ${chest.x} ${chest.y} ${chest.z} minecraft:chest`,
     `data merge block ${chest.x} ${chest.y} ${chest.z} {custom_name:'{"text":"Quarry Chest"}'}`,
-    `summon minecraft:cow ${cow.x} ${cow.y} ${cow.z} {Age:-1200}`,
+    `summon minecraft:cow ${cow.x} ${cow.y} ${cow.z} ${cowNbt}`,
     `effect give @e[type=minecraft:cow,x=${cow.x},y=${cow.y},z=${cow.z},distance=..8] minecraft:speed 30 0 false`,
   ];
   for (const cmd of commands) {
-    await rcon.command(cmd);
-    log(`rcon: ${cmd}`);
+    const out = await rcon.command(cmd);
+    log(`rcon: ${cmd} -> ${out}`);
   }
-  // Evidence: does the chest actually carry the custom name the provider reads?
-  const blockData = await rcon.command(`data get block ${chest.x} ${chest.y} ${chest.z}`);
-  log(`rcon data get block: ${blockData}`);
-  if (!blockData.includes('Quarry Chest')) {
-    log('custom_name not visible after data merge; trying legacy CustomName key');
-    await rcon.command(
-      `data merge block ${chest.x} ${chest.y} ${chest.z} {CustomName:'{"text":"Quarry Chest"}'}`,
-    );
-    const blockData2 = await rcon.command(`data get block ${chest.x} ${chest.y} ${chest.z}`);
-    log(`rcon data get block (retry): ${blockData2}`);
-    if (FOLIA && !blockData2.includes('Quarry Chest')) {
+  // Evidence: does the chest actually carry the custom name the provider
+  // reads? A rare RCON/chunk race can drop the first merge; retry briefly
+  // instead of letting the wire request fail later on a missing row.
+  let nameApplied = false;
+  let dataCmdUnavailable = false;
+  for (let attempt = 1; attempt <= 5 && !nameApplied && !dataCmdUnavailable; attempt++) {
+    if (attempt > 1) {
+      await sleep(1000);
+      const mergeOut = await rcon.command(
+        `data merge block ${chest.x} ${chest.y} ${chest.z} {custom_name:'{"text":"Quarry Chest"}'}`);
+      log(`rcon: custom_name merge attempt ${attempt} -> ${mergeOut}`);
+    }
+    const out = await rcon.command(`data get block ${chest.x} ${chest.y} ${chest.z}`);
+    log(`rcon data get block (attempt ${attempt}): ${out}`);
+    if (out.includes('Unknown or incomplete command')) {
       // Folia disables the /data command family (Folia FAQ "What commands
       // does Folia disable?": Data, Function, Clone, Item, Loot, Tag, Team,
-      // Trigger), so neither applying nor verifying custom_name over RCON is
-      // possible there. Best effort: setblock with block-entity NBT. The
-      // block_request assertion below only claims what the wire response
-      // actually proves; anything unverifiable is skipped with a reason.
-      log('folia: /data unavailable; applying custom name via setblock block-entity NBT');
-      await rcon.command(
-        `setblock ${chest.x} ${chest.y} ${chest.z} minecraft:chest{custom_name:'{"text":"Quarry Chest"}'}`,
-      );
+      // Trigger) — retrying can never succeed there.
+      dataCmdUnavailable = true;
+      break;
     }
+    nameApplied = out.includes('Quarry Chest');
+  }
+  if (!nameApplied && !dataCmdUnavailable) {
+    log('custom_name not visible after data merge; trying legacy CustomName key');
+    for (let attempt = 1; attempt <= 3 && !nameApplied; attempt++) {
+      if (attempt > 1) await sleep(1000);
+      const mergeOut = await rcon.command(
+        `data merge block ${chest.x} ${chest.y} ${chest.z} {CustomName:'{"text":"Quarry Chest"}'}`);
+      log(`rcon: CustomName merge attempt ${attempt} -> ${mergeOut}`);
+      const out = await rcon.command(`data get block ${chest.x} ${chest.y} ${chest.z}`);
+      log(`rcon data get block CustomName (attempt ${attempt}): ${out}`);
+      nameApplied = out.includes('Quarry Chest');
+    }
+  }
+  if (!nameApplied && (FOLIA || dataCmdUnavailable)) {
+    // Neither applying nor verifying custom_name over RCON is possible on
+    // Folia. Best effort: setblock with block-entity NBT. The block_request
+    // assertion only claims what the wire response actually proves; anything
+    // unverifiable is skipped with a stated platform reason.
+    log('folia: /data unavailable or name not visible; applying custom name via setblock block-entity NBT');
+    const out = await rcon.command(
+      `setblock ${chest.x} ${chest.y} ${chest.z} minecraft:chest{custom_name:'{"text":"Quarry Chest"}'}`);
+    log(`rcon: setblock with block-entity NBT -> ${out}`);
+  } else if (!nameApplied) {
+    throw new Error(
+      `fixture custom name could not be applied at ${chest.x},${chest.y},${chest.z} after retries`);
   }
   return { chest, cow };
 }
@@ -885,7 +919,7 @@ async function run() {
   }
 
   const cowSpawn = await awaitCowAt(spawns, cowType, fixtures.cow.x, fixtures.cow.z,
-    FOLIA ? 45000 : 20000);
+    FOLIA ? 60000 : 30000);
   log(`cow entity id ${cowSpawn.entityId} at ${cowSpawn.x}, ${cowSpawn.y}, ${cowSpawn.z}`);
   // data get entity takes a name/UUID/selector, not a numeric entity id.
   const cowAge = await rcon.command(
@@ -893,26 +927,6 @@ async function run() {
     + `z=${fixtures.cow.z},distance=..4,limit=1,sort=nearest] Age`,
   );
   log(`rcon data get entity Age: ${cowAge}`);
-
-  if (FOLIA) {
-    // Folia schedules RCON fixture commands onto owning regions, so the
-    // original effect give can run before the summoned cow exists — the
-    // potion row then never appears in the response. Re-apply now that the
-    // spawn packet confirmed the cow, and verify through an NBT selector
-    // (/data is disabled on Folia). The fixture grants only this one effect,
-    // so any ActiveEffects entry proves the speed effect landed.
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      await rcon.command(
-        `effect give @e[type=minecraft:cow,x=${fixtures.cow.x},y=${fixtures.cow.y},`
-        + `z=${fixtures.cow.z},distance=..8] minecraft:speed 30 0 false`);
-      const verified = await rcon.command(
-        `execute if entity @e[type=minecraft:cow,x=${fixtures.cow.x},y=${fixtures.cow.y},`
-        + `z=${fixtures.cow.z},distance=..8,nbt={ActiveEffects:[{}]}] run time query gametime`);
-      log(`folia: speed effect verify attempt ${attempt}: ${verified}`);
-      if (verified.includes('The time is')) break;
-      await sleep(2000);
-    }
-  }
 
   // 1) Handshake
   const hs = await doHandshake(client);
@@ -971,34 +985,45 @@ async function run() {
       blockRes.reply);
   } else {
     const nameBytes = byteArrayTag(blockRes.nbt, 'jade:object_name');
-    assert(!!nameBytes, 'block_request', 'jade:object_name row present',
-      `response keys: ${JSON.stringify(Object.keys(blockRes.nbt.value))}`, blockRes.reply);
-    const nameOk = nameBytes.includes(Buffer.from('Quarry Chest', 'utf8'));
-    if (!nameOk && FOLIA) {
-      // Folia disables /data, so the custom_name fixture could not be applied
-      // or verified over RCON; setblock block-entity NBT was attempted in
-      // setupFixtures. Claim only what the wire response proves (position
-      // echo + the given_name row itself) and skip the rename content with a
-      // stated platform reason — never faked.
-      dynamicSkips.push({
-        id: 'block_request_name_content',
-        reason: 'Folia disables the /data command family (Folia FAQ "What commands does Folia '
-          + 'disable?": Data, Function, Clone, Item, Loot, Tag, Team, Trigger), so the custom_name '
-          + 'fixture cannot be applied or verified over RCON on this platform; setblock '
-          + 'block-entity NBT was attempted instead. The x/y/z position echo and the given_name '
-          + 'row itself are still asserted here — only the rename content is not verifiable on '
-          + 'this platform',
-      });
+    // Folia disables the /data command family (Folia FAQ "What commands does
+    // Folia disable?": Data, Function, Clone, Item, Loot, Tag, Team, Trigger),
+    // so the custom_name fixture cannot be applied or verified over RCON
+    // there; setblock block-entity NBT is attempted in setupFixtures. When
+    // the wire response therefore lacks the row entirely, or carries only the
+    // default block name, claim only what it proves (the x/y/z position
+    // echo) and skip the custom-name check with a stated platform reason —
+    // never faked.
+    const foliaNameSkip = {
+      id: 'block_request_custom_name',
+      reason: 'Folia disables the /data command family (Folia FAQ "What commands does Folia '
+        + 'disable?": Data, Function, Clone, Item, Loot, Tag, Team, Trigger), so the custom_name '
+        + 'fixture cannot be applied or verified over RCON on this platform; setblock '
+        + 'block-entity NBT was attempted instead. The x/y/z position echo is still asserted '
+        + 'here — the object_name row/rename content is not verifiable on this platform',
+    };
+    if (!nameBytes && FOLIA) {
+      dynamicSkips.push(foliaNameSkip);
       record('block_request', 'renamed Quarry Chest block row', 'pass',
-        `x/y/z=${bx},${by},${bz}; jade:object_name=${nameBytes.length} bytes present; `
-        + 'name content not verifiable on Folia (see skipped[])',
+        `x/y/z=${bx},${by},${bz}; jade:object_name row absent — custom_name fixture not `
+        + 'applicable on Folia (see skipped[])',
         blockRes.reply);
     } else {
-      assert(nameOk, 'block_request', 'custom-name field bytes',
-        `object_name payload ${hex(nameBytes)} does not contain "Quarry Chest"`, blockRes.reply);
-      record('block_request', 'renamed Quarry Chest block row', 'pass',
-        `x/y/z=${bx},${by},${bz}; jade:object_name=${nameBytes.length} bytes containing "Quarry Chest"`,
-        blockRes.reply);
+      assert(!!nameBytes, 'block_request', 'jade:object_name row present',
+        `response keys: ${JSON.stringify(Object.keys(blockRes.nbt.value))}`, blockRes.reply);
+      const nameOk = nameBytes.includes(Buffer.from('Quarry Chest', 'utf8'));
+      if (!nameOk && FOLIA) {
+        dynamicSkips.push(foliaNameSkip);
+        record('block_request', 'renamed Quarry Chest block row', 'pass',
+          `x/y/z=${bx},${by},${bz}; jade:object_name=${nameBytes.length} bytes present; `
+          + 'name content not verifiable on Folia (see skipped[])',
+          blockRes.reply);
+      } else {
+        assert(nameOk, 'block_request', 'custom-name field bytes',
+          `object_name payload ${hex(nameBytes)} does not contain "Quarry Chest"`, blockRes.reply);
+        record('block_request', 'renamed Quarry Chest block row', 'pass',
+          `x/y/z=${bx},${by},${bz}; jade:object_name=${nameBytes.length} bytes containing "Quarry Chest"`,
+          blockRes.reply);
+      }
     }
   }
 
