@@ -397,11 +397,11 @@ function waitForPosition(client, timeoutMs) {
   });
 }
 
-function waitForPayload(client, channel, timeoutMs) {
+function waitForPayload(client, channel, timeoutMs, stage) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       client.removeListener('custom_payload', onPayload);
-      reject(new Error(`timeout waiting for ${channel}`));
+      reject(new Error(`${stage ? stage + ': ' : ''}timeout waiting for ${channel}`));
     }, timeoutMs);
     const onPayload = (packet) => {
       if (packet.channel !== channel) return;
@@ -422,7 +422,7 @@ async function doHandshake(client) {
       channel: 'minecraft:register',
       data: Buffer.from('jade:server_handshake\0jade:receive_data', 'utf8'),
     });
-    const replyPromise = waitForPayload(client, 'jade:server_handshake', waitMs);
+    const replyPromise = waitForPayload(client, 'jade:server_handshake', waitMs, 'handshake');
     client.write('custom_payload', {
       channel: 'jade:client_handshake',
       data: lib.clientHandshakeBody(JADE_PROTOCOL),
@@ -437,7 +437,7 @@ async function doHandshake(client) {
     channel: 'minecraft:register',
     data: Buffer.from('jade:server_ping_v1\0jade:receive_data', 'utf8'),
   });
-  const reply = await waitForPayload(client, 'jade:server_ping_v1', waitMs);
+  const reply = await waitForPayload(client, 'jade:server_ping_v1', waitMs, 'ping');
   let parsed;
   if (ERA.pingFormat === '15_1_5') parsed = lib.parseServerPing15_1_5(reply);
   else if (ERA.pingFormat === '16') parsed = lib.parseServerPing16(reply);
@@ -492,7 +492,7 @@ async function requestBlock(client, x, y, z, providerIds) {
   } else {
     payload = lib.buildLegacyBlockRequest(lib.encodeLegacyBlockHit(x, y, z), chestBlockStateId(), providerIds);
   }
-  const replyPromise = waitForPayload(client, 'jade:receive_data', waitMs);
+  const replyPromise = waitForPayload(client, 'jade:receive_data', waitMs, 'block_request');
   client.write('custom_payload', { channel: 'jade:request_block', data: payload });
   const reply = await replyPromise;
   return { payload, reply, nbt: lib.readNetworkNbt(reply) };
@@ -508,7 +508,7 @@ async function requestEntity(client, entityId, hitVec, providerIds) {
   } else {
     payload = lib.buildLegacyEntityRequest(entityId, hitVec, providerIds);
   }
-  const replyPromise = waitForPayload(client, 'jade:receive_data', waitMs);
+  const replyPromise = waitForPayload(client, 'jade:receive_data', waitMs, 'entity_request');
   client.write('custom_payload', { channel: 'jade:request_entity', data: payload });
   const reply = await replyPromise;
   return { payload, reply, nbt: lib.readNetworkNbt(reply) };
@@ -540,10 +540,16 @@ async function setupFixtures(rcon, pos) {
   // effect in the summon NBT instead — summon is position-based and already
   // proven on Folia (the Age NBT lands). Effect registry id for speed is 0
   // on these targets (the same BuiltInRegistries id the wire rows carry).
+  // Since 1.20.2 the entity NBT list is `active_effects` with string effect
+  // ids and snake_case fields; the legacy `ActiveEffects`/`Id` spelling is
+  // silently ignored by entity NBT, which is exactly the no-effect symptom
+  // seen on Folia (Age lands, effect never does). effect give with an @e
+  // selector is separately blocked on Folia 1.21.x/26.1.2 ("An unexpected
+  // error occurred trying to execute that command"), so summon NBT is the
+  // only reliable effect path there.
   const cowNbt = FOLIA
-    ? '{Age:-1200,ActiveEffects:['
-      + '{id:"minecraft:speed",duration:600,amplifier:0,ambient:false,show_particles:true,show_icon:true},'
-      + '{Id:0b,Amplifier:0b,Duration:600,ShowParticles:1b,ShowIcon:1b}]}'
+    ? '{Age:-1200,active_effects:[{id:"minecraft:speed",duration:600,amplifier:0b,'
+      + 'ambient:false,show_particles:true,show_icon:true}]}'
     : '{Age:-1200}';
   const commands = [
     'gamerule doMobSpawning false',
