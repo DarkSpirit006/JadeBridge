@@ -47,6 +47,18 @@ public final class JoinChannelHandshakeState {
         return playerId != null && handshaken.contains(playerId);
     }
 
+    /**
+     * Releases the one-shot claim after a FAILED send so the next join or
+     * channel-register event can retry. Jade never retries its handshake, so a
+     * send that throws inside the event handler must not strand the session
+     * (C10 Part 2, F3).
+     */
+    public synchronized void unmarkHandshaken(UUID playerId) {
+        if (playerId != null) {
+            handshaken.remove(playerId);
+        }
+    }
+
     public synchronized boolean isPending(UUID playerId) {
         return playerId != null && pending.contains(playerId);
     }

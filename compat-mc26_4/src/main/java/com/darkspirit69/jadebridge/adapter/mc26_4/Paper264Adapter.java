@@ -49,7 +49,16 @@ public final class Paper264Adapter implements JadeAdapter, Listener {
         registerPermission();
         plugin.saveDefaultConfig();
         settings = new Settings();
-        settings.load(plugin);
+        try {
+            settings.load(plugin);
+        } catch (RuntimeException e) {
+            // A malformed/pre-C9 config.yml must fail soft to defaults and
+            // warn — never skip listener setup after an "Enabling…" line
+            // (C10 Part 2, F2).
+            settings = new Settings();
+            plugin.getLogger().log(Level.WARNING, "JadeBridge stage enable config load failed ("
+                    + e + "); continuing with defaults — listener setup unaffected", e);
+        }
 
         providers = VanillaProviders.create();
         sessions = new SessionManager();
@@ -72,6 +81,19 @@ public final class Paper264Adapter implements JadeAdapter, Listener {
         manager.registerEvents(this, plugin);
         effectTimes = new EffectTimes(providers.runtime().effectClock());
         manager.registerEvents(effectTimes, plugin);
+
+        com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, settings.isDebug(),
+                "enable config loaded",
+                "enabled=" + settings.isEnabled() + ", debug=" + settings.isDebug()
+                        + ", rate limits block=" + settings.blockRequestLimit()
+                        + "/s entity=" + settings.entityRequestLimit()
+                        + "/s, max-position-deviation=" + settings.positionDeviation());
+        com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, settings.isDebug(),
+                "enable listeners registered",
+                "events=[JadeMessageListener, Paper264Adapter, EffectTimes], channels in=["
+                        + JadeProtocol.CHANNEL_CLIENT_HANDSHAKE + ", " + JadeProtocol.CHANNEL_REQUEST_BLOCK
+                        + ", " + JadeProtocol.CHANNEL_REQUEST_ENTITY + "], channels out=["
+                        + JadeProtocol.CHANNEL_SERVER_HANDSHAKE + ", " + JadeProtocol.CHANNEL_RECEIVE_DATA + "]");
 
         enabled = true;
         // Nested plugins can enable after ServerLoadEvent has fired.
@@ -143,10 +165,14 @@ public final class Paper264Adapter implements JadeAdapter, Listener {
 
             @Override
             public boolean setDebug(boolean enabled) {
-                if (settings == null) {
+                if (settings == null || plugin == null) {
                     return false;
                 }
                 settings.setDebug(enabled);
+                // Persist to config.yml so the flag survives restarts —
+                // /jadebridge debug now works on every era (C10 Part 1).
+                plugin.getConfig().set("debug", enabled);
+                plugin.saveConfig();
                 return true;
             }
 

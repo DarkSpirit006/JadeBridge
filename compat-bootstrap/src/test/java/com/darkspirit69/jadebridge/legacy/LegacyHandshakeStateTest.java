@@ -45,4 +45,22 @@ class LegacyHandshakeStateTest {
         assertFalse(state.isHandshaken(PLAYER));
         assertTrue(state.onJoin(PLAYER, true));
     }
+
+    /** C10 Part 2 F3: a failed send releases the one-shot claim so the next event retries. */
+    @Test
+    void unmarkReleasesOneShotClaimForRetry() {
+        RegisteredChannelHandshakeState ping = new RegisteredChannelHandshakeState();
+        assertTrue(ping.onChannelRegistered(PLAYER, PING, PING, true));
+        ping.unmarkHandshaken(PLAYER);
+        assertFalse(ping.isHandshaken(PLAYER));
+        assertTrue(ping.onChannelRegistered(PLAYER, PING, PING, true));
+
+        JoinChannelHandshakeState join = new JoinChannelHandshakeState();
+        assertTrue(join.onJoin(PLAYER, true));
+        join.unmarkHandshaken(PLAYER);
+        assertFalse(join.isHandshaken(PLAYER));
+        assertTrue(join.onJoin(PLAYER, true));
+        join.unmarkHandshaken(PLAYER);
+        assertTrue(join.onChannelRegistered(PLAYER, HANDSHAKE, HANDSHAKE));
+    }
 }

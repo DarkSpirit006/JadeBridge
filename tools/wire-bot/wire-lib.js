@@ -224,9 +224,12 @@ function clientHandshakeBody(protocolVersion) {
   return writeUtf(protocolVersion);
 }
 
-// Parses jade:server_handshake: config map, shearable ids, block uids, entity uids.
-function parseServerHandshake(buf) {
-  let pos = 0;
+// Shared config-map reader: VarInt count of (Utf key, primitive-tagged value)
+// pairs — the same primitive encoding the handshake config map and the Jade16
+// ping config map use (JadeCodecs.PRIMITIVE_STREAM_CODEC). `label` names the
+// wire message in error text.
+function readConfigPairs(buf, startPos, label) {
+  let pos = startPos;
   const configCount = readVarInt(buf, pos);
   pos = configCount.offset;
   const config = [];
@@ -250,9 +253,16 @@ function parseServerHandshake(buf) {
       value = v.value;
       pos = v.offset;
     } else if (primitive > 20) value = primitive - 20;
-    else throw new Error(`unknown handshake primitive ${primitive}`);
+    else throw new Error(`unknown ${label} primitive ${primitive}`);
     config.push({ key: key.value, value });
   }
+  return { config, pos };
+}
+
+// Shared tail reader after the config map: VarInt shearable-count + ids, then
+// the block and entity provider-uid lists. Returns the advanced position.
+function readShearablesAndUids(buf, startPos) {
+  let pos = startPos;
   const shearCount = readVarInt(buf, pos);
   pos = shearCount.offset;
   const shearables = [];
@@ -274,10 +284,22 @@ function parseServerHandshake(buf) {
   };
   const blockProviderIds = readUidList();
   const entityProviderIds = readUidList();
-  if (pos !== buf.length) {
-    throw new Error(`server handshake trailing bytes: ${buf.length - pos}`);
+  return { shearables, blockProviderIds, entityProviderIds, pos };
+}
+
+// Parses jade:server_handshake: config map, shearable ids, block uids, entity uids.
+function parseServerHandshake(buf) {
+  const cfg = readConfigPairs(buf, 0, 'handshake');
+  const tail = readShearablesAndUids(buf, cfg.pos);
+  if (tail.pos !== buf.length) {
+    throw new Error(`server handshake trailing bytes: ${buf.length - tail.pos}`);
   }
-  return { config, shearables, blockProviderIds, entityProviderIds };
+  return {
+    config: cfg.config,
+    shearables: tail.shearables,
+    blockProviderIds: tail.blockProviderIds,
+    entityProviderIds: tail.entityProviderIds,
+  };
 }
 
 // Jade 15.1.5 (1.21.0) server ping: Utf config JSON + shearable ids only —
@@ -305,58 +327,17 @@ function parseServerPing15_1_5(buf) {
 // pairs — the same primitive encoding as the handshake config map — then
 // shearables and the provider-id lists (Jade16ServerPingCodec).
 function parseServerPing16(buf) {
-  let pos = 0;
-  const configCount = readVarInt(buf, pos);
-  pos = configCount.offset;
-  const config = [];
-  for (let i = 0; i < configCount.value; i++) {
-    const key = readUtf(buf, pos);
-    pos = key.offset;
-    const primitive = buf.readInt8(pos);
-    pos += 1;
-    let value;
-    if (primitive === 0) value = false;
-    else if (primitive === 1) value = true;
-    else if (primitive === 2) {
-      const v = readVarInt(buf, pos);
-      value = v.value;
-      pos = v.offset;
-    } else if (primitive === 3) {
-      value = buf.readFloatBE(pos);
-      pos += 4;
-    } else if (primitive === 4) {
-      const v = readUtf(buf, pos);
-      value = v.value;
-      pos = v.offset;
-    } else if (primitive > 20) value = primitive - 20;
-    else throw new Error(`unknown ping primitive ${primitive}`);
-    config.push({ key: key.value, value });
+  const cfg = readConfigPairs(buf, 0, 'ping');
+  const tail = readShearablesAndUids(buf, cfg.pos);
+  if (tail.pos !== buf.length) {
+    throw new Error(`server ping 16 trailing bytes: ${buf.length - tail.pos}`);
   }
-  const shearCount = readVarInt(buf, pos);
-  pos = shearCount.offset;
-  const shearables = [];
-  for (let i = 0; i < shearCount.value; i++) {
-    const v = readVarInt(buf, pos);
-    pos = v.offset;
-    shearables.push(v.value);
-  }
-  const readUidList = () => {
-    const count = readVarInt(buf, pos);
-    pos = count.offset;
-    const list = [];
-    for (let i = 0; i < count.value; i++) {
-      const v = readUtf(buf, pos);
-      pos = v.offset;
-      list.push(v.value);
-    }
-    return list;
+  return {
+    config: cfg.config,
+    shearables: tail.shearables,
+    blockProviderIds: tail.blockProviderIds,
+    entityProviderIds: tail.entityProviderIds,
   };
-  const blockProviderIds = readUidList();
-  const entityProviderIds = readUidList();
-  if (pos !== buf.length) {
-    throw new Error(`server ping 16 trailing bytes: ${buf.length - pos}`);
-  }
-  return { config, shearables, blockProviderIds, entityProviderIds };
 }
 
 function providerIdList(uids, wanted) {

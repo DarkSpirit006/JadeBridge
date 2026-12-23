@@ -41,6 +41,16 @@ public final class UniversalUpdateGate implements UpdateGate {
     }
 
     @Override
+    public void sendUpdateLink(CommandSender sender) {
+        UpdateNotifier active = notifier;
+        if (active == null) {
+            sender.sendMessage("update check: unavailable (update service not bound)");
+            return;
+        }
+        active.sendUpdateLink(sender);
+    }
+
+    @Override
     public void close() {
         UpdateNotifier active = notifier;
         notifier = null;

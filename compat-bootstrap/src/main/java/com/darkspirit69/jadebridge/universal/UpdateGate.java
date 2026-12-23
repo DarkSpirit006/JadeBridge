@@ -32,6 +32,16 @@ public interface UpdateGate {
      */
     String stateLine();
 
+    /**
+     * Sends only the clickable update link to the sender (the status-GUI update
+     * slot uses this; the component is the same one {@code UpdateNotifier}
+     * builds for {@code /jadebridge version}). Default: honest fallback when
+     * no gate is wired.
+     */
+    default void sendUpdateLink(CommandSender sender) {
+        sender.sendMessage("update check: unavailable (update service not wired in this artifact)");
+    }
+
     /** Releases scheduler/executor resources; default no-op for simple gates. */
     default void close() {
         // no resources to release

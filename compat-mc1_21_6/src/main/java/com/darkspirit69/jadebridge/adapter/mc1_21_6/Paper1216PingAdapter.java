@@ -29,6 +29,11 @@ public abstract class Paper1216PingAdapter extends Paper1216Adapter {
         messenger.registerIncomingPluginChannel(plugin, REQUEST_BLOCK, this);
         messenger.registerIncomingPluginChannel(plugin, REQUEST_ENTITY, this);
         Bukkit.getPluginManager().registerEvents(this, plugin);
+        com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, debugOn(),
+                "enable listeners registered",
+                "events=[" + getClass().getSimpleName() + "], channels out=["
+                        + SERVER_PING + ", " + RECEIVE_DATA + "], channels in=["
+                        + REQUEST_BLOCK + ", " + REQUEST_ENTITY + "]");
         for (Player player : Bukkit.getOnlinePlayers()) {
             sendServerPingIfRegistered(player);
         }
@@ -67,13 +72,21 @@ public abstract class Paper1216PingAdapter extends Paper1216Adapter {
 
     @Override
     public void onJoin(org.bukkit.event.player.PlayerJoinEvent event) {
-        sendServerPingIfRegistered(event.getPlayer());
+        Player player = event.getPlayer();
+        com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, debugOn(),
+                "player JOIN received",
+                "name=" + player.getName() + ", listening channels=" + player.getListeningPluginChannels());
+        sendServerPingIfRegistered(player);
     }
 
     @Override
     public void onChannelRegistered(org.bukkit.event.player.PlayerRegisterChannelEvent event) {
+        Player player = event.getPlayer();
+        com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, debugOn(),
+                "player CHANNEL_REGISTER received",
+                "channel=" + event.getChannel() + ", player=" + player.getName());
         if (SERVER_PING.equals(event.getChannel())) {
-            sendServerPingIfRegistered(event.getPlayer());
+            sendServerPingIfRegistered(player);
         }
     }
 
@@ -89,13 +102,57 @@ public abstract class Paper1216PingAdapter extends Paper1216Adapter {
     }
 
     protected void sendServerPingIfRegistered(Player player) {
-        if (plugin == null || !pingHandshakes.onChannelRegistered(
+        attemptServerPing(player, true);
+    }
+
+    /**
+     * One-shot ping push with F3 hardening: a send that throws releases the
+     * one-shot claim and schedules ONE delayed retry, so a transient failure
+     * inside the event handler can never permanently strand the session —
+     * Jade never retries its handshake (C10 Part 2, F3).
+     */
+    private void attemptServerPing(Player player, boolean allowRetry) {
+        JavaPlugin active = plugin;
+        if (active == null || !pingHandshakes.onChannelRegistered(
                 player.getUniqueId(), SERVER_PING, player.getListeningPluginChannels().contains(SERVER_PING))) {
             return;
         }
-        byte[] ping = encodeServerPing();
-        player.sendPluginMessage(plugin, SERVER_PING, ping);
-        plugin.getLogger().info("Sent Jade " + jadeVersionLabel() + " server_ping_v1 to " + player.getName());
+        try {
+            byte[] ping = encodeServerPing();
+            player.sendPluginMessage(active, SERVER_PING, ping);
+        } catch (RuntimeException | LinkageError e) {
+            pingHandshakes.unmarkHandshaken(player.getUniqueId());
+            com.darkspirit69.jadebridge.universal.StageLog.failure(active, "player handshake FAILED",
+                    "server_ping_v1 push to " + player.getName() + " threw (" + e + ")"
+                            + (allowRetry ? "; one retry scheduled" : "; no retry left"), e);
+            if (allowRetry) {
+                schedulePingRetry(player);
+            }
+            return;
+        }
+        com.darkspirit69.jadebridge.universal.StageLog.debug(active, debugOn(),
+                "player handshake COMPLETED",
+                "era=" + adapterLabel() + ", player=" + player.getName()
+                        + ", channel=" + SERVER_PING);
+        active.getLogger().info("Sent Jade " + jadeVersionLabel() + " server_ping_v1 to " + player.getName());
+    }
+
+    /** One delayed, Folia-safe retry after a failed push; never loops. */
+    private void schedulePingRetry(Player player) {
+        JavaPlugin active = plugin;
+        if (active == null) {
+            return;
+        }
+        try {
+            player.getScheduler().run(active, task -> {
+                if (plugin != null && player.isOnline()) {
+                    attemptServerPing(player, false);
+                }
+            }, null);
+        } catch (RuntimeException | LinkageError e) {
+            com.darkspirit69.jadebridge.universal.StageLog.failure(active, "player handshake FAILED",
+                    "retry could not be scheduled for " + player.getName(), e);
+        }
     }
 
     /** Encodes the era's server_ping payload; the 1.21.3 default uses the Jade 16 codec. */

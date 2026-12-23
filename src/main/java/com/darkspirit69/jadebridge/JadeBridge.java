@@ -141,7 +141,16 @@ public final class JadeBridge extends JavaPlugin implements Listener {
         registerPermissions();
         saveDefaultConfig();
         settings = new Settings();
-        settings.load(this);
+        try {
+            settings.load(this);
+        } catch (RuntimeException e) {
+            // A malformed/pre-C9 config.yml must fail soft to defaults and
+            // warn — never skip listener setup after an "Enabling…" line
+            // (C10 Part 2, F2).
+            settings = new Settings();
+            com.darkspirit69.jadebridge.universal.StageLog.failure(this, "enable config load failed",
+                    "continuing with defaults — listener setup unaffected (" + e + ")", e);
+        }
         updateNotifier = new UpdateNotifier(this);
         if (settings.isBStatsEnabled()) {
             new Metrics(this, 34905);
@@ -168,6 +177,35 @@ public final class JadeBridge extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(this, this);
         effectTimes = new EffectTimes(providers.runtime().effectClock());
         getServer().getPluginManager().registerEvents(effectTimes, this);
+        // The ONE status-GUI listener for payload eras (the universal bootstrap
+        // skips its copy while JadeBridgeRuntime is present).
+        getServer().getPluginManager().registerEvents(
+                new com.darkspirit69.jadebridge.universal.StatusGuiListener(player -> {
+                    if (updateNotifier != null) {
+                        updateNotifier.sendUpdateLink(player);
+                    } else {
+                        player.sendMessage("update check: unavailable"
+                                + " (update service not wired in this artifact)");
+                    }
+                }), this);
+
+        boolean debugOn = settings.isDebug();
+        com.darkspirit69.jadebridge.universal.StageLog.debug(this, debugOn, "enable config loaded",
+                "enabled=" + settings.isEnabled() + ", debug=" + debugOn
+                        + ", rate limits block=" + settings.blockRequestLimit()
+                        + "/s entity=" + settings.entityRequestLimit()
+                        + "/s, max-position-deviation=" + settings.positionDeviation());
+        com.darkspirit69.jadebridge.universal.StageLog.debug(this, debugOn,
+                "enable listeners registered",
+                "events=[JadeMessageListener, JadeBridge, EffectTimes, StatusGuiListener],"
+                        + " channels in=[" + JadeProtocol.CHANNEL_CLIENT_HANDSHAKE + ", "
+                        + JadeProtocol.CHANNEL_REQUEST_BLOCK + ", " + JadeProtocol.CHANNEL_REQUEST_ENTITY
+                        + "], channels out=[" + JadeProtocol.CHANNEL_SERVER_HANDSHAKE + ", "
+                        + JadeProtocol.CHANNEL_RECEIVE_DATA + "]");
+        com.darkspirit69.jadebridge.universal.StageLog.debug(this, debugOn, "enable providers",
+                "block=" + providers.blockProviderCount() + ", entity=" + providers.entityProviderCount()
+                        + " (ids: /jadebridge providers)");
+
         // An embedded target plugin may be enabled after ServerLoadEvent has already fired.
         // Computing here is safe once plugins are enabled and ensures its first Jade ping is useful.
         recomputeShearableBlocks();
@@ -187,6 +225,10 @@ public final class JadeBridge extends JavaPlugin implements Listener {
                 + (protocol == null ? "legacy server_ping_v1" : protocol) + ", "
                 + providers.blockProviderCount() + " block and "
                 + providers.entityProviderCount() + " entity data providers");
+        com.darkspirit69.jadebridge.universal.StageLog.debug(this, settings.isDebug(),
+                "enable complete",
+                "JadeBridge " + getDescription().getVersion() + " active for Minecraft "
+                        + runningVersion + " (payload era)");
     }
 
     @Override
@@ -247,14 +289,28 @@ public final class JadeBridge extends JavaPlugin implements Listener {
                         .map(Object::toString).collect(java.util.stream.Collectors.joining(", ")));
             }
             case "reload" -> {
-                settings.load(this);
-                sessions.clearCounters();
-                sender.sendMessage("JadeBridge configuration reloaded.");
+                try {
+                    settings.load(this);
+                    sessions.clearCounters();
+                    sender.sendMessage("JadeBridge configuration reloaded.");
+                } catch (RuntimeException e) {
+                    // A malformed config.yml must fail soft to the previous
+                    // settings — never crash the command (C10 Part 2, F2).
+                    getLogger().log(java.util.logging.Level.WARNING,
+                            "JadeBridge configuration reload failed (" + e + "); keeping previous settings", e);
+                    sender.sendMessage("JadeBridge configuration reload failed (" + e
+                            + "); keeping previous settings.");
+                }
             }
             case "update" -> updateNotifier.checkNow(sender);
             case "debug" -> {
                 if (args.length == 2 && (args[1].equalsIgnoreCase("on") || args[1].equalsIgnoreCase("off"))) {
-                    settings.setDebug(args[1].equalsIgnoreCase("on"));
+                    boolean enabled = args[1].equalsIgnoreCase("on");
+                    settings.setDebug(enabled);
+                    // Persist to config.yml so the flag survives restarts —
+                    // /jadebridge debug now works on every era (C10 Part 1).
+                    getConfig().set("debug", enabled);
+                    saveConfig();
                 }
                 sender.sendMessage("JadeBridge debug logging is " + (settings.isDebug() ? "on" : "off")
                         + ". Use /jadebridge debug <on|off>.");
@@ -314,6 +370,12 @@ public final class JadeBridge extends JavaPlugin implements Listener {
                         "works (evidence-backed)", split.works);
                 setItem(inventory, 23, org.bukkit.Material.RED_STAINED_GLASS_PANE,
                         "doesn't work / not verified", split.gaps);
+                setItem(inventory, com.darkspirit69.jadebridge.universal.StatusGui.CLOSE_SLOT,
+                        org.bukkit.Material.BARRIER, "close",
+                        java.util.List.of("closes this status inventory"));
+                // Identity marker: the ONE shared StatusGuiListener acts only
+                // on inventories opened through this path (C10 Part 3).
+                com.darkspirit69.jadebridge.universal.StatusGui.markOpened(inventory);
                 player.openInventory(inventory);
             }, null);
             return true;
@@ -423,6 +485,12 @@ public final class JadeBridge extends JavaPlugin implements Listener {
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         var player = event.getPlayer();
+        // Join-stage instrumentation (C10 Part 1): identical line on every era.
+        com.darkspirit69.jadebridge.universal.StageLog.debug(this,
+                settings != null && settings.isDebug(),
+                "player JOIN received",
+                "name=" + player.getName() + ", listening channels="
+                        + player.getListeningPluginChannels());
         if (!player.hasPermission("jadebridge.admin")) {
             return;
         }

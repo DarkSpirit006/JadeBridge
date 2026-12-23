@@ -44,13 +44,26 @@ public final class HandshakeHandler {
 
     public void handle(Player player, byte[] bytes) {
         if (bytes.length == 0 || bytes.length > JadeProtocol.MAX_INCOMING_SIZE) {
+            com.darkspirit69.jadebridge.universal.StageLog.failure(plugin, "player handshake FAILED",
+                    "dropped handshake from " + player.getName() + " (" + bytes.length
+                            + " bytes; allowed 1.." + JadeProtocol.MAX_INCOMING_SIZE + ")", null);
             return;
         }
+        // The era's client→server handshake input — the "PING received" stage
+        // line of the join checklist (ping eras have no client input; their
+        // stage is the server-side push instead).
+        com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, settings.isDebug(),
+                "player PING received",
+                "channel=" + JadeProtocol.CHANNEL_CLIENT_HANDSHAKE + ", player=" + player.getName()
+                        + ", bytes=" + bytes.length);
         String version = readVersion(bytes);
         if (version == null) {
             if (settings.isDebug()) {
                 plugin.getLogger().warning("Malformed handshake from " + player.getName());
             }
+            com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, settings.isDebug(),
+                    "player handshake FAILED",
+                    "malformed handshake from " + player.getName() + " (unreadable protocol version)");
             return;
         }
 
@@ -66,6 +79,10 @@ public final class HandshakeHandler {
             serverPlayer.sendSystemMessage(
                     Component.translatable("jade.protocolMismatch", "JadeBridge " + plugin.getDescription().getVersion()),
                     false);
+            com.darkspirit69.jadebridge.universal.StageLog.failure(plugin, "player handshake FAILED",
+                    "protocol mismatch from " + player.getName() + ": client=" + version
+                            + ", server expects=" + expectedProtocol
+                            + " (jade.protocolMismatch message sent)", null);
             return;
         }
 
@@ -77,6 +94,9 @@ public final class HandshakeHandler {
                 plugin.getLogger().warning("Rejected Jade handshake from " + player.getName()
                         + ": shearable registry snapshot is not ready");
             }
+            com.darkspirit69.jadebridge.universal.StageLog.failure(plugin, "player handshake FAILED",
+                    "rejected from " + player.getName()
+                            + ": shearable registry snapshot is not ready (retry on next join)", null);
             return;
         }
 
@@ -87,12 +107,32 @@ public final class HandshakeHandler {
                 providers.blockProviderIds(),
                 providers.entityProviderIds());
         if (player.getListeningPluginChannels().contains(JadeProtocol.CHANNEL_SERVER_HANDSHAKE)) {
-            sendReply(player, body);
+            try {
+                sendReply(player, body);
+            } catch (RuntimeException | LinkageError e) {
+                // Defer + one delayed retry: a send failure inside the event
+                // handler must not strand the one-shot handshake (C10 F3).
+                pendingReplies.defer(player.getUniqueId(), body);
+                com.darkspirit69.jadebridge.universal.StageLog.failure(plugin, "player handshake FAILED",
+                        "direct reply send to " + player.getName() + " threw (" + e
+                                + "); one retry scheduled", e);
+                scheduleFlushRetry(player);
+                return;
+            }
+            com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, settings.isDebug(),
+                    "player handshake COMPLETED",
+                    "protocol=" + version + ", player=" + player.getName()
+                            + ", path=direct (channel already registered)");
             if (settings.isDebug()) {
                 plugin.getLogger().info("Jade handshake with " + player.getName() + " (protocol " + version + ")");
             }
         } else {
             pendingReplies.defer(player.getUniqueId(), body);
+            com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, settings.isDebug(),
+                    "player handshake HELD",
+                    "protocol=" + version + ", player=" + player.getName()
+                            + ", reason=jade:server_handshake not registered yet"
+                            + " (flushes on PlayerRegisterChannelEvent)");
             if (settings.isDebug()) {
                 plugin.getLogger().info("Jade handshake with " + player.getName() + " (protocol " + version
                         + "); reply held until the channel is registered");
@@ -105,13 +145,48 @@ public final class HandshakeHandler {
      * earliest moment a reply can actually reach them.
      */
     public void flushPendingReply(Player player) {
+        flushPendingReply(player, true);
+    }
+
+    private void flushPendingReply(Player player, boolean allowRetry) {
         byte[] body = pendingReplies.poll(player.getUniqueId());
         if (body == null) {
             return;
         }
-        sendReply(player, body);
+        try {
+            sendReply(player, body);
+        } catch (RuntimeException | LinkageError e) {
+            // Re-defer and retry once: the client never retries its handshake,
+            // so losing this reply would kill the session (C10 Part 2, F3).
+            pendingReplies.defer(player.getUniqueId(), body);
+            com.darkspirit69.jadebridge.universal.StageLog.failure(plugin, "player handshake FAILED",
+                    "held reply flush to " + player.getName() + " threw (" + e + ")"
+                            + (allowRetry ? "; one retry scheduled" : "; no retry left"), e);
+            if (allowRetry) {
+                scheduleFlushRetry(player);
+            }
+            return;
+        }
+        com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, settings.isDebug(),
+                "player handshake COMPLETED",
+                "protocol=" + JadeProtocol.protocolVersion() + ", player=" + player.getName()
+                        + ", path=flushed-after-register");
         if (settings.isDebug()) {
             plugin.getLogger().info("Flushed pending server handshake to " + player.getName());
+        }
+    }
+
+    /** One delayed, Folia-safe flush retry after a failed send; never loops. */
+    private void scheduleFlushRetry(Player player) {
+        try {
+            player.getScheduler().run(plugin, task -> {
+                if (player.isOnline()) {
+                    flushPendingReply(player, false);
+                }
+            }, null);
+        } catch (RuntimeException | LinkageError e) {
+            com.darkspirit69.jadebridge.universal.StageLog.failure(plugin, "player handshake FAILED",
+                    "flush retry could not be scheduled for " + player.getName(), e);
         }
     }
 

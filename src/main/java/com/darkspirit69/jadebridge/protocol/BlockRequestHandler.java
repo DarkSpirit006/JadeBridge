@@ -53,11 +53,18 @@ public final class BlockRequestHandler {
 
     public void handle(Player player, byte[] bytes) {
         if (bytes.length == 0 || bytes.length > JadeProtocol.MAX_INCOMING_SIZE) {
+            com.darkspirit69.jadebridge.universal.StageLog.failure(plugin, "request REJECTED",
+                    "kind=block, player=" + player.getName() + ", reason=invalid size "
+                            + bytes.length + " (allowed 1.." + JadeProtocol.MAX_INCOMING_SIZE + ")", null);
             return;
         }
         JadeSession session = sessions.get(player.getUniqueId());
         if (session == null || !session.tryAcquireBlockRequest(System.currentTimeMillis())) {
             sessions.countRejected();
+            // Always-on (C10 Part 1): an invisible drop must name itself.
+            com.darkspirit69.jadebridge.universal.StageLog.failure(plugin, "request REJECTED",
+                    "kind=block, player=" + player.getName()
+                            + ", reason=no session or rate limited", null);
             return;
         }
 
@@ -74,9 +81,16 @@ public final class BlockRequestHandler {
             if (settings.isDebug()) {
                 plugin.getLogger().info("Served Jade block data request from " + player.getName());
             }
+            com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, settings.isDebug(),
+                    "request served",
+                    "kind=block, player=" + player.getName() + ", request bytes=" + bytes.length);
             respond(serverPlayer, request);
         } catch (Throwable e) {
             sessions.countRejected();
+            // Always-on with the full throwable — never only its message
+            // (C10 Part 1: the live-vs-CI gap must not be silent).
+            com.darkspirit69.jadebridge.universal.StageLog.failure(plugin, "request REJECTED",
+                    "kind=block, player=" + player.getName() + ", malformed request", e);
             if (settings.isDebug()) {
                 plugin.getLogger().log(Level.WARNING, "Dropped malformed block request from " + player.getName(), e);
             }
@@ -91,6 +105,9 @@ public final class BlockRequestHandler {
      * not always retrievable, so the failure must name itself over the wire.
      */
     private void sendWireError(ServerPlayer player, String detail) {
+        com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, settings.isDebug(),
+                "request wire_error", "kind=block, player=" + player.getName()
+                        + ", payload=" + detail);
         try {
             CompoundTag error = new CompoundTag();
             error.putString("jade:wire_error", detail);

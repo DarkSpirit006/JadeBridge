@@ -21,7 +21,40 @@ import org.bukkit.inventory.meta.ItemMeta;
  */
 public final class StatusGui {
 
+    /** Update slot: sends the clickable update link in chat (C10 Part 3). */
+    public static final int UPDATE_SLOT = 12;
+    /** Close slot: closes the status inventory (C10 Part 3). */
+    public static final int CLOSE_SLOT = 26;
+
+    /**
+     * Identity marker for inventories this GUI opened. The ONE shared
+     * {@link StatusGuiListener} consults it so only our inventories are ever
+     * click-cancelled; a weak key set drops entries when the inventory is
+     * collected after close.
+     */
+    private static final java.util.Set<Inventory> OPEN =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
     private StatusGui() {
+    }
+
+    /** Marks an inventory as opened by this GUI (identity-based). */
+    public static void markOpened(Inventory inventory) {
+        if (inventory != null) {
+            OPEN.add(inventory);
+        }
+    }
+
+    /** Drops the marker when the inventory closes. */
+    public static void unmarkOpened(Inventory inventory) {
+        if (inventory != null) {
+            OPEN.remove(inventory);
+        }
+    }
+
+    /** True only for inventories this GUI opened — the listener's gate. */
+    public static boolean isStatusInventory(Inventory inventory) {
+        return inventory != null && OPEN.contains(inventory);
     }
 
     /**
@@ -38,6 +71,7 @@ public final class StatusGui {
         try {
             Inventory inventory = Bukkit.createInventory(null, 27, model.title());
             fill(inventory, model);
+            markOpened(inventory);
             player.openInventory(inventory);
             return true;
         } catch (RuntimeException | LinkageError e) {
@@ -50,7 +84,7 @@ public final class StatusGui {
                 List.of(model.artifactLine()));
         set(inventory, 10, Material.RECOVERY_COMPASS, model.tupleLine(),
                 List.of("adapter: " + model.adapterLabel(), "era: " + model.eraLabel()));
-        set(inventory, 12, Material.CLOCK, "update",
+        set(inventory, UPDATE_SLOT, Material.CLOCK, "update",
                 List.of(model.updateState()));
         set(inventory, 13, Material.PLAYER_HEAD, "sessions (Jade handshake)",
                 List.of(sessionsLine(model)));
@@ -64,6 +98,8 @@ public final class StatusGui {
                 model.works());
         set(inventory, 23, Material.RED_STAINED_GLASS_PANE, "doesn't work / not verified",
                 model.doesNotWork());
+        set(inventory, CLOSE_SLOT, Material.BARRIER, "close",
+                List.of("closes this status inventory"));
     }
 
     static String sessionsLine(StatusModel model) {

@@ -125,6 +125,29 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
             }
 
             @Override
+            public String debugState() {
+                JavaPlugin active = plugin;
+                if (active == null) {
+                    return null;
+                }
+                return active.getConfig().getBoolean("debug", false) ? "on" : "off";
+            }
+
+            @Override
+            public boolean setDebug(boolean enabled) {
+                JavaPlugin active = plugin;
+                if (active == null) {
+                    return false;
+                }
+                // Effective immediately (same cached config debugDrop and the
+                // stage lines read) and persisted to config.yml so the flag
+                // survives restarts — /jadebridge debug now works on every era.
+                active.getConfig().set("debug", enabled);
+                active.saveConfig();
+                return true;
+            }
+
+            @Override
             public boolean openStatusGui(Player player,
                     com.darkspirit69.jadebridge.universal.StatusModel model) {
                 if (plugin == null || player == null) {
@@ -154,11 +177,22 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
         messenger.registerIncomingPluginChannel(plugin, REQUEST_BLOCK, this);
         messenger.registerIncomingPluginChannel(plugin, REQUEST_ENTITY, this);
         Bukkit.getPluginManager().registerEvents(this, plugin);
+        com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, debugOn(),
+                "enable listeners registered",
+                "events=[" + getClass().getSimpleName() + "], channels out=["
+                        + SERVER_HANDSHAKE + ", " + RECEIVE_DATA + "], channels in=["
+                        + REQUEST_BLOCK + ", " + REQUEST_ENTITY + "]");
         for (Player player : Bukkit.getOnlinePlayers()) {
             sendServerHandshakeIfReady(player);
         }
         plugin.getLogger().info(adapterLabel() + " adapter registered; block " + blockSummary()
                 + " and entity mob_growth/potion_effects enabled.");
+    }
+
+    /** Effective debug flag for this era's stage lines ({@code config.yml debug}). */
+    protected boolean debugOn() {
+        JavaPlugin active = plugin;
+        return active != null && active.getConfig().getBoolean("debug", false);
     }
 
     @Override
@@ -181,14 +215,21 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
-        sendServerHandshakeIfReady(event.getPlayer());
+        Player player = event.getPlayer();
+        com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, debugOn(),
+                "player JOIN received",
+                "name=" + player.getName() + ", listening channels=" + player.getListeningPluginChannels());
+        sendServerHandshakeIfReady(player);
     }
 
     @EventHandler
     public void onChannelRegistered(PlayerRegisterChannelEvent event) {
         Player player = event.getPlayer();
+        com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, debugOn(),
+                "player CHANNEL_REGISTER received",
+                "channel=" + event.getChannel() + ", player=" + player.getName());
         if (plugin != null && handshakes.onChannelRegistered(player.getUniqueId(), event.getChannel())) {
-            sendServerHandshake(player);
+            sendServerHandshake(player, true);
         }
     }
 
@@ -199,18 +240,65 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
     }
 
     private void sendServerHandshakeIfReady(Player player) {
+        attemptServerHandshake(player, true);
+    }
+
+    private void attemptServerHandshake(Player player, boolean allowRetry) {
         if (plugin == null || !handshakes.onJoin(player.getUniqueId(),
                 player.getListeningPluginChannels().contains(SERVER_HANDSHAKE))) {
             return;
         }
-        sendServerHandshake(player);
+        sendServerHandshake(player, allowRetry);
     }
 
-    private void sendServerHandshake(Player player) {
-        Jade19ServerHandshakeCodec.ServerHandshake ping = new Jade19ServerHandshakeCodec.ServerHandshake(
-                Map.of(), List.of(), blockProviderIds(), entityProviderIds());
-        player.sendPluginMessage(plugin, SERVER_HANDSHAKE, Jade19ServerHandshakeCodec.encode(ping));
-        plugin.getLogger().info("Sent Jade " + jadeVersionLabel() + " server_handshake to " + player.getName());
+    /**
+     * Sends the one-shot server handshake. A send that throws inside the event
+     * handler releases the one-shot claim and schedules ONE delayed retry, so a
+     * transient failure can never permanently strand the session — Jade never
+     * retries its handshake (C10 Part 2, F3).
+     */
+    private void sendServerHandshake(Player player, boolean allowRetry) {
+        JavaPlugin active = plugin;
+        if (active == null) {
+            return;
+        }
+        try {
+            Jade19ServerHandshakeCodec.ServerHandshake ping = new Jade19ServerHandshakeCodec.ServerHandshake(
+                    Map.of(), List.of(), blockProviderIds(), entityProviderIds());
+            player.sendPluginMessage(active, SERVER_HANDSHAKE, Jade19ServerHandshakeCodec.encode(ping));
+        } catch (RuntimeException | LinkageError e) {
+            handshakes.unmarkHandshaken(player.getUniqueId());
+            com.darkspirit69.jadebridge.universal.StageLog.failure(active, "player handshake FAILED",
+                    "server_handshake send to " + player.getName() + " threw (" + e + ")"
+                            + (allowRetry ? "; one retry scheduled" : "; no retry left"), e);
+            if (allowRetry) {
+                scheduleHandshakeRetry(player);
+            }
+            return;
+        }
+        com.darkspirit69.jadebridge.universal.StageLog.debug(active, debugOn(),
+                "player handshake COMPLETED",
+                "era=" + adapterLabel() + ", player=" + player.getName()
+                        + ", channel=" + SERVER_HANDSHAKE);
+        active.getLogger().info("Sent Jade " + jadeVersionLabel() + " server_handshake to " + player.getName());
+    }
+
+    /** One delayed, Folia-safe retry after a failed send; never loops. */
+    private void scheduleHandshakeRetry(Player player) {
+        JavaPlugin active = plugin;
+        if (active == null) {
+            return;
+        }
+        try {
+            player.getScheduler().run(active, task -> {
+                if (plugin != null && player.isOnline()) {
+                    attemptServerHandshake(player, false);
+                }
+            }, null);
+        } catch (RuntimeException | LinkageError e) {
+            com.darkspirit69.jadebridge.universal.StageLog.failure(active, "player handshake FAILED",
+                    "retry could not be scheduled for " + player.getName(), e);
+        }
     }
 
     @Override
@@ -362,6 +450,10 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
                 blockId, encodedObjectName,
                 blockRedstoneSignal(player, pos, request, blockEntity));
         player.getBukkitEntity().sendPluginMessage(plugin, RECEIVE_DATA, response);
+        com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, debugOn(),
+                "request served",
+                "kind=block, player=" + player.getName() + ", pos=" + pos.toShortString()
+                        + ", bytes=" + response.length);
     }
 
     protected void handleEntityRequest(Player player, byte[] bytes) {
@@ -422,6 +514,10 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
         RegistryAccess registryAccess = serverLevel(player).registryAccess();
         byte[] response = Jade19EntityResponseCodec.encode(registryAccess, target.getId(), growthTicks, visibleEffects);
         player.getBukkitEntity().sendPluginMessage(plugin, RECEIVE_DATA, response);
+        com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, debugOn(),
+                "request served",
+                "kind=entity, player=" + player.getName() + ", entityId=" + target.getId()
+                        + ", bytes=" + response.length);
     }
 
     /** Whether the client completed the announcement-channel handshake for this player. */
@@ -449,6 +545,11 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
      * the 26.x handlers are a separate stack and unaffected.
      */
     private void refuse(Player player, String kind, String reason) {
+        // Always-on (not debug-gated): a rejected request names itself in the
+        // console with the full context — the live-vs-CI gap must never hide
+        // behind the debug flag (C10 Part 1).
+        com.darkspirit69.jadebridge.universal.StageLog.failure(plugin, "request REJECTED",
+                "kind=" + kind + ", player=" + player.getName() + ", reason=" + reason, null);
         debugDrop(kind + " " + reason);
         sendWireError(kind, player, reason);
     }
@@ -458,7 +559,10 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
         if (active != null) {
             // WARNING (not FINE): a rejected request means the wire contract
             // broke somewhere, and CI job logs are unreachable — the server
-            // console is the only place the cause can surface.
+            // console is the only place the cause can surface. The full
+            // throwable is logged, never only its message (C10 Part 1).
+            com.darkspirit69.jadebridge.universal.StageLog.failure(active, "request REJECTED",
+                    "kind=" + kind + ", player=" + player.getName() + ", malformed request", e);
             active.getLogger().log(Level.WARNING,
                     "Rejected malformed Jade " + jadeVersionLabel() + " " + kind + " request from " + player.getName(), e);
         }
@@ -477,6 +581,9 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
         if (active == null) {
             return;
         }
+        com.darkspirit69.jadebridge.universal.StageLog.debug(active, debugOn(),
+                "request wire_error",
+                "kind=" + kind + ", player=" + player.getName() + ", payload=" + kind + ": " + detail);
         try {
             CompoundTag error = new CompoundTag();
             error.putString("jade:wire_error", kind + ": " + detail);

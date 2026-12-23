@@ -54,11 +54,18 @@ public final class EntityRequestHandler {
 
     public void handle(Player player, byte[] bytes) {
         if (bytes.length == 0 || bytes.length > JadeProtocol.MAX_INCOMING_SIZE) {
+            com.darkspirit69.jadebridge.universal.StageLog.failure(plugin, "request REJECTED",
+                    "kind=entity, player=" + player.getName() + ", reason=invalid size "
+                            + bytes.length + " (allowed 1.." + JadeProtocol.MAX_INCOMING_SIZE + ")", null);
             return;
         }
         JadeSession session = sessions.get(player.getUniqueId());
         if (session == null || !session.tryAcquireEntityRequest(System.currentTimeMillis())) {
             sessions.countRejected();
+            // Always-on (C10 Part 1): an invisible drop must name itself.
+            com.darkspirit69.jadebridge.universal.StageLog.failure(plugin, "request REJECTED",
+                    "kind=entity, player=" + player.getName()
+                            + ", reason=no session or rate limited", null);
             return;
         }
 
@@ -75,9 +82,16 @@ public final class EntityRequestHandler {
             if (settings.isDebug()) {
                 plugin.getLogger().info("Served Jade entity data request from " + player.getName());
             }
+            com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, settings.isDebug(),
+                    "request served",
+                    "kind=entity, player=" + player.getName() + ", request bytes=" + bytes.length);
             respond(serverPlayer, request);
         } catch (Throwable e) {
             sessions.countRejected();
+            // Always-on with the full throwable — never only its message
+            // (C10 Part 1: the live-vs-CI gap must not be silent).
+            com.darkspirit69.jadebridge.universal.StageLog.failure(plugin, "request REJECTED",
+                    "kind=entity, player=" + player.getName() + ", malformed request", e);
             if (settings.isDebug()) {
                 plugin.getLogger().log(Level.WARNING, "Dropped malformed entity request from " + player.getName(), e);
             }
@@ -92,6 +106,9 @@ public final class EntityRequestHandler {
      * not always retrievable, so the failure must name itself over the wire.
      */
     private void sendWireError(ServerPlayer player, String detail) {
+        com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, settings.isDebug(),
+                "request wire_error", "kind=entity, player=" + player.getName()
+                        + ", payload=" + detail);
         try {
             CompoundTag error = new CompoundTag();
             error.putString("jade:wire_error", detail);
@@ -104,10 +121,16 @@ public final class EntityRequestHandler {
     private void respond(ServerPlayer player, EntityRequest request) {
         Entity parent = player.level().getEntity(request.entityId());
         if (parent == null) {
+            com.darkspirit69.jadebridge.universal.StageLog.failure(plugin, "request REJECTED",
+                    "kind=entity, player=" + player.getName() + ", reason=target "
+                            + request.entityId() + " not found on the server", null);
             sendWireError(player, "entity: target " + request.entityId() + " not found on the server");
             return;
         }
         if (!Bukkit.isOwnedByCurrentRegion(parent.getBukkitEntity())) {
+            com.darkspirit69.jadebridge.universal.StageLog.failure(plugin, "request REJECTED",
+                    "kind=entity, player=" + player.getName() + ", reason=target "
+                            + request.entityId() + " owned by another region", null);
             sendWireError(player, "entity: target " + request.entityId() + " owned by another region");
             return;
         }

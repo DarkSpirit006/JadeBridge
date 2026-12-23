@@ -47,6 +47,15 @@ public final class UpdateNotifier {
     }
 
     /**
+     * Sends only the clickable Modrinth project link — the status-GUI update
+     * slot fires this, so the chat component is byte-identical to the one
+     * {@code /jadebridge version} shows for a release.
+     */
+    public void sendUpdateLink(CommandSender sender) {
+        sender.sendMessage(updateLink(PROJECT_URL, null));
+    }
+
+    /**
      * Runs the cached async check and reports to the sender; {@code stateSink}
      * (when present) receives the one-line state for the status view.
      */

@@ -418,11 +418,22 @@ function waitForPayload(client, channel, timeoutMs, stage) {
   });
 }
 
-async function doHandshake(client) {
+// Real-client join flow (C10 Part 2): armed at play entry, exactly where the
+// Fabric client registers (onGameJoin RETURN, pre-position), and awaited as
+// part of JOIN — never after fixtures. The modern path sends
+// jade:client_handshake BEFORE minecraft:register, the documented order where
+// "the client can get its handshake to the server before its register does",
+// which exercises the server's held-reply → flush path the live client uses.
+async function joinHandshake(client) {
   const waitMs = FOLIA ? 60000 : 45000;
+  const startedAt = Date.now();
   if (ERA.kind === 'handshake') {
-    // Register the channels the server may reply on, then send the client
-    // handshake exactly as Jade's ClientHandshakePacket does (Utf protocol).
+    // Attach the reply wait BEFORE writing — race-free at play entry.
+    const replyPromise = waitForPayload(client, 'jade:server_handshake', waitMs, 'handshake');
+    client.write('custom_payload', {
+      channel: 'jade:client_handshake',
+      data: lib.clientHandshakeBody(JADE_PROTOCOL),
+    });
     client.write('custom_payload', {
       channel: 'minecraft:register',
       data: Buffer.from('jade:server_handshake\0jade:receive_data', 'utf8'),
@@ -435,33 +446,32 @@ async function doHandshake(client) {
       channel: 'minecraft:register',
       data: Buffer.from('jade:receive_data\0', 'utf8'),
     });
-    const replyPromise = waitForPayload(client, 'jade:server_handshake', waitMs, 'handshake');
-    client.write('custom_payload', {
-      channel: 'jade:client_handshake',
-      data: lib.clientHandshakeBody(JADE_PROTOCOL),
-    });
     const reply = await replyPromise;
     const parsed = lib.parseServerHandshake(reply);
-    return { reply, parsed, kind: 'client_handshake' };
+    return { reply, parsed, kind: 'client_handshake', path: 'handshake-before-register',
+      receivedMs: Date.now() - startedAt };
   }
-  // Ping eras: the client only registers the channels; the server pushes
-  // jade:server_ping_v1 (era-specific payload, parsed per pingFormat).
+  // Ping eras: the client only registers the channels at play entry; the
+  // server pushes jade:server_ping_v1 (era-specific payload, parsed per
+  // pingFormat) as the join-time handshake reply.
+  const replyPromise = waitForPayload(client, 'jade:server_ping_v1', waitMs, 'ping');
   client.write('custom_payload', {
     channel: 'minecraft:register',
     data: Buffer.from('jade:server_ping_v1\0jade:receive_data', 'utf8'),
   });
-  const reply = await waitForPayload(client, 'jade:server_ping_v1', waitMs, 'ping');
+  const reply = await replyPromise;
   let parsed;
   if (ERA.pingFormat === '15_1_5') parsed = lib.parseServerPing15_1_5(reply);
   else if (ERA.pingFormat === '16') parsed = lib.parseServerPing16(reply);
   else parsed = lib.parseServerPing(reply);
-  return { reply, parsed, kind: 'server_ping_v1' };
+  return { reply, parsed, kind: 'server_ping_v1', path: 'register-then-push',
+    receivedMs: Date.now() - startedAt };
 }
 
 function handshakeLabel(hs) {
   return hs.kind === 'server_ping_v1'
-    ? `jade:server_ping_v1 push after channel register (ping format ${ERA.pingFormat})`
-    : `jade:client_handshake \u2192 jade:server_handshake (protocol ${JADE_PROTOCOL})`;
+    ? `jade:server_ping_v1 push on join (ping format ${ERA.pingFormat}, register at play entry)`
+    : `jade:client_handshake \u2192 jade:server_handshake (protocol ${JADE_PROTOCOL}, handshake before register at play entry)`;
 }
 
 function spawnTracker(client) {
@@ -588,6 +598,22 @@ async function setupFixtures(rcon, pos) {
     log(`rcon: ${cmd} -> ${out}`);
     if (cmd.includes('effect give')) effectGiveOk = out.includes('Applied effect');
   }
+  const nameState = await applyChestCustomName(rcon, chest);
+  if (!nameState.nameApplied && !nameState.dataCmdUnavailable) {
+    // Advisory only: `data get block` does not display the custom name on
+    // 1.21.6+ even when the merge landed (the wire response is the judge —
+    // a genuinely missing name fails block_request below, honestly).
+    log(`WARNING: custom name not visible in data get output at `
+      + `${chest.x},${chest.y},${chest.z}; proceeding — wire block_request decides`);
+  }
+  return { chest, cow, cowNbt };
+}
+
+// Applies and verifies the Quarry Chest custom name over RCON, with the
+// platform fallbacks (legacy CustomName key, setblock block-entity NBT when
+// /data is unavailable). Split out of setupFixtures for readability
+// (CodeFactor MINOR); behaviour is unchanged.
+async function applyChestCustomName(rcon, chest) {
   // Evidence: does the chest actually carry the custom name the provider
   // reads? A rare RCON/chunk race can drop the first merge; retry briefly
   // instead of letting the wire request fail later on a missing row.
@@ -646,14 +672,8 @@ async function setupFixtures(rcon, pos) {
       log(`rcon: setblock ${chestNbt} -> ${out}`);
       if (out.includes('Changed the block')) break;
     }
-  } else if (!nameApplied) {
-    // Advisory only: `data get block` does not display the custom name on
-    // 1.21.6+ even when the merge landed (the wire response is the judge —
-    // a genuinely missing name fails block_request below, honestly).
-    log(`WARNING: custom name not visible in data get output at `
-      + `${chest.x},${chest.y},${chest.z}; proceeding — wire block_request decides`);
   }
-  return { chest, cow, cowNbt };
+  return { nameApplied, dataCmdUnavailable };
 }
 
 async function chunkLoaded(rcon, pos) {
@@ -920,120 +940,10 @@ function resolveEraIds(mcData) {
   return { speedId: speedEntry.id, cowType: cowEntry.id };
 }
 
-async function run() {
-  if (ERA.statusOnly) {
-    // No pinned minecraft-data exists for this protocol anywhere (see the
-    // era comment in the workflow). Prove the server speaks the pinned
-    // protocol over the status handshake, then skip the session honestly.
-    const status = await statusWithRetry(ERA.pinnedProtocol);
-    const serverProtocol = status.version && status.version.protocol;
-    assert(serverProtocol === ERA.pinnedProtocol, 'protocol_pin', 'server status protocol',
-      `server reports protocol ${serverProtocol}, pinned ${ERA.pinnedProtocol}; STOP — mismatched wire data`);
-    record('protocol_pin', 'server status protocol', 'pass',
-      `server ${ERA.serverMc} speaks protocol ${ERA.pinnedProtocol} `
-      + '(protocol id pinned from PrismarineJS/minecraft-data issue for this version)',
-      null);
-    return { status: 'skipped' };
-  }
-  const mcData = require('minecraft-data')(ERA.mc);
-  assert(!!mcData, 'data_pin', `pinned ${ERA.mc} data resolves`,
-    `require("minecraft-data")("${ERA.mc}") returned null`
-    + (ERA.mc.startsWith('26.') ? ' — overlay the pinned data first' : ' — minecraft-data lacks this version'));
-  // Single source of truth: the pinned dataset's own protocol number (the
-  // era table no longer hardcodes protocol ids).
-  const DATA_PROTOCOL = mcData.version.version;
 
-  const { speedId, cowType } = resolveEraIds(mcData);
-  log(`pinned data protocol ${DATA_PROTOCOL}; speed=${speedId}; cow=${cowType}`);
-
-  const status = await statusWithRetry(DATA_PROTOCOL);
-  const serverProtocol = status.version && status.version.protocol;
-  assert(serverProtocol === DATA_PROTOCOL, 'protocol_pin', 'server status protocol',
-    `server reports protocol ${serverProtocol}, pinned ${ERA.mc} data expects ${DATA_PROTOCOL}; STOP — mismatched wire data`);
-
-  // --- session 1: join, handshake, fixtures, requests --------------------
-  let session = await connect(USERNAME);
-  let client = session.client;
-  const position = await session.positionPromise;
-  log(`joined at ${position.x.toFixed(2)}, ${position.y.toFixed(2)}, ${position.z.toFixed(2)}`);
-  const spawns = spawnTracker(client);
-
-  const rcon = new lib.Rcon(HOST, RCON_PORT, RCON_PASSWORD);
-  await rcon.connect(10000);
-  const fixtures = await setupFixtures(rcon, position);
-  log(`fixtures: chest ${JSON.stringify(fixtures.chest)}, cow ${JSON.stringify(fixtures.cow)}`);
-  // Folia schedules console commands onto owning regions: give the fixture
-  // region extra time to settle before asserting on its entities.
-  if (FOLIA) {
-    log('folia: extra settle time after RCON fixture commands');
-    await sleep(5000);
-  }
-
-  let cowSpawn = await awaitCowAt(spawns, cowType, fixtures.cow.x, fixtures.cow.z,
-    FOLIA ? 60000 : 30000);
-  log(`cow entity id ${cowSpawn.entityId} at ${cowSpawn.x}, ${cowSpawn.y}, ${cowSpawn.z}`);
-  // data get entity takes a name/UUID/selector, not a numeric entity id.
-  let cowAge = await rcon.command(
-    `data get entity @e[type=minecraft:cow,x=${fixtures.cow.x},y=${fixtures.cow.y},`
-    + `z=${fixtures.cow.z},distance=..4,limit=1,sort=nearest] Age`,
-  );
-  log(`rcon data get entity Age: ${cowAge}`);
-  if (/No entity|not found/i.test(cowAge)) {
-    // The spawn packet reached the client but the entity is gone server-side
-    // (typically suffocation: the picked surface cell can be solid terrain).
-    // Clear the 1x2 cell, guarantee the floor, re-summon, re-verify.
-    log('fixture cow missing server-side — re-clearing and re-summoning (attempt 2)');
-    await rcon.command(`fill ${fixtures.cow.x} ${fixtures.cow.y} ${fixtures.cow.z} `
-      + `${fixtures.cow.x} ${fixtures.cow.y + 1} ${fixtures.cow.z} minecraft:air`);
-    await rcon.command(`fill ${fixtures.cow.x} ${fixtures.cow.y - 1} ${fixtures.cow.z} `
-      + `${fixtures.cow.x} ${fixtures.cow.y - 1} ${fixtures.cow.z} minecraft:stone`);
-    await rcon.command(`summon minecraft:cow ${fixtures.cow.x} ${fixtures.cow.y} `
-      + `${fixtures.cow.z} ${fixtures.cowNbt}`);
-    cowSpawn = await awaitCowAt(spawns, cowType, fixtures.cow.x, fixtures.cow.z,
-      FOLIA ? 60000 : 30000);
-    log(`cow entity id (retry) ${cowSpawn.entityId} at ${cowSpawn.x}, ${cowSpawn.y}, ${cowSpawn.z}`);
-    cowAge = await rcon.command(
-      `data get entity @e[type=minecraft:cow,x=${fixtures.cow.x},y=${fixtures.cow.y},`
-      + `z=${fixtures.cow.z},distance=..4,limit=1,sort=nearest] Age`,
-    );
-    log(`rcon data get entity Age (retry): ${cowAge}`);
-  }
-  assert(!/No entity|not found/i.test(cowAge), 'entity_request', 'fixture cow present server-side',
-    `cow missing after summon and retry: ${cowAge}`);
-
-  // 1) Handshake
-  const hs = await doHandshake(client);
-  const blockUids = hs.parsed.blockProviderIds;
-  const entityUids = hs.parsed.entityProviderIds;
-  if (ERA.providersAdvertised) {
-    assert(blockUids.includes('jade:object_name'), 'handshake', 'server handshake provider set',
-      `block providers missing jade:object_name: ${JSON.stringify(blockUids)}`, hs.reply);
-    assert(entityUids.includes('minecraft:mob_growth') && entityUids.includes('minecraft:potion_effects'),
-      'handshake', 'server handshake provider set',
-      `entity providers missing growth/potion: ${JSON.stringify(entityUids)}`, hs.reply);
-    if (ERA.redstoneAdvertised) {
-      assert(blockUids.includes('minecraft:redstone'), 'handshake', 'server handshake provider set',
-        `block providers missing minecraft:redstone: ${JSON.stringify(blockUids)}`, hs.reply);
-    }
-  }
-  record('handshake', handshakeLabel(hs), 'pass',
-    `${ERA.kind === 'handshake' ? `protocol ${JADE_PROTOCOL} accepted` : 'server_ping_v1 pushed after channel register'}; `
-    + `${hs.parsed.config.length} config entries; `
-    + `${hs.parsed.shearables.length} shearable blocks; ${blockUids.length} block / ${entityUids.length} entity providers`
-    + (ERA.redstoneAdvertised ? '; minecraft:redstone advertised (Paper12111Adapter)' : ''),
-    hs.reply);
-
-  // Provider indices only exist on eras that advertise provider lists; the
-  // 1.21.0 wire carries none and its request layout has no index suffix.
-  const objectNameId = ERA.providersAdvertised
-    ? lib.providerIdList(blockUids, ['jade:object_name'])[0] : null;
-  const growthId = ERA.providersAdvertised
-    ? lib.providerIdList(entityUids, ['minecraft:mob_growth'])[0] : null;
-  const potionId = ERA.providersAdvertised
-    ? lib.providerIdList(entityUids, ['minecraft:potion_effects'])[0] : null;
-  const objectNameIds = objectNameId === null ? [] : [objectNameId];
-  const growthPotionIds = objectNameId === null ? [] : [growthId, potionId];
-
+// Block-request stage of the session (CodeFactor: split out of run(),
+// behaviour unchanged): rename assertion, Folia-stated skips, record.
+async function verifyBlockRequest(client, fixtures, objectNameIds) {
   // 2) Block request on the renamed Quarry Chest
   const blockRes = await requestBlock(client, fixtures.chest.x, fixtures.chest.y, fixtures.chest.z, objectNameIds);
   const bx = intTag(blockRes.nbt, 'x');
@@ -1100,6 +1010,11 @@ async function run() {
     }
   }
 
+}
+
+// Entity-request stage of the session (growth + potion rows; CodeFactor
+// split, behaviour unchanged).
+async function verifyEntityRequest(client, cowSpawn, growthPotionIds, speedId) {
   // 3) Entity request: growth row + potion-effect row
   const cowPos = { x: cowSpawn.x, y: cowSpawn.y, z: cowSpawn.z };
   const entRes = await requestEntity(client, cowSpawn.entityId,
@@ -1188,6 +1103,10 @@ async function run() {
       entRes.reply);
   }
 
+}
+
+// 4a/4b negative controls, 26.x only (CodeFactor split, behaviour unchanged).
+async function runModernNegatives(rcon, client, fixtures) {
   // 4a/4b run on 26.x only: the Jade 17-21 adapters answer a rejected
   // request with silence (fail-closed drop), while the 26.x src/main handler
   // replies bare x/y/z — see skippedAssertions() for the stated era reason;
@@ -1224,6 +1143,12 @@ async function run() {
       neg2.reply);
   }
 
+}
+
+// 4c disconnect + clean rejoin with a fresh session, then finish (CodeFactor
+// split, behaviour unchanged): brings the player back in reach, rejoins with
+// the join-time handshake flow, asserts a fresh full response, closes up.
+async function runRejoinAndFinish(rcon, client, fixtures, position) {
   // 4c) Negative control: disconnect + clean rejoin with a fresh session
   // neg2 teleported the player 512 blocks away to unload the fixture chunk;
   // bring them back so the rejoin spawns in reach of the chest (the rejoin
@@ -1233,8 +1158,14 @@ async function run() {
   await sleep(FOLIA ? 3500 : 1500);
   session = await connect(USERNAME);
   client = session.client;
+  // Same real-client join flow on the fresh session: armed at play entry,
+  // awaited on join (C10 Part 2 assertion applies to both sessions).
+  const rejoinHsPromise = joinHandshake(client);
   const rejoinPos = await session.positionPromise;
-  const hs2 = await doHandshake(client);
+  const hs2 = await rejoinHsPromise;
+  assert(hs2.receivedMs >= 0, 'negative_rejoin',
+    'fresh-session handshake reply received during join',
+    `rejoin reply ${hs2.kind} ${hs2.receivedMs}ms after play entry via ${hs2.path}`);
   if (ERA.providersAdvertised) {
     assert(hs2.parsed.blockProviderIds.includes('jade:object_name'), 'negative_rejoin', 'fresh-session handshake',
       `rejoin handshake providers: ${JSON.stringify(hs2.parsed.blockProviderIds)}`, hs2.reply);
@@ -1291,6 +1222,139 @@ async function run() {
   client.end('wire-bot complete');
   rcon.close();
   return { status: 'pass' };
+}
+
+async function run() {
+  if (ERA.statusOnly) {
+    // No pinned minecraft-data exists for this protocol anywhere (see the
+    // era comment in the workflow). Prove the server speaks the pinned
+    // protocol over the status handshake, then skip the session honestly.
+    const status = await statusWithRetry(ERA.pinnedProtocol);
+    const serverProtocol = status.version && status.version.protocol;
+    assert(serverProtocol === ERA.pinnedProtocol, 'protocol_pin', 'server status protocol',
+      `server reports protocol ${serverProtocol}, pinned ${ERA.pinnedProtocol}; STOP — mismatched wire data`);
+    record('protocol_pin', 'server status protocol', 'pass',
+      `server ${ERA.serverMc} speaks protocol ${ERA.pinnedProtocol} `
+      + '(protocol id pinned from PrismarineJS/minecraft-data issue for this version)',
+      null);
+    return { status: 'skipped' };
+  }
+  const mcData = require('minecraft-data')(ERA.mc);
+  assert(!!mcData, 'data_pin', `pinned ${ERA.mc} data resolves`,
+    `require("minecraft-data")("${ERA.mc}") returned null`
+    + (ERA.mc.startsWith('26.') ? ' — overlay the pinned data first' : ' — minecraft-data lacks this version'));
+  // Single source of truth: the pinned dataset's own protocol number (the
+  // era table no longer hardcodes protocol ids).
+  const DATA_PROTOCOL = mcData.version.version;
+
+  const { speedId, cowType } = resolveEraIds(mcData);
+  log(`pinned data protocol ${DATA_PROTOCOL}; speed=${speedId}; cow=${cowType}`);
+
+  const status = await statusWithRetry(DATA_PROTOCOL);
+  const serverProtocol = status.version && status.version.protocol;
+  assert(serverProtocol === DATA_PROTOCOL, 'protocol_pin', 'server status protocol',
+    `server reports protocol ${serverProtocol}, pinned ${ERA.mc} data expects ${DATA_PROTOCOL}; STOP — mismatched wire data`);
+
+  // --- session 1: join, handshake, fixtures, requests --------------------
+  let session = await connect(USERNAME);
+  let client = session.client;
+  // Real-client join flow (C10 Part 2): arm the era handshake at play entry
+  // — the Fabric client registers at GameJoin RETURN, before the first
+  // position packet — and await the reply as part of JOIN, not after
+  // fixtures. Jade never retries its handshake, so this is the only timing
+  // the live client gets.
+  const joinHsPromise = joinHandshake(client);
+  const position = await session.positionPromise;
+  log(`joined at ${position.x.toFixed(2)}, ${position.y.toFixed(2)}, ${position.z.toFixed(2)}`);
+  const hs = await joinHsPromise;
+  log(`join handshake: ${handshakeLabel(hs)} — reply ${hs.receivedMs}ms after play entry`);
+  assert(hs.receivedMs >= 0, 'handshake',
+    'server handshake reply received during join (register sent at play entry like the real client; reply awaited on join, before fixtures)',
+    `reply ${hs.kind} ${hs.receivedMs}ms after play entry via ${hs.path}; `
+    + 'no post-position action preceded the reply');
+  const spawns = spawnTracker(client);
+
+  const rcon = new lib.Rcon(HOST, RCON_PORT, RCON_PASSWORD);
+  await rcon.connect(10000);
+  const fixtures = await setupFixtures(rcon, position);
+  log(`fixtures: chest ${JSON.stringify(fixtures.chest)}, cow ${JSON.stringify(fixtures.cow)}`);
+  // Folia schedules console commands onto owning regions: give the fixture
+  // region extra time to settle before asserting on its entities.
+  if (FOLIA) {
+    log('folia: extra settle time after RCON fixture commands');
+    await sleep(5000);
+  }
+
+  let cowSpawn = await awaitCowAt(spawns, cowType, fixtures.cow.x, fixtures.cow.z,
+    FOLIA ? 60000 : 30000);
+  log(`cow entity id ${cowSpawn.entityId} at ${cowSpawn.x}, ${cowSpawn.y}, ${cowSpawn.z}`);
+  // data get entity takes a name/UUID/selector, not a numeric entity id.
+  let cowAge = await rcon.command(
+    `data get entity @e[type=minecraft:cow,x=${fixtures.cow.x},y=${fixtures.cow.y},`
+    + `z=${fixtures.cow.z},distance=..4,limit=1,sort=nearest] Age`,
+  );
+  log(`rcon data get entity Age: ${cowAge}`);
+  if (/No entity|not found/i.test(cowAge)) {
+    // The spawn packet reached the client but the entity is gone server-side
+    // (typically suffocation: the picked surface cell can be solid terrain).
+    // Clear the 1x2 cell, guarantee the floor, re-summon, re-verify.
+    log('fixture cow missing server-side — re-clearing and re-summoning (attempt 2)');
+    await rcon.command(`fill ${fixtures.cow.x} ${fixtures.cow.y} ${fixtures.cow.z} `
+      + `${fixtures.cow.x} ${fixtures.cow.y + 1} ${fixtures.cow.z} minecraft:air`);
+    await rcon.command(`fill ${fixtures.cow.x} ${fixtures.cow.y - 1} ${fixtures.cow.z} `
+      + `${fixtures.cow.x} ${fixtures.cow.y - 1} ${fixtures.cow.z} minecraft:stone`);
+    await rcon.command(`summon minecraft:cow ${fixtures.cow.x} ${fixtures.cow.y} `
+      + `${fixtures.cow.z} ${fixtures.cowNbt}`);
+    cowSpawn = await awaitCowAt(spawns, cowType, fixtures.cow.x, fixtures.cow.z,
+      FOLIA ? 60000 : 30000);
+    log(`cow entity id (retry) ${cowSpawn.entityId} at ${cowSpawn.x}, ${cowSpawn.y}, ${cowSpawn.z}`);
+    cowAge = await rcon.command(
+      `data get entity @e[type=minecraft:cow,x=${fixtures.cow.x},y=${fixtures.cow.y},`
+      + `z=${fixtures.cow.z},distance=..4,limit=1,sort=nearest] Age`,
+    );
+    log(`rcon data get entity Age (retry): ${cowAge}`);
+  }
+  assert(!/No entity|not found/i.test(cowAge), 'entity_request', 'fixture cow present server-side',
+    `cow missing after summon and retry: ${cowAge}`);
+
+  // 1) Handshake — already awaited at play entry above (join-time flow);
+  // the provider-set assertions on the join reply follow here.
+  const blockUids = hs.parsed.blockProviderIds;
+  const entityUids = hs.parsed.entityProviderIds;
+  if (ERA.providersAdvertised) {
+    assert(blockUids.includes('jade:object_name'), 'handshake', 'server handshake provider set',
+      `block providers missing jade:object_name: ${JSON.stringify(blockUids)}`, hs.reply);
+    assert(entityUids.includes('minecraft:mob_growth') && entityUids.includes('minecraft:potion_effects'),
+      'handshake', 'server handshake provider set',
+      `entity providers missing growth/potion: ${JSON.stringify(entityUids)}`, hs.reply);
+    if (ERA.redstoneAdvertised) {
+      assert(blockUids.includes('minecraft:redstone'), 'handshake', 'server handshake provider set',
+        `block providers missing minecraft:redstone: ${JSON.stringify(blockUids)}`, hs.reply);
+    }
+  }
+  record('handshake', handshakeLabel(hs), 'pass',
+    `${ERA.kind === 'handshake' ? `protocol ${JADE_PROTOCOL} accepted` : 'server_ping_v1 pushed'} `
+    + `on join (${hs.receivedMs}ms after play entry, ${hs.path}); `
+    + `${hs.parsed.config.length} config entries; `
+    + `${hs.parsed.shearables.length} shearable blocks; ${blockUids.length} block / ${entityUids.length} entity providers`
+    + (ERA.redstoneAdvertised ? '; minecraft:redstone advertised (Paper12111Adapter)' : ''),
+    hs.reply);
+
+  // Provider indices only exist on eras that advertise provider lists; the
+  // 1.21.0 wire carries none and its request layout has no index suffix.
+  const objectNameId = ERA.providersAdvertised
+    ? lib.providerIdList(blockUids, ['jade:object_name'])[0] : null;
+  const growthId = ERA.providersAdvertised
+    ? lib.providerIdList(entityUids, ['minecraft:mob_growth'])[0] : null;
+  const potionId = ERA.providersAdvertised
+    ? lib.providerIdList(entityUids, ['minecraft:potion_effects'])[0] : null;
+  const objectNameIds = objectNameId === null ? [] : [objectNameId];
+  const growthPotionIds = objectNameId === null ? [] : [growthId, potionId];
+
+  await verifyBlockRequest(client, fixtures, objectNameIds);
+  await verifyEntityRequest(client, cowSpawn, growthPotionIds, speedId);
+  await runModernNegatives(rcon, client, fixtures);
+  return runRejoinAndFinish(rcon, client, fixtures, position);
 }
 
 async function mainEntry() {

@@ -67,19 +67,122 @@ public final class JadeBridgeUniversalPlugin extends JavaPlugin {
                     e.addSuppressed(cleanupFailure);
                 }
             }
+            StageLog.failure(this, "enable FAILED",
+                    "adapter for Minecraft " + minecraftVersion + " could not start: "
+                            + rootMessage(e), e);
             getLogger().severe("Could not load the selected JadeBridge adapter for Minecraft "
                     + minecraftVersion + ": " + rootMessage(e));
             getServer().getPluginManager().disablePlugin(this);
         }
         if (adapter != null) {
+            // Stage logging and the GUI listener must never break enable: each
+            // is guarded so a logging/registration failure degrades to a missing
+            // line, not a disabled plugin.
+            try {
+                logEnableStages();
+            } catch (RuntimeException | LinkageError e) {
+                StageLog.failure(this, "enable FAILED", "stage logging failed (" + rootMessage(e) + ")", e);
+            }
             discoverUpdateGate();
+            try {
+                registerStatusGuiListener();
+            } catch (RuntimeException | LinkageError e) {
+                StageLog.failure(this, "enable FAILED",
+                        "status GUI listener registration failed (" + rootMessage(e)
+                                + ") — status falls back to text", e);
+            }
+            StageLog.debug(this, debugEnabled(), "enable complete",
+                    "JadeBridge " + getDescription().getVersion() + " active for Minecraft "
+                            + selection.minecraftVersion() + " on " + selection.platform());
         }
+    }
+
+    /** Effective debug flag read at enable time (persisted config.yml {@code debug}). */
+    private boolean debugEnabled() {
+        return getConfig().getBoolean("debug", false);
+    }
+
+    /**
+     * The enable-stage lines (C10 Part 1): one plain-word line per enable
+     * stage, identical on every era, debug-gated so off stays quiet. Each
+     * adapter additionally logs its own {@code enable listeners registered}
+     * line (events + plugin channels) from inside {@code enable}.
+     */
+    private void logEnableStages() {
+        boolean debug = debugEnabled();
+        StageLog.debug(this, debug, "enable config loaded",
+                "debug=" + debug + " (config.yml; persisted across restarts)");
+        StageLog.debug(this, debug, "enable adapter selected",
+                "impl=" + simpleName(selection.implementationClass())
+                        + ", minecraft=" + selection.minecraftVersion()
+                        + ", platform=" + selection.platform()
+                        + ", java=" + Runtime.version().feature());
+        StageLog.debug(this, debug, "enable command registered",
+                "/jadebridge (plugin.yml command → JadeBridgeUniversalPlugin.onCommand;"
+                        + " subcommands version|status|providers|reload|update|debug)");
+        EraCommandBridge bridge = adapter.eraCommandBridge();
+        StageLog.debug(this, debug, "enable providers",
+                "block=" + bridge.blockProviderCount() + ", entity=" + bridge.entityProviderCount()
+                        + " (ids: /jadebridge providers)");
+        if (debug) {
+            StageLog.debug(this, true, "enable build sha256", buildSha256());
+        }
+    }
+
+    /** SHA-256 of this plugin's own jar, hex — the debug provenance line. */
+    private String buildSha256() {
+        try {
+            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[8192];
+            try (java.io.InputStream in = new java.io.FileInputStream(getFile())) {
+                int read;
+                while ((read = in.read(buffer)) > 0) {
+                    digest.update(buffer, 0, read);
+                }
+            }
+            StringBuilder hex = new StringBuilder();
+            for (byte b : digest.digest()) {
+                hex.append(Character.forDigit((b >> 4) & 0xf, 16))
+                        .append(Character.forDigit(b & 0xf, 16));
+            }
+            return hex.toString();
+        } catch (Exception e) {
+            return "unavailable (" + rootMessage(e) + ")";
+        }
+    }
+
+    /**
+     * Registers the ONE status-GUI listener for adapter eras (1.21.x + 26.4).
+     * Payload eras (26.1.2-26.3) extract {@code JadeBridgeRuntime}, which
+     * registers its own copy — two listeners would double-fire the update slot.
+     */
+    private void registerStatusGuiListener() {
+        if (getServer().getPluginManager().getPlugin("JadeBridgeRuntime") != null) {
+            return;
+        }
+        getServer().getPluginManager().registerEvents(new StatusGuiListener(player -> {
+            UpdateGate gate = updateGate;
+            if (gate != null) {
+                gate.sendUpdateLink(player);
+            } else {
+                player.sendMessage("update check: unavailable ("
+                        + (updateGateUnavailableReason == null
+                                ? "no update service" : updateGateUnavailableReason) + ")");
+            }
+        }), this);
+        StageLog.debug(this, debugEnabled(), "enable listeners registered",
+                "events=[StatusGuiListener (status inventories only: click+drag cancelled,"
+                        + " update slot sends the chat link, close slot closes)]");
     }
 
     /**
      * Discovers the update-system gate from the same artifact through
      * {@code META-INF/services}. Fails soft: a missing or broken gate only
      * changes the {@code update check: unavailable (...)} line, never enable.
+     * Catches {@link Throwable} — {@code ServiceConfigurationError} (and any
+     * other Error a broken provider throws) previously escaped as an uncaught
+     * error AFTER "JadeBridge adapter active", disabling the plugin and
+     * tearing the listeners down (C10 Part 2, F1).
      */
     private void discoverUpdateGate() {
         try {
@@ -91,13 +194,20 @@ public final class JadeBridgeUniversalPlugin extends JavaPlugin {
             if (updateGate != null) {
                 updateGate.bind(this);
                 updateGateUnavailableReason = null;
+                StageLog.debug(this, debugEnabled(), "enable update gate",
+                        "discovered and bound (META-INF/services)");
             } else {
                 updateGateUnavailableReason = "update service not present in this artifact";
+                StageLog.debug(this, debugEnabled(), "enable update gate",
+                        "not present in this artifact (fail-soft)");
             }
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Throwable e) {
             updateGate = null;
             updateGateUnavailableReason = "update service failed to load ("
                     + rootMessage(e) + ")";
+            StageLog.failure(this, "enable update gate",
+                    "failed soft (" + rootMessage(e) + ") — enable continues, the command"
+                            + " tree reports update check: unavailable", e);
             getLogger().fine("Update gate unavailable: " + rootMessage(e));
         }
     }

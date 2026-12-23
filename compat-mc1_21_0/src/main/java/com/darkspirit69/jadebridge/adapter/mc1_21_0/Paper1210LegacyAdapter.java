@@ -71,6 +71,28 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
             }
 
             @Override
+            public String debugState() {
+                JavaPlugin active = plugin;
+                if (active == null) {
+                    return null;
+                }
+                return active.getConfig().getBoolean("debug", false) ? "on" : "off";
+            }
+
+            @Override
+            public boolean setDebug(boolean enabled) {
+                JavaPlugin active = plugin;
+                if (active == null) {
+                    return false;
+                }
+                // Effective immediately and persisted to config.yml so the flag
+                // survives restarts (C10 Part 1: debug works on every era).
+                active.getConfig().set("debug", enabled);
+                active.saveConfig();
+                return true;
+            }
+
+            @Override
             public boolean openStatusGui(Player player,
                     com.darkspirit69.jadebridge.universal.StatusModel model) {
                 if (plugin == null || player == null) {
@@ -122,6 +144,10 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
         messenger.registerIncomingPluginChannel(plugin, REQUEST_BLOCK, this);
         messenger.registerIncomingPluginChannel(plugin, REQUEST_ENTITY, this);
         Bukkit.getPluginManager().registerEvents(this, plugin);
+        com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, debugOn(),
+                "enable listeners registered",
+                "events=[Paper1210LegacyAdapter], channels out=[" + SERVER_PING + ", " + RECEIVE_DATA
+                        + "], channels in=[" + REQUEST_BLOCK + ", " + REQUEST_ENTITY + "]");
         MinecraftServer server = ((CraftServer) Bukkit.getServer()).getServer();
         plugin.getLogger().info("Paper 1.21 shearable lookup uses MinecraftServer.reloadableRegistries() "
                 + "after resource loading and refreshes on ServerResourcesReloadedEvent.");
@@ -149,9 +175,19 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
         active.getLogger().info("Paper 1.21.0 Jade 15.1.5 adapter stopped.");
     }
 
+    /** Effective debug flag for this era's stage lines ({@code config.yml debug}). */
+    private boolean debugOn() {
+        JavaPlugin active = plugin;
+        return active != null && active.getConfig().getBoolean("debug", false);
+    }
+
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
-        sendPingIfReady(event.getPlayer());
+        Player player = event.getPlayer();
+        com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, debugOn(),
+                "player JOIN received",
+                "name=" + player.getName() + ", listening channels=" + player.getListeningPluginChannels());
+        sendPingIfReady(player);
     }
 
     @EventHandler
@@ -170,7 +206,11 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
 
     @EventHandler
     public void onChannelRegistered(PlayerRegisterChannelEvent event) {
-        if (SERVER_PING.equals(event.getChannel())) sendPingIfReady(event.getPlayer());
+        Player player = event.getPlayer();
+        com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, debugOn(),
+                "player CHANNEL_REGISTER received",
+                "channel=" + event.getChannel() + ", player=" + player.getName());
+        if (SERVER_PING.equals(event.getChannel())) sendPingIfReady(player);
     }
 
     @EventHandler
@@ -181,15 +221,58 @@ public final class Paper1210LegacyAdapter implements JadeAdapter, Listener, Plug
     }
 
     private void sendPingIfReady(Player player) {
-        if (plugin == null || !handshakes.onChannelRegistered(
+        attemptServerPing(player, true);
+    }
+
+    /**
+     * One-shot ping push with F3 hardening: a send that throws releases the
+     * one-shot claim and schedules ONE delayed retry, so a transient failure
+     * inside the event handler can never permanently strand the session —
+     * Jade never retries its handshake (C10 Part 2, F3).
+     */
+    private void attemptServerPing(Player player, boolean allowRetry) {
+        JavaPlugin active = plugin;
+        if (active == null || !handshakes.onChannelRegistered(
                 player.getUniqueId(), SERVER_PING, player.getListeningPluginChannels().contains(SERVER_PING))) {
             return;
         }
-        ServerPlayer serverPlayer = ((CraftPlayer) player).getHandle();
-        byte[] ping = Jade15_1_5ServerPingCodec.encode(new Jade15_1_5ServerPingCodec.ServerPing(
-                "", shearableBlockIds(((CraftServer) Bukkit.getServer()).getServer())));
-        player.sendPluginMessage(plugin, SERVER_PING, ping);
-        plugin.getLogger().info("Sent Jade 15.1.5 server_ping_v1 to " + player.getName());
+        try {
+            ServerPlayer serverPlayer = ((CraftPlayer) player).getHandle();
+            byte[] ping = Jade15_1_5ServerPingCodec.encode(new Jade15_1_5ServerPingCodec.ServerPing(
+                    "", shearableBlockIds(((CraftServer) Bukkit.getServer()).getServer())));
+            player.sendPluginMessage(active, SERVER_PING, ping);
+        } catch (RuntimeException | LinkageError e) {
+            handshakes.unmarkHandshaken(player.getUniqueId());
+            com.darkspirit69.jadebridge.universal.StageLog.failure(active, "player handshake FAILED",
+                    "server_ping_v1 push to " + player.getName() + " threw (" + e + ")"
+                            + (allowRetry ? "; one retry scheduled" : "; no retry left"), e);
+            if (allowRetry) {
+                schedulePingRetry(player);
+            }
+            return;
+        }
+        com.darkspirit69.jadebridge.universal.StageLog.debug(active, debugOn(),
+                "player handshake COMPLETED",
+                "era=Paper 1.21.0 Jade 15.1.5, player=" + player.getName() + ", channel=" + SERVER_PING);
+        active.getLogger().info("Sent Jade 15.1.5 server_ping_v1 to " + player.getName());
+    }
+
+    /** One delayed, Folia-safe retry after a failed push; never loops. */
+    private void schedulePingRetry(Player player) {
+        JavaPlugin active = plugin;
+        if (active == null) {
+            return;
+        }
+        try {
+            player.getScheduler().run(active, task -> {
+                if (plugin != null && player.isOnline()) {
+                    attemptServerPing(player, false);
+                }
+            }, null);
+        } catch (RuntimeException | LinkageError e) {
+            com.darkspirit69.jadebridge.universal.StageLog.failure(active, "player handshake FAILED",
+                    "retry could not be scheduled for " + player.getName(), e);
+        }
     }
 
     private List<Integer> shearableBlockIds(MinecraftServer server) {

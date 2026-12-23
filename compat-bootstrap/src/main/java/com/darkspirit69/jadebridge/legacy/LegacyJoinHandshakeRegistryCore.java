@@ -27,6 +27,11 @@ public class LegacyJoinHandshakeRegistryCore {
         return state.isHandshaken(playerId);
     }
 
+    /** Releases a failed one-shot claim so the next event retries (C10 F3). */
+    public void unmarkHandshaken(UUID playerId) {
+        state.unmarkHandshaken(playerId);
+    }
+
     public boolean isPending(UUID playerId) {
         return state.isPending(playerId);
     }
