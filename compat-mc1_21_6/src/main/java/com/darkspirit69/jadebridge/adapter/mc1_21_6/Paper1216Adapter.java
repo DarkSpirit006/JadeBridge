@@ -452,7 +452,8 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
         player.getBukkitEntity().sendPluginMessage(plugin, RECEIVE_DATA, response);
         com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, debugOn(),
                 "request served",
-                "kind=block, player=" + player.getName() + ", pos=" + pos.toShortString()
+                "kind=block, player=" + player.getBukkitEntity().getName()
+                        + ", pos=" + pos.toShortString()
                         + ", bytes=" + response.length);
     }
 
@@ -516,7 +517,8 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
         player.getBukkitEntity().sendPluginMessage(plugin, RECEIVE_DATA, response);
         com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, debugOn(),
                 "request served",
-                "kind=entity, player=" + player.getName() + ", entityId=" + target.getId()
+                "kind=entity, player=" + player.getBukkitEntity().getName()
+                        + ", entityId=" + target.getId()
                         + ", bytes=" + response.length);
     }
 

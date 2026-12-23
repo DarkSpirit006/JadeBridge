@@ -1156,7 +1156,7 @@ async function runRejoinAndFinish(rcon, client, fixtures, position) {
   await rcon.command(`tp ${USERNAME} ${position.x} ${position.y} ${position.z}`);
   client.end('wire-bot rejoin test');
   await sleep(FOLIA ? 3500 : 1500);
-  session = await connect(USERNAME);
+  const session = await connect(USERNAME);
   client = session.client;
   // Same real-client join flow on the fresh session: armed at play entry,
   // awaited on join (C10 Part 2 assertion applies to both sessions).
