@@ -134,10 +134,14 @@ const ERA_DEFS = {
   },
 };
 
-// Potion rows: MobEffectInstance network details gain updateTime/addTime
-// from 1.21.8 on (run-book table); pinned per version, never inferred.
+// Potion rows carrying updateTime/addTime, pinned per version (run-book):
+// 1.21.8 (Jade 19.2.0+ Effect wire) and the 26.x StatusEffectsProvider
+// (EffectClock). Jade 20/21 (1.21.9-1.21.11) reverted to the plain
+// MobEffectInstance list — the pinned Jade2004 codec test encodes and
+// fully consumes the row with no timestamp longs, and the CI bytes for
+// 1.21.9 confirm a 9-byte row. Never inferred; always from this table.
 const POTION_TIMESTAMPS = new Set([
-  '1.21.8', '1.21.9', '1.21.10', '1.21.11',
+  '1.21.8',
   '26.1.2', '26.2', '26.3', '26.4', '26.4.1',
 ]);
 
@@ -890,6 +894,26 @@ async function run() {
   );
   log(`rcon data get entity Age: ${cowAge}`);
 
+  if (FOLIA) {
+    // Folia schedules RCON fixture commands onto owning regions, so the
+    // original effect give can run before the summoned cow exists — the
+    // potion row then never appears in the response. Re-apply now that the
+    // spawn packet confirmed the cow, and verify through an NBT selector
+    // (/data is disabled on Folia). The fixture grants only this one effect,
+    // so any ActiveEffects entry proves the speed effect landed.
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      await rcon.command(
+        `effect give @e[type=minecraft:cow,x=${fixtures.cow.x},y=${fixtures.cow.y},`
+        + `z=${fixtures.cow.z},distance=..8] minecraft:speed 30 0 false`);
+      const verified = await rcon.command(
+        `execute if entity @e[type=minecraft:cow,x=${fixtures.cow.x},y=${fixtures.cow.y},`
+        + `z=${fixtures.cow.z},distance=..8,nbt={ActiveEffects:[{}]}] run time query gametime`);
+      log(`folia: speed effect verify attempt ${attempt}: ${verified}`);
+      if (verified.includes('The time is')) break;
+      await sleep(2000);
+    }
+  }
+
   // 1) Handshake
   const hs = await doHandshake(client);
   const blockUids = hs.parsed.blockProviderIds;
@@ -998,25 +1022,31 @@ async function run() {
       'entity_potion', 'mob_effects list present',
       `response keys: ${JSON.stringify(Object.keys(entRes.nbt.value || {}))}`, entRes.reply);
     const effectEntries = mobEffects.value || [];
-    const speedEntry = effectEntries.find((e) => e.effect && e.effect.value === 'minecraft:speed');
+    // Observed 1.21.0 MobEffectInstance.CODEC wire shape (captured CI bytes):
+    // field names are id / duration / show_icon, and amplifier, ambient and
+    // show_particles are omitted at their defaults — never assumed present.
+    const speedEntry = effectEntries.find((e) => e.id && e.id.value === 'minecraft:speed');
     assert(!!speedEntry, 'entity_potion', 'speed entry in mob_effects',
-      `list entries: ${JSON.stringify(effectEntries.map((e) => e.effect && e.effect.value))}`, entRes.reply);
-    const amp = speedEntry.amplifier && speedEntry.amplifier.value;
+      `list entries: ${JSON.stringify(effectEntries.map((e) => e.id && e.id.value))}`, entRes.reply);
+    const amp = speedEntry.amplifier ? speedEntry.amplifier.value : 0;
     const dur = speedEntry.duration && speedEntry.duration.value;
-    const ambient = speedEntry.ambient && speedEntry.ambient.value;
-    const showParticles = speedEntry.showParticles && speedEntry.showParticles.value;
-    const showIcon = speedEntry.showIcon && speedEntry.showIcon.value;
-    assert(amp === 0 && dur >= 300 && dur <= 650 && ambient === 0
-      && showParticles !== 0 && showIcon !== 0,
+    const ambient = speedEntry.ambient ? speedEntry.ambient.value : 0;
+    const showParticles = speedEntry.show_particles ? speedEntry.show_particles.value : null;
+    const showIcon = speedEntry.show_icon ? speedEntry.show_icon.value : null;
+    assert(typeof dur === 'number' && dur >= 300 && dur <= 650 && amp === 0 && ambient === 0,
       'entity_potion', 'speed entry fields',
-      `amplifier=${amp} duration=${dur} ambient=${ambient} showParticles=${showParticles} showIcon=${showIcon}`,
+      `amplifier=${amp} duration=${dur} ambient=${ambient} `
+      + `show_particles=${showParticles === null ? 'absent (fixture passes false)' : showParticles} `
+      + `show_icon=${showIcon === null ? 'absent' : showIcon}`,
       entRes.reply);
     record('entity_growth', 'baby-cow growth row', 'pass',
       `EntityId=${respEntityId}; GrowingTime=${growing} ticks (Age:-1200 command)`,
       entRes.reply);
     record('entity_potion', 'visible potion-effect row', 'pass',
       `mob_effects list size=${effectEntries.length}; speed amplifier=${amp}; duration=${dur} ticks; `
-      + 'ambient=0; showParticles/showIcon set (1.21.0 MobEffectInstance.CODEC data format)',
+      + `ambient=${ambient}; show_particles=${showParticles === null ? 'absent' : showParticles}; `
+      + `show_icon=${showIcon === null ? 'absent' : showIcon} `
+      + '(1.21.0 MobEffectInstance.CODEC field names: id/duration/show_icon; defaults omitted)',
       entRes.reply);
   } else {
     const growthBytes = byteArrayTag(entRes.nbt, 'minecraft:mob_growth');

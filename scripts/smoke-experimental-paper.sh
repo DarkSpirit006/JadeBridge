@@ -87,6 +87,22 @@ rate-limit:
 max-position-deviation: 21
 config-overrides: {}
 EOF
+# Payload-era cells (26.1.2/26.2/26.3) run the embedded JadeBridgeRuntime
+# plugin, which reads its own config folder; without debug:true there the
+# HandshakeHandler session line never reaches the log and the post-session
+# marker check can never pass.
+mkdir -p "$SMOKE_OUTPUT_DIR/plugins/JadeBridgeRuntime"
+cat > "$SMOKE_OUTPUT_DIR/plugins/JadeBridgeRuntime/config.yml" <<'EOF'
+enabled: true
+debug: true
+bstats:
+  enabled: false
+rate-limit:
+  block-requests: 20
+  entity-requests: 20
+max-position-deviation: 21
+config-overrides: {}
+EOF
 python3 - "$SMOKE_OUTPUT_DIR/plugins/JadeBridge-universal.jar" <<'PY'
 import sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as jar:

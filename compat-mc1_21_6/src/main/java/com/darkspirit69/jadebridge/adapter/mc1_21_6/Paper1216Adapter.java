@@ -343,6 +343,8 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
         if (plugin == null || !requestPolicy.admitEntity(playerId, bytes.length,
                 isHandshaken(playerId),
                 player.getListeningPluginChannels().contains(RECEIVE_DATA), System.currentTimeMillis())) {
+            debugDrop("entity request refused by admission (handshaken=" + isHandshaken(playerId)
+                    + ", receiveChannel=" + player.getListeningPluginChannels().contains(RECEIVE_DATA) + ")");
             return;
         }
         try {
@@ -350,16 +352,22 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
             EntityRequestView request = decodeEntityRequest(bytes, serverLevel(serverPlayer).registryAccess());
             Entity target = serverLevel(serverPlayer).getEntity(request.entityId());
             if (target == null) {
+                debugDrop("entity " + request.entityId() + " not found on the server");
                 return;
             }
             // Cross-region entity reads are refused before any target field access.
             if (!Bukkit.isOwnedByCurrentRegion(target.getBukkitEntity())) {
+                debugDrop("entity " + request.entityId() + " owned by another region");
                 return;
             }
             boolean targetable = target != serverPlayer && canBeTarget(target, serverPlayer);
             boolean loaded = serverLevel(serverPlayer).hasChunkAt(target.blockPosition());
             if (!LegacyRequestPolicy.canReadEntity(serverPlayer.distanceToSqr(target),
                     serverPlayer.entityInteractionRange(), loaded, target.isRemoved(), targetable)) {
+                debugDrop("entity " + request.entityId() + " refused by reach policy (dist2="
+                        + serverPlayer.distanceToSqr(target) + ", range=" + serverPlayer.entityInteractionRange()
+                        + ", loaded=" + loaded + ", removed=" + target.isRemoved()
+                        + ", targetable=" + targetable + ")");
                 return;
             }
             respondWithEntityData(serverPlayer, target, request);
@@ -394,10 +402,25 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
         return handshakes.isHandshaken(playerId);
     }
 
+    /**
+     * Debug-gated drop trace: silent early returns in the request handlers are
+     * invisible in CI otherwise (the wire bot only ever sees a missing reply).
+     * Only logged when the era config has {@code debug: true}.
+     */
+    private void debugDrop(String reason) {
+        JavaPlugin active = plugin;
+        if (active != null && active.getConfig().getBoolean("debug", false)) {
+            active.getLogger().info("Dropped Jade " + jadeVersionLabel() + " request: " + reason);
+        }
+    }
+
     private void logRejected(String kind, Player player, Exception e) {
         JavaPlugin active = plugin;
         if (active != null) {
-            active.getLogger().log(Level.FINE,
+            // WARNING (not FINE): a rejected request means the wire contract
+            // broke somewhere, and CI job logs are unreachable — the server
+            // console is the only place the cause can surface.
+            active.getLogger().log(Level.WARNING,
                     "Rejected malformed Jade " + jadeVersionLabel() + " " + kind + " request from " + player.getName(), e);
         }
     }
