@@ -278,6 +278,9 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
         if (plugin == null || !requestPolicy.admit(playerId, bytes.length,
                 isHandshaken(playerId),
                 player.getListeningPluginChannels().contains(RECEIVE_DATA), System.currentTimeMillis())) {
+            refuse(player, "block", "admission refused (handshaken=" + isHandshaken(playerId)
+                    + ", receiveChannel=" + player.getListeningPluginChannels().contains(RECEIVE_DATA)
+                    + ", bytes=" + bytes.length + ")");
             return;
         }
         try {
@@ -295,15 +298,22 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
         // access (chest menu display names create menu state on the owning region).
         if (!Bukkit.isOwnedByCurrentRegion(serverLevel(player).getWorld(),
                 pos.getX() >> 4, pos.getZ() >> 4, 1)) {
+            refuse(player.getBukkitEntity(), "block",
+                    "cross-region hover read refused for chunk " + (pos.getX() >> 4) + "," + (pos.getZ() >> 4));
             return;
         }
         boolean loaded = serverLevel(player).hasChunkAt(pos);
         if (!LegacyRequestPolicy.canReadBlock(pos.distToCenterSqr(player.position()),
                 player.blockInteractionRange(), loaded)) {
+            refuse(player.getBukkitEntity(), "block", "reach policy refused (dist2="
+                    + pos.distToCenterSqr(player.position()) + ", range=" + player.blockInteractionRange()
+                    + ", loaded=" + loaded + ")");
             return;
         }
         BlockState state = serverLevel(player).getBlockState(pos);
         if (state.isAir()) {
+            refuse(player.getBukkitEntity(), "block",
+                    "target block is air at " + pos.getX() + "," + pos.getY() + "," + pos.getZ());
             return;
         }
 
@@ -345,8 +355,9 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
         if (plugin == null || !requestPolicy.admitEntity(playerId, bytes.length,
                 isHandshaken(playerId),
                 player.getListeningPluginChannels().contains(RECEIVE_DATA), System.currentTimeMillis())) {
-            debugDrop("entity request refused by admission (handshaken=" + isHandshaken(playerId)
-                    + ", receiveChannel=" + player.getListeningPluginChannels().contains(RECEIVE_DATA) + ")");
+            refuse(player, "entity", "admission refused (handshaken=" + isHandshaken(playerId)
+                    + ", receiveChannel=" + player.getListeningPluginChannels().contains(RECEIVE_DATA)
+                    + ", bytes=" + bytes.length + ")");
             return;
         }
         try {
@@ -354,19 +365,19 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
             EntityRequestView request = decodeEntityRequest(bytes, serverLevel(serverPlayer).registryAccess());
             Entity target = serverLevel(serverPlayer).getEntity(request.entityId());
             if (target == null) {
-                debugDrop("entity " + request.entityId() + " not found on the server");
+                refuse(player, "entity", "entity " + request.entityId() + " not found on the server");
                 return;
             }
             // Cross-region entity reads are refused before any target field access.
             if (!Bukkit.isOwnedByCurrentRegion(target.getBukkitEntity())) {
-                debugDrop("entity " + request.entityId() + " owned by another region");
+                refuse(player, "entity", "entity " + request.entityId() + " owned by another region");
                 return;
             }
             boolean targetable = target != serverPlayer && canBeTarget(target, serverPlayer);
             boolean loaded = serverLevel(serverPlayer).hasChunkAt(target.blockPosition());
             if (!LegacyRequestPolicy.canReadEntity(serverPlayer.distanceToSqr(target),
                     serverPlayer.entityInteractionRange(), loaded, target.isRemoved(), targetable)) {
-                debugDrop("entity " + request.entityId() + " refused by reach policy (dist2="
+                refuse(player, "entity", "entity " + request.entityId() + " refused by reach policy (dist2="
                         + serverPlayer.distanceToSqr(target) + ", range=" + serverPlayer.entityInteractionRange()
                         + ", loaded=" + loaded + ", removed=" + target.isRemoved()
                         + ", targetable=" + targetable + ")");
@@ -416,6 +427,18 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
         }
     }
 
+    /**
+     * Refuses a request at a policy gate and names the cause twice: the
+     * debug-gated server log, and a {@code jade:wire_error} answer so the CI
+     * annotation shows which gate fired (job logs are not retrievable).
+     * Jade 17-21 negative tests are era-skipped and never wait on silence;
+     * the 26.x handlers are a separate stack and unaffected.
+     */
+    private void refuse(Player player, String kind, String reason) {
+        debugDrop(kind + " " + reason);
+        sendWireError(kind, player, reason);
+    }
+
     private void logRejected(String kind, Player player, Exception e) {
         JavaPlugin active = plugin;
         if (active != null) {
@@ -425,7 +448,7 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
             active.getLogger().log(Level.WARNING,
                     "Rejected malformed Jade " + jadeVersionLabel() + " " + kind + " request from " + player.getName(), e);
         }
-        sendWireError(kind, player, e);
+        sendWireError(kind, player, String.valueOf(e));
     }
 
     /**
@@ -435,14 +458,14 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
      * its annotation). Policy refusals keep their documented silence — only
      * exception paths answer, and only so the failure names itself.
      */
-    private void sendWireError(String kind, Player player, Exception e) {
+    private void sendWireError(String kind, Player player, String detail) {
         JavaPlugin active = plugin;
         if (active == null) {
             return;
         }
         try {
             CompoundTag error = new CompoundTag();
-            error.putString("jade:wire_error", kind + ": " + e);
+            error.putString("jade:wire_error", kind + ": " + detail);
             RegistryFriendlyByteBuf output = new RegistryFriendlyByteBuf(
                     Unpooled.buffer(), serverLevel(((CraftPlayer) player).getHandle()).registryAccess());
             try {
