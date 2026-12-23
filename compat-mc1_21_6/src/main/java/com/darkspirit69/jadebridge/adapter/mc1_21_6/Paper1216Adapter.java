@@ -18,7 +18,9 @@ import java.util.logging.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -422,6 +424,38 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
             // console is the only place the cause can surface.
             active.getLogger().log(Level.WARNING,
                     "Rejected malformed Jade " + jadeVersionLabel() + " " + kind + " request from " + player.getName(), e);
+        }
+        sendWireError(kind, player, e);
+    }
+
+    /**
+     * Diagnostic answer for an exception-rejected request: CI job logs are not
+     * always retrievable, so the cause is also surfaced to the wire client as a
+     * {@code jade:wire_error} compound (the wire bot fails with the message in
+     * its annotation). Policy refusals keep their documented silence — only
+     * exception paths answer, and only so the failure names itself.
+     */
+    private void sendWireError(String kind, Player player, Exception e) {
+        JavaPlugin active = plugin;
+        if (active == null) {
+            return;
+        }
+        try {
+            CompoundTag error = new CompoundTag();
+            error.putString("jade:wire_error", kind + ": " + e);
+            RegistryFriendlyByteBuf output = new RegistryFriendlyByteBuf(
+                    Unpooled.buffer(), serverLevel(((CraftPlayer) player).getHandle()).registryAccess());
+            try {
+                ByteBufCodecs.COMPOUND_TAG.encode(output, error);
+                byte[] bytes = new byte[output.readableBytes()];
+                output.readBytes(bytes);
+                player.getBukkitEntity().sendPluginMessage(active, RECEIVE_DATA, bytes);
+            } finally {
+                output.release();
+            }
+        } catch (Exception sendFailure) {
+            active.getLogger().log(Level.FINE, "wire error diagnostic could not be sent to "
+                    + player.getName(), sendFailure);
         }
     }
 

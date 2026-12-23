@@ -213,6 +213,11 @@ const assertions = [];
 // Skips discovered while running (e.g. a fixture that this platform cannot
 // apply) — merged into the report's skipped[] with their stated reason.
 const dynamicSkips = [];
+// Whether the fixture `effect give` landed. Folia rejects @e-selector
+// commands ("An unexpected error occurred..."), so on those cells the effect
+// comes from summon active_effects NBT instead — which loads without firing
+// the effect-application event the 26.x EffectClock records.
+let effectGiveOk = false;
 const log = (msg) => process.stdout.write(`[wire-bot] ${msg}\n`);
 
 function record(id, label, status, detail, bytes) {
@@ -495,7 +500,10 @@ async function requestBlock(client, x, y, z, providerIds) {
   const replyPromise = waitForPayload(client, 'jade:receive_data', waitMs, 'block_request');
   client.write('custom_payload', { channel: 'jade:request_block', data: payload });
   const reply = await replyPromise;
-  return { payload, reply, nbt: lib.readNetworkNbt(reply) };
+  const nbt = lib.readNetworkNbt(reply);
+  const wireError = nbt.value && nbt.value['jade:wire_error'];
+  if (wireError) throw new Error(`server wire error (block): ${wireError.value}`);
+  return { payload, reply, nbt };
 }
 
 async function requestEntity(client, entityId, hitVec, providerIds) {
@@ -511,7 +519,10 @@ async function requestEntity(client, entityId, hitVec, providerIds) {
   const replyPromise = waitForPayload(client, 'jade:receive_data', waitMs, 'entity_request');
   client.write('custom_payload', { channel: 'jade:request_entity', data: payload });
   const reply = await replyPromise;
-  return { payload, reply, nbt: lib.readNetworkNbt(reply) };
+  const nbt = lib.readNetworkNbt(reply);
+  const wireError = nbt.value && nbt.value['jade:wire_error'];
+  if (wireError) throw new Error(`server wire error (entity): ${wireError.value}`);
+  return { payload, reply, nbt };
 }
 
 function intTag(nbt, key) {
@@ -561,6 +572,7 @@ async function setupFixtures(rcon, pos) {
   for (const cmd of commands) {
     const out = await rcon.command(cmd);
     log(`rcon: ${cmd} -> ${out}`);
+    if (cmd.includes('effect give')) effectGiveOk = out.includes('Applied effect');
   }
   // Evidence: does the chest actually carry the custom name the provider
   // reads? A rare RCON/chunk race can drop the first merge; retry briefly
@@ -603,8 +615,15 @@ async function setupFixtures(rcon, pos) {
     // assertion only claims what the wire response actually proves; anything
     // unverifiable is skipped with a stated platform reason.
     log('folia: /data unavailable or name not visible; applying custom name via setblock block-entity NBT');
-    const out = await rcon.command(
-      `setblock ${chest.x} ${chest.y} ${chest.z} minecraft:chest{custom_name:'{"text":"Quarry Chest"}'}`);
+    // setblock writes raw block-entity data (no component-name translation):
+    // the canonical field is CustomName, JSON-string valued through 1.21.4
+    // and an SNBT text object from 1.21.5.
+    const patchVersion = ERA.serverMc.startsWith('1.21.')
+      ? Number(ERA.serverMc.split('.')[2]) : 99;
+    const chestNbt = patchVersion <= 4
+      ? `minecraft:chest{CustomName:'{"text":"Quarry Chest"}'}`
+      : 'minecraft:chest{CustomName:{text:"Quarry Chest"}}';
+    const out = await rcon.command(`setblock ${chest.x} ${chest.y} ${chest.z} ${chestNbt}`);
     log(`rcon: setblock with block-entity NBT -> ${out}`);
   } else if (!nameApplied) {
     // Advisory only: `data get block` does not display the custom name on
@@ -823,7 +842,7 @@ function readPotionRow(bytes, timestamps) {
 
 // Fixture expectations: the Speed row at amplifier 0 with a sane remaining
 // duration and the display flags set.
-function checkPotionRow(row, speedId, timestamps) {
+function checkPotionRow(row, speedId, timestamps, assertClock = timestamps) {
   const problems = [];
   if (row.effectId !== speedId) problems.push(`effect id ${row.effectId} != speed ${speedId}`);
   if (row.amplifier !== 0) problems.push(`amplifier ${row.amplifier} != 0`);
@@ -831,16 +850,16 @@ function checkPotionRow(row, speedId, timestamps) {
   if (row.ambient !== 0) problems.push('ambient flag set');
   if (row.particles === 0) problems.push('showParticles clear');
   if (row.icon === 0) problems.push('showIcon clear');
-  if (timestamps && row.updateTime === 0n) problems.push('updateTime is zero');
-  if (timestamps && row.addTime === 0n) problems.push('addTime is zero');
+  if (assertClock && row.updateTime === 0n) problems.push('updateTime is zero');
+  if (assertClock && row.addTime === 0n) problems.push('addTime is zero');
   return problems;
 }
 
-function decodePotionRow(bytes, speedId, timestamps) {
+function decodePotionRow(bytes, speedId, timestamps, assertClock = timestamps) {
   try {
     const row = readPotionRow(bytes, timestamps);
     if (!row.ok) return row;
-    const problems = checkPotionRow(row, speedId, timestamps);
+    const problems = checkPotionRow(row, speedId, timestamps, assertClock);
     if (problems.length > 0) return { ok: false, detail: problems.join('; ') };
     const n = (value) => (value === null ? 'n/a (era has no timestamps)' : value.toString());
     return {
@@ -1096,7 +1115,24 @@ async function run() {
     const potionBytes = byteArrayTag(entRes.nbt, 'minecraft:potion_effects');
     assert(!!potionBytes, 'entity_potion', 'minecraft:potion_effects row present',
       `response keys: ${JSON.stringify(Object.keys(entRes.nbt.value))}`, entRes.reply);
-    const potion = decodePotionRow(potionBytes, speedId, ERA.potionTimestamps);
+    // Folia cells whose effect give was rejected carry the effect via summon
+    // NBT: the row itself is fully asserted, but the EffectClock (which only
+    // records effect-application events) stays zero — skip that sub-check
+    // with a stated reason instead of failing or faking it.
+    const clockSkipped = FOLIA && ERA.potionTimestamps && !effectGiveOk;
+    if (clockSkipped) {
+      dynamicSkips.push({
+        id: 'entity_potion_timestamps',
+        reason: 'Folia rejects the effect give @e command ("An unexpected error occurred trying '
+          + 'to execute that command"), so the speed effect is pre-applied through summon '
+          + 'active_effects NBT; that load path does not fire the effect-application event the '
+          + 'EffectClock records, leaving updateTime/addTime at zero. The row structure, effect '
+          + 'id, duration, amplifier, ambient, particles and icon are still asserted here — only '
+          + 'the clock timestamps are not observable on this cell',
+      });
+    }
+    const potion = decodePotionRow(potionBytes, speedId, ERA.potionTimestamps,
+      ERA.potionTimestamps && !clockSkipped);
     assert(potion.ok, 'entity_potion', 'potion-effect row structure', potion.detail, entRes.reply);
     record('entity_growth', 'baby-cow growth row', 'pass',
       `EntityId=${respEntityId}; mob_growth VarInt=${growthRead.value} ticks (Age:-1200 command)`,
@@ -1104,7 +1140,8 @@ async function run() {
     record('entity_potion', 'visible potion-effect row', 'pass',
       `count=${potion.count}; effect id ${potion.effectId} == speed ${speedId}; `
       + `amplifier=${potion.amplifier}; duration=${potion.duration} ticks; updateTime=${potion.updateTime}; addTime=${potion.addTime}`
-      + ` (timestamps ${ERA.potionTimestamps ? 'present' : 'absent'} for ${ERA.serverMc} per run-book)`,
+      + ` (timestamps ${ERA.potionTimestamps ? 'present' : 'absent'} for ${ERA.serverMc} per run-book`
+      + `${clockSkipped ? '; clock check skipped on Folia, see skipped[]' : ''})`,
       entRes.reply);
   }
 
