@@ -449,7 +449,7 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
                 ByteBufCodecs.COMPOUND_TAG.encode(output, error);
                 byte[] bytes = new byte[output.readableBytes()];
                 output.readBytes(bytes);
-                player.getBukkitEntity().sendPluginMessage(active, RECEIVE_DATA, bytes);
+                player.sendPluginMessage(active, RECEIVE_DATA, bytes);
             } finally {
                 output.release();
             }
