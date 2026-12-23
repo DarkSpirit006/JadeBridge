@@ -1106,7 +1106,7 @@ async function verifyEntityRequest(client, cowSpawn, growthPotionIds, speedId) {
 }
 
 // 4a/4b negative controls, 26.x only (CodeFactor split, behaviour unchanged).
-async function runModernNegatives(rcon, client, fixtures) {
+async function runModernNegatives(rcon, client, fixtures, objectNameId) {
   // 4a/4b run on 26.x only: the Jade 17-21 adapters answer a rejected
   // request with silence (fail-closed drop), while the 26.x src/main handler
   // replies bare x/y/z — see skippedAssertions() for the stated era reason;
@@ -1353,7 +1353,7 @@ async function run() {
 
   await verifyBlockRequest(client, fixtures, objectNameIds);
   await verifyEntityRequest(client, cowSpawn, growthPotionIds, speedId);
-  await runModernNegatives(rcon, client, fixtures);
+  await runModernNegatives(rcon, client, fixtures, objectNameId);
   return runRejoinAndFinish(rcon, client, fixtures, position);
 }
 
