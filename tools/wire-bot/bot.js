@@ -541,7 +541,9 @@ async function setupFixtures(rcon, pos) {
   // proven on Folia (the Age NBT lands). Effect registry id for speed is 0
   // on these targets (the same BuiltInRegistries id the wire rows carry).
   const cowNbt = FOLIA
-    ? '{Age:-1200,ActiveEffects:[{Id:0b,Amplifier:0b,Duration:600,ShowParticles:1b,ShowIcon:1b}]}'
+    ? '{Age:-1200,ActiveEffects:['
+      + '{id:"minecraft:speed",duration:600,amplifier:0,ambient:false,show_particles:true,show_icon:true},'
+      + '{Id:0b,Amplifier:0b,Duration:600,ShowParticles:1b,ShowIcon:1b}]}'
     : '{Age:-1200}';
   const commands = [
     'gamerule doMobSpawning false',
@@ -599,8 +601,11 @@ async function setupFixtures(rcon, pos) {
       `setblock ${chest.x} ${chest.y} ${chest.z} minecraft:chest{custom_name:'{"text":"Quarry Chest"}'}`);
     log(`rcon: setblock with block-entity NBT -> ${out}`);
   } else if (!nameApplied) {
-    throw new Error(
-      `fixture custom name could not be applied at ${chest.x},${chest.y},${chest.z} after retries`);
+    // Advisory only: `data get block` does not display the custom name on
+    // 1.21.6+ even when the merge landed (the wire response is the judge —
+    // a genuinely missing name fails block_request below, honestly).
+    log(`WARNING: custom name not visible in data get output at `
+      + `${chest.x},${chest.y},${chest.z}; proceeding — wire block_request decides`);
   }
   return { chest, cow };
 }
