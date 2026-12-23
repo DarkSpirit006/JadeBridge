@@ -335,16 +335,37 @@ if [[ "${WIRE_VALIDATION:-0}" == 1 ]]; then
     exit 1
   fi
   [[ -f "$SMOKE_OUTPUT_DIR/wire-results.json" ]] || { echo 'wire-results.json missing after bot run' >&2; exit 1; }
-  if [[ "$wire_cell" == "paper-26.4" ]]; then
-    grep -Fq 'Jade handshake with WireBot (protocol 9)' "$server_log" || {
-      echo '::error title=Smoke failure::server exited during boot and the Jade handshake marker is absent' >&2; tail -n 150 "$server_log" >&2; exit 1;
-    }
+  # Post-session marker: which line this era's adapter logs once the bot's
+  # session is up. status-only cells never open a session (status pin is the
+  # whole evidence), so no handshake marker is expected there.
+  if [[ "${WIRE_STATUS_ONLY:-0}" == "1" ]]; then
+    echo 'status-pinning cell: no session handshake marker expected (status pin is the evidence)'
   else
-    # Ping era: Paper1216PingAdapter logs the server_ping_v1 push instead of
-    # the Jade 19 announcement-channel handshake.
-    grep -Fq 'server_ping_v1 to WireBot' "$server_log" || {
-      echo '::error title=Smoke failure::server exited during boot and the server_ping_v1 push marker is absent' >&2; tail -n 150 "$server_log" >&2; exit 1;
-    }
+    case "${WIRE_ERA:-}" in
+      legacy-ping-*)
+        # Paper1210LegacyAdapter / Paper1216PingAdapter log the ping push.
+        wire_markers=('server_ping_v1 to WireBot')
+        ;;
+      protocol9-26x)
+        # src/main HandshakeHandler logs the protocol-9 handshake.
+        wire_markers=('Jade handshake with WireBot (protocol 9)')
+        ;;
+      *)
+        # protocol7/8/9-jade20/9-jade21 adapters log the announcement-channel
+        # handshake (Paper1216Adapter); accept the src/main line as well in
+        # case this build routes through HandshakeHandler.
+        wire_markers=('server_handshake to WireBot' 'Jade handshake with WireBot')
+        ;;
+    esac
+    wire_marker_ok=0
+    for wire_m in "${wire_markers[@]}"; do
+      if grep -Fq "$wire_m" "$server_log"; then wire_marker_ok=1; break; fi
+    done
+    if [[ $wire_marker_ok != 1 ]]; then
+      echo "::error title=Smoke failure::post-session marker absent (expected one of: ${wire_markers[*]}; wire_era=${WIRE_ERA:-unset}, wire_cell=${wire_cell})" >&2
+      tail -n 150 "$server_log" >&2
+      exit 1
+    fi
   fi
   echo '=== wire bot phase complete ==='
 fi

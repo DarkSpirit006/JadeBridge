@@ -157,7 +157,11 @@ function readNbtPayload(type, buf, pos) {
     }
     case NBT.LIST: {
       const childType = buf.readInt8(pos);
-      const len = buf.readInt32BE(pos);
+      // Length is a big-endian int32 AFTER the element-type byte; reading it
+      // at `pos` would fold the type byte in and produce a gigantic length
+      // (this crashed the 1.21.0 mob_effects parse with a buffer RangeError).
+      const len = buf.readInt32BE(pos + 1);
+      if (len < 0) throw new Error('bad list length');
       let cursor = pos + 5;
       const values = [];
       for (let i = 0; i < len; i++) {
