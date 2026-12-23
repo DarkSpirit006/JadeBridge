@@ -350,11 +350,14 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
             }
         }
 
-        // Holder-based key: the registry classes' getKey signature differs
-        // between paperweight dev bundles and the runtime jar on 1.21.11
-        // (NoSuchMethodError DefaultedRegistry.getKey otherwise).
-        String blockId = state.getBlock().builtInRegistryHolder().unwrapKey()
-                .map(key -> key.location().toString()).orElse("minecraft:air");
+        // Version-stable block id: registry getKey and ResourceKey.location
+        // both drift between the paperweight dev bundles and the runtime jar
+        // on 1.21.11 (NoSuchMethodError DefaultedRegistry.getKey, missing
+        // ResourceKey.location). descriptionId is the translation-key source
+        // and reads "block.<registry id>" on every era.
+        String descriptionId = state.getBlock().getDescriptionId();
+        String blockId = descriptionId.startsWith("block.")
+                ? descriptionId.substring("block.".length()) : descriptionId;
         byte[] response = encodeBlockResponse(serverLevel(player).registryAccess(), pos,
                 blockId, encodedObjectName,
                 blockRedstoneSignal(player, pos, request, blockEntity));
