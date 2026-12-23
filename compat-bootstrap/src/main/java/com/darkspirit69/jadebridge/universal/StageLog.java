@@ -1,6 +1,7 @@
 package com.darkspirit69.jadebridge.universal;
 
 import java.util.logging.Level;
+import java.util.logging.Logger;
 import org.bukkit.plugin.Plugin;
 
 /**
@@ -17,7 +18,8 @@ import org.bukkit.plugin.Plugin;
  * <p>Enable/per-player/per-request lines are debug-gated through the era's
  * effective debug flag ({@code /jadebridge debug on}); failure lines (rejected
  * requests, failed handshakes, enable errors) are always on so the live-vs-CI
- * gap can never be silent. Off stays quiet.
+ * gap can never be silent. Off stays quiet. A plugin without a logger (test
+ * stubs) degrades to no line — instrumentation must never throw.
  */
 public final class StageLog {
 
@@ -29,16 +31,18 @@ public final class StageLog {
 
     /** Debug-gated stage line: {@code [JadeBridge stage] <stage>: <detail>}. */
     public static void debug(Plugin plugin, boolean debugOn, String stage, String detail) {
-        if (!debugOn || plugin == null) {
+        Logger logger = loggerOf(plugin);
+        if (!debugOn || logger == null) {
             return;
         }
-        plugin.getLogger().info(TAG + " " + stage + ": " + detail);
+        logger.info(TAG + " " + stage + ": " + detail);
     }
 
     /** Always-on informational stage line. */
     public static void info(Plugin plugin, String stage, String detail) {
-        if (plugin != null) {
-            plugin.getLogger().info(TAG + " " + stage + ": " + detail);
+        Logger logger = loggerOf(plugin);
+        if (logger != null) {
+            logger.info(TAG + " " + stage + ": " + detail);
         }
     }
 
@@ -47,13 +51,26 @@ public final class StageLog {
      * message — a swallowed cause is exactly what Part 2 exists to eliminate.
      */
     public static void failure(Plugin plugin, String stage, String detail, Throwable error) {
-        if (plugin == null) {
+        Logger logger = loggerOf(plugin);
+        if (logger == null) {
             return;
         }
         if (error == null) {
-            plugin.getLogger().warning(TAG + " " + stage + ": " + detail);
+            logger.warning(TAG + " " + stage + ": " + detail);
         } else {
-            plugin.getLogger().log(Level.WARNING, TAG + " " + stage + ": " + detail, error);
+            logger.log(Level.WARNING, TAG + " " + stage + ": " + detail, error);
+        }
+    }
+
+    /** The plugin's logger, or null when unavailable (test stubs) or throwing. */
+    private static Logger loggerOf(Plugin plugin) {
+        if (plugin == null) {
+            return null;
+        }
+        try {
+            return plugin.getLogger();
+        } catch (RuntimeException | LinkageError e) {
+            return null;
         }
     }
 }
