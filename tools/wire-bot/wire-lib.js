@@ -131,6 +131,8 @@ const NBT = {
 };
 
 function readNbtPayload(type, buf, pos) {
+  // Scalar payloads are dispatched inline; length-prefixed containers delegate
+  // to their own readers (CodeFactor split, behaviour unchanged).
   switch (type) {
     case NBT.BYTE:
       return { value: buf.readInt8(pos), offset: pos + 1 };
@@ -144,65 +146,80 @@ function readNbtPayload(type, buf, pos) {
       return { value: buf.readFloatBE(pos), offset: pos + 4 };
     case NBT.DOUBLE:
       return { value: buf.readDoubleBE(pos), offset: pos + 8 };
-    case NBT.BYTE_ARRAY: {
-      const len = buf.readInt32BE(pos);
-      const start = pos + 4;
-      if (len < 0 || start + len > buf.length) throw new Error('bad byte array length');
-      return { value: buf.slice(start, start + len), offset: start + len };
-    }
     case NBT.STRING: {
       const len = buf.readUInt16BE(pos);
       const start = pos + 2;
       return { value: buf.slice(start, start + len).toString('utf8'), offset: start + len };
     }
-    case NBT.LIST: {
-      const childType = buf.readInt8(pos);
-      // Length is a big-endian int32 AFTER the element-type byte; reading it
-      // at `pos` would fold the type byte in and produce a gigantic length
-      // (this crashed the 1.21.0 mob_effects parse with a buffer RangeError).
-      const len = buf.readInt32BE(pos + 1);
-      if (len < 0) throw new Error('bad list length');
-      let cursor = pos + 5;
-      const values = [];
-      for (let i = 0; i < len; i++) {
-        const item = readNbtPayload(childType, buf, cursor);
-        values.push(item.value);
-        cursor = item.offset;
-      }
-      return { value: values, offset: cursor };
-    }
-    case NBT.COMPOUND: {
-      const entries = {};
-      let cursor = pos;
-      for (;;) {
-        const childType = buf.readInt8(cursor);
-        cursor += 1;
-        if (childType === NBT.END) break;
-        const name = readNbtPayload(NBT.STRING, buf, cursor);
-        cursor = name.offset;
-        const child = readNbtPayload(childType, buf, cursor);
-        entries[name.value] = { type: childType, value: child.value };
-        cursor = child.offset;
-      }
-      return { value: entries, offset: cursor };
-    }
-    case NBT.INT_ARRAY: {
-      const len = buf.readInt32BE(pos);
-      const start = pos + 4;
-      const values = [];
-      for (let i = 0; i < len; i++) values.push(buf.readInt32BE(start + i * 4));
-      return { value: values, offset: start + len * 4 };
-    }
-    case NBT.LONG_ARRAY: {
-      const len = buf.readInt32BE(pos);
-      const start = pos + 4;
-      const values = [];
-      for (let i = 0; i < len; i++) values.push(buf.readBigInt64BE(start + i * 8));
-      return { value: values, offset: start + len * 8 };
-    }
+    case NBT.BYTE_ARRAY:
+      return readNbtByteArray(buf, pos);
+    case NBT.LIST:
+      return readNbtList(buf, pos);
+    case NBT.COMPOUND:
+      return readNbtCompound(buf, pos);
+    case NBT.INT_ARRAY:
+      return readNbtIntArray(buf, pos);
+    case NBT.LONG_ARRAY:
+      return readNbtLongArray(buf, pos);
     default:
       throw new Error(`unknown NBT type ${type}`);
   }
+}
+
+function readNbtByteArray(buf, pos) {
+  const len = buf.readInt32BE(pos);
+  const start = pos + 4;
+  if (len < 0 || start + len > buf.length) throw new Error('bad byte array length');
+  return { value: buf.slice(start, start + len), offset: start + len };
+}
+
+function readNbtList(buf, pos) {
+  const childType = buf.readInt8(pos);
+  // Length is a big-endian int32 AFTER the element-type byte; reading it
+  // at `pos` would fold the type byte in and produce a gigantic length
+  // (this crashed the 1.21.0 mob_effects parse with a buffer RangeError).
+  const len = buf.readInt32BE(pos + 1);
+  if (len < 0) throw new Error('bad list length');
+  let cursor = pos + 5;
+  const values = [];
+  for (let i = 0; i < len; i++) {
+    const item = readNbtPayload(childType, buf, cursor);
+    values.push(item.value);
+    cursor = item.offset;
+  }
+  return { value: values, offset: cursor };
+}
+
+function readNbtCompound(buf, pos) {
+  const entries = {};
+  let cursor = pos;
+  for (;;) {
+    const childType = buf.readInt8(cursor);
+    cursor += 1;
+    if (childType === NBT.END) break;
+    const name = readNbtPayload(NBT.STRING, buf, cursor);
+    cursor = name.offset;
+    const child = readNbtPayload(childType, buf, cursor);
+    entries[name.value] = { type: childType, value: child.value };
+    cursor = child.offset;
+  }
+  return { value: entries, offset: cursor };
+}
+
+function readNbtIntArray(buf, pos) {
+  const len = buf.readInt32BE(pos);
+  const start = pos + 4;
+  const values = [];
+  for (let i = 0; i < len; i++) values.push(buf.readInt32BE(start + i * 4));
+  return { value: values, offset: start + len * 4 };
+}
+
+function readNbtLongArray(buf, pos) {
+  const len = buf.readInt32BE(pos);
+  const start = pos + 4;
+  const values = [];
+  for (let i = 0; i < len; i++) values.push(buf.readBigInt64BE(start + i * 8));
+  return { value: values, offset: start + len * 8 };
 }
 
 // Reads an unnamed network NBT value (first byte = payload type, no root name).

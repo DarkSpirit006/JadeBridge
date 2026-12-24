@@ -9,6 +9,7 @@ import com.darkspirit69.jadebridge.adapter.mc1_21_6.protocol.LegacyHandshakeRegi
 import com.darkspirit69.jadebridge.adapter.mc1_21_6.protocol.LegacyRequestPolicy;
 import com.darkspirit69.jadebridge.legacy.Jade19ServerHandshakeCodec;
 import com.darkspirit69.jadebridge.legacy.LegacyPluginMessageRouter;
+import com.darkspirit69.jadebridge.universal.EraCommandBridgeSupport;
 import com.darkspirit69.jadebridge.universal.JadeAdapter;
 import io.netty.buffer.Unpooled;
 import java.util.List;
@@ -126,44 +127,18 @@ public class Paper1216Adapter implements JadeAdapter, Listener, PluginMessageLis
 
             @Override
             public String debugState() {
-                JavaPlugin active = plugin;
-                if (active == null) {
-                    return null;
-                }
-                return active.getConfig().getBoolean("debug", false) ? "on" : "off";
+                return EraCommandBridgeSupport.debugState(plugin);
             }
 
             @Override
             public boolean setDebug(boolean enabled) {
-                JavaPlugin active = plugin;
-                if (active == null) {
-                    return false;
-                }
-                // Effective immediately (same cached config debugDrop and the
-                // stage lines read) and persisted to config.yml so the flag
-                // survives restarts — /jadebridge debug now works on every era.
-                active.getConfig().set("debug", enabled);
-                active.saveConfig();
-                return true;
+                return EraCommandBridgeSupport.setDebug(plugin, enabled);
             }
 
             @Override
             public boolean openStatusGui(Player player,
                     com.darkspirit69.jadebridge.universal.StatusModel model) {
-                if (plugin == null || player == null) {
-                    return false;
-                }
-                try {
-                    // Player entity scheduler: Folia-safe on Paper and Folia alike.
-                    player.getScheduler().run(plugin, task -> {
-                        if (player.isOnline()) {
-                            com.darkspirit69.jadebridge.universal.StatusGui.openNow(player, model);
-                        }
-                    }, null);
-                    return true;
-                } catch (RuntimeException | LinkageError e) {
-                    return false;
-                }
+                return EraCommandBridgeSupport.openStatusGui(plugin, player, model);
             }
         };
     }

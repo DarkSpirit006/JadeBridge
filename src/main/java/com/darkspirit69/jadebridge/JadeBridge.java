@@ -264,24 +264,7 @@ public final class JadeBridge extends JavaPlugin implements Listener {
         }
         String subcommand = args.length == 0 ? "status" : args[0].toLowerCase(java.util.Locale.ROOT);
         switch (subcommand) {
-            case "status" -> {
-                String protocol = JadeProtocol.protocolVersion();
-                String headline = "JadeBridge " + getDescription().getVersion() + " — Minecraft "
-                        + getServer().getMinecraftVersion() + " / Jade "
-                        + (protocol == null ? "legacy server_ping_v1" : "protocol " + protocol);
-                String detail = "Providers: " + (providers == null ? 0 : providers.blockProviderCount())
-                        + " block, " + (providers == null ? 0 : providers.entityProviderCount())
-                        + " entity; sessions: " + (sessions == null ? 0 : sessions.activeSessions());
-                // Players get the chest GUI (per-era renderer compiled against this
-                // payload's exact bundle) plus the headline; console keeps the text form.
-                if (sender instanceof org.bukkit.entity.Player player
-                        && openStatusGui(player, headline, protocol)) {
-                    sender.sendMessage(headline);
-                } else {
-                    sender.sendMessage(headline);
-                    sender.sendMessage(detail);
-                }
-            }
+            case "status" -> sendStatusText(sender);
             case "providers" -> {
                 sender.sendMessage("Block providers: " + providers.blockProviderIds().stream()
                         .map(Object::toString).collect(java.util.stream.Collectors.joining(", ")));
@@ -303,21 +286,51 @@ public final class JadeBridge extends JavaPlugin implements Listener {
                 }
             }
             case "update" -> updateNotifier.checkNow(sender);
-            case "debug" -> {
-                if (args.length == 2 && (args[1].equalsIgnoreCase("on") || args[1].equalsIgnoreCase("off"))) {
-                    boolean enabled = args[1].equalsIgnoreCase("on");
-                    settings.setDebug(enabled);
-                    // Persist to config.yml so the flag survives restarts —
-                    // /jadebridge debug now works on every era (C10 Part 1).
-                    getConfig().set("debug", enabled);
-                    saveConfig();
-                }
-                sender.sendMessage("JadeBridge debug logging is " + (settings.isDebug() ? "on" : "off")
-                        + ". Use /jadebridge debug <on|off>.");
-            }
+            case "debug" -> handleDebugCommand(sender, args);
             default -> sender.sendMessage("Usage: /jadebridge <status|providers|reload|update|debug [on|off]>");
         }
         return true;
+    }
+
+    /**
+     * The {@code status} subcommand: headline text plus the chest GUI for
+     * players (extracted from {@link #onCommand}; behaviour unchanged).
+     */
+    private void sendStatusText(CommandSender sender) {
+        String protocol = JadeProtocol.protocolVersion();
+        String headline = "JadeBridge " + getDescription().getVersion() + " — Minecraft "
+                + getServer().getMinecraftVersion() + " / Jade "
+                + (protocol == null ? "legacy server_ping_v1" : "protocol " + protocol);
+        String detail = "Providers: " + (providers == null ? 0 : providers.blockProviderCount())
+                + " block, " + (providers == null ? 0 : providers.entityProviderCount())
+                + " entity; sessions: " + (sessions == null ? 0 : sessions.activeSessions());
+        // Players get the chest GUI (per-era renderer compiled against this
+        // payload's exact bundle) plus the headline; console keeps the text form.
+        if (sender instanceof org.bukkit.entity.Player player
+                && openStatusGui(player, headline, protocol)) {
+            sender.sendMessage(headline);
+        } else {
+            sender.sendMessage(headline);
+            sender.sendMessage(detail);
+        }
+    }
+
+    /**
+     * The {@code debug} subcommand: optional on/off argument with config.yml
+     * persistence, then the current state (extracted from
+     * {@link #onCommand}; behaviour unchanged).
+     */
+    private void handleDebugCommand(CommandSender sender, String[] args) {
+        if (args.length == 2 && (args[1].equalsIgnoreCase("on") || args[1].equalsIgnoreCase("off"))) {
+            boolean enabled = args[1].equalsIgnoreCase("on");
+            settings.setDebug(enabled);
+            // Persist to config.yml so the flag survives restarts —
+            // /jadebridge debug now works on every era (C10 Part 1).
+            getConfig().set("debug", enabled);
+            saveConfig();
+        }
+        sender.sendMessage("JadeBridge debug logging is " + (settings.isDebug() ? "on" : "off")
+                + ". Use /jadebridge debug <on|off>.");
     }
 
     /**

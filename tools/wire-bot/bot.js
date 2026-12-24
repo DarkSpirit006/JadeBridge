@@ -650,30 +650,34 @@ async function applyChestCustomName(rcon, chest) {
     }
   }
   if (!nameApplied && (FOLIA || dataCmdUnavailable)) {
-    // Neither applying nor verifying custom_name over RCON is possible on
-    // Folia. Best effort: setblock with block-entity NBT. The block_request
-    // assertion only claims what the wire response actually proves; anything
-    // unverifiable is skipped with a stated platform reason.
-    log('folia: /data unavailable or name not visible; applying custom name via setblock block-entity NBT');
-    // setblock writes raw block-entity data (no component-name translation):
-    // the canonical field is CustomName, JSON-string valued through 1.21.4
-    // and an SNBT text object from 1.21.5.
-    const patchVersion = ERA.serverMc.startsWith('1.21.')
-      ? Number(ERA.serverMc.split('.')[2]) : 99;
-    // SNBT text object is the1.21.5+/26.x CustomName form (proven by the
-    // folia-1.21.5 and folia-26.1.2 rejoin passes); 1.21.4 documents the
-    // JSON-string form — try SNBT first everywhere, then the legacy form.
-    const chestForms = patchVersion <= 4
-      ? ['minecraft:chest{CustomName:{text:"Quarry Chest"}}',
-        `minecraft:chest{CustomName:'{"text":"Quarry Chest"}'}`]
-      : ['minecraft:chest{CustomName:{text:"Quarry Chest"}}'];
-    for (const chestNbt of chestForms) {
-      const out = await rcon.command(`setblock ${chest.x} ${chest.y} ${chest.z} ${chestNbt}`);
-      log(`rcon: setblock ${chestNbt} -> ${out}`);
-      if (out.includes('Changed the block')) break;
-    }
+    await applyChestNameViaSetblock(rcon, chest);
   }
   return { nameApplied, dataCmdUnavailable };
+}
+
+async function applyChestNameViaSetblock(rcon, chest) {
+  // Neither applying nor verifying custom_name over RCON is possible on
+  // Folia. Best effort: setblock with block-entity NBT. The block_request
+  // assertion only claims what the wire response actually proves; anything
+  // unverifiable is skipped with a stated platform reason.
+  log('folia: /data unavailable or name not visible; applying custom name via setblock block-entity NBT');
+  // setblock writes raw block-entity data (no component-name translation):
+  // the canonical field is CustomName, JSON-string valued through 1.21.4
+  // and an SNBT text object from 1.21.5.
+  const patchVersion = ERA.serverMc.startsWith('1.21.')
+    ? Number(ERA.serverMc.split('.')[2]) : 99;
+  // SNBT text object is the1.21.5+/26.x CustomName form (proven by the
+  // folia-1.21.5 and folia-26.1.2 rejoin passes); 1.21.4 documents the
+  // JSON-string form — try SNBT first everywhere, then the legacy form.
+  const chestForms = patchVersion <= 4
+    ? ['minecraft:chest{CustomName:{text:"Quarry Chest"}}',
+      `minecraft:chest{CustomName:'{"text":"Quarry Chest"}'}`]
+    : ['minecraft:chest{CustomName:{text:"Quarry Chest"}}'];
+  for (const chestNbt of chestForms) {
+    const out = await rcon.command(`setblock ${chest.x} ${chest.y} ${chest.z} ${chestNbt}`);
+    log(`rcon: setblock ${chestNbt} -> ${out}`);
+    if (out.includes('Changed the block')) break;
+  }
 }
 
 async function chunkLoaded(rcon, pos) {
@@ -1024,85 +1028,98 @@ async function verifyEntityRequest(client, cowSpawn, growthPotionIds, speedId) {
     `expected ${cowSpawn.entityId} got ${respEntityId}`, entRes.reply);
 
   if (ERA.responseEra === '15_1_5') {
-    // 1.21.0: GrowingTime int + mob_effects NBT data-codec list
-    // (MobEffectInstance.CODEC.listOf — not the byte-array provider stream).
-    const growing = intTag(entRes.nbt, 'GrowingTime');
-    assert(typeof growing === 'number' && growing >= 900 && growing <= 1210,
-      'entity_growth', 'GrowingTime value',
-      `expected int in [900,1210], got ${growing}`, entRes.reply);
-    const mobEffects = entRes.nbt.value && entRes.nbt.value.mob_effects;
-    assert(!!mobEffects && mobEffects.type === lib.NBT.LIST,
-      'entity_potion', 'mob_effects list present',
-      `response keys: ${JSON.stringify(Object.keys(entRes.nbt.value || {}))}`, entRes.reply);
-    const effectEntries = mobEffects.value || [];
-    // Observed 1.21.0 MobEffectInstance.CODEC wire shape (captured CI bytes):
-    // field names are id / duration / show_icon, and amplifier, ambient and
-    // show_particles are omitted at their defaults — never assumed present.
-    const speedEntry = effectEntries.find((e) => e.id && e.id.value === 'minecraft:speed');
-    assert(!!speedEntry, 'entity_potion', 'speed entry in mob_effects',
-      `list entries: ${JSON.stringify(effectEntries.map((e) => e.id && e.id.value))}`, entRes.reply);
-    const amp = speedEntry.amplifier ? speedEntry.amplifier.value : 0;
-    const dur = speedEntry.duration && speedEntry.duration.value;
-    const ambient = speedEntry.ambient ? speedEntry.ambient.value : 0;
-    const showParticles = speedEntry.show_particles ? speedEntry.show_particles.value : null;
-    const showIcon = speedEntry.show_icon ? speedEntry.show_icon.value : null;
-    assert(typeof dur === 'number' && dur >= 300 && dur <= 650 && amp === 0 && ambient === 0,
-      'entity_potion', 'speed entry fields',
-      `amplifier=${amp} duration=${dur} ambient=${ambient} `
-      + `show_particles=${showParticles === null ? 'absent (fixture passes false)' : showParticles} `
-      + `show_icon=${showIcon === null ? 'absent' : showIcon}`,
-      entRes.reply);
-    record('entity_growth', 'baby-cow growth row', 'pass',
-      `EntityId=${respEntityId}; GrowingTime=${growing} ticks (Age:-1200 command)`,
-      entRes.reply);
-    record('entity_potion', 'visible potion-effect row', 'pass',
-      `mob_effects list size=${effectEntries.length}; speed amplifier=${amp}; duration=${dur} ticks; `
-      + `ambient=${ambient}; show_particles=${showParticles === null ? 'absent' : showParticles}; `
-      + `show_icon=${showIcon === null ? 'absent' : showIcon} `
-      + '(1.21.0 MobEffectInstance.CODEC field names: id/duration/show_icon; defaults omitted)',
-      entRes.reply);
+    verifyEntityLegacy15(entRes, respEntityId);
   } else {
-    const growthBytes = byteArrayTag(entRes.nbt, 'minecraft:mob_growth');
-    assert(!!growthBytes, 'entity_growth', 'minecraft:mob_growth row present',
-      `response keys: ${JSON.stringify(Object.keys(entRes.nbt.value))}`, entRes.reply);
-    const growthRead = lib.readVarInt(growthBytes, 0);
-    assert(growthRead.offset === growthBytes.length && growthRead.value >= 900 && growthRead.value <= 1210,
-      'entity_growth', 'growth ticks value',
-      `expected single VarInt in [900,1210], got ${growthRead.value} (${growthBytes.length} bytes)`, entRes.reply);
-
-    const potionBytes = byteArrayTag(entRes.nbt, 'minecraft:potion_effects');
-    assert(!!potionBytes, 'entity_potion', 'minecraft:potion_effects row present',
-      `response keys: ${JSON.stringify(Object.keys(entRes.nbt.value))}`, entRes.reply);
-    // Folia cells whose effect give was rejected carry the effect via summon
-    // NBT: the row itself is fully asserted, but the EffectClock (which only
-    // records effect-application events) stays zero — skip that sub-check
-    // with a stated reason instead of failing or faking it.
-    const clockSkipped = FOLIA && ERA.potionTimestamps && !effectGiveOk;
-    if (clockSkipped) {
-      dynamicSkips.push({
-        id: 'entity_potion_timestamps',
-        reason: 'Folia rejects the effect give @e command ("An unexpected error occurred trying '
-          + 'to execute that command"), so the speed effect is pre-applied through summon '
-          + 'active_effects NBT; that load path does not fire the effect-application event the '
-          + 'EffectClock records, leaving updateTime/addTime at zero. The row structure, effect '
-          + 'id, duration, amplifier, ambient, particles and icon are still asserted here — only '
-          + 'the clock timestamps are not observable on this cell',
-      });
-    }
-    const potion = decodePotionRow(potionBytes, speedId, ERA.potionTimestamps,
-      ERA.potionTimestamps && !clockSkipped);
-    assert(potion.ok, 'entity_potion', 'potion-effect row structure', potion.detail, entRes.reply);
-    record('entity_growth', 'baby-cow growth row', 'pass',
-      `EntityId=${respEntityId}; mob_growth VarInt=${growthRead.value} ticks (Age:-1200 command)`,
-      entRes.reply);
-    record('entity_potion', 'visible potion-effect row', 'pass',
-      `count=${potion.count}; effect id ${potion.effectId} == speed ${speedId}; `
-      + `amplifier=${potion.amplifier}; duration=${potion.duration} ticks; updateTime=${potion.updateTime}; addTime=${potion.addTime}`
-      + ` (timestamps ${ERA.potionTimestamps ? 'present' : 'absent'} for ${ERA.serverMc} per run-book`
-      + `${clockSkipped ? '; clock check skipped on Folia, see skipped[]' : ''})`,
-      entRes.reply);
+    verifyEntityModern(entRes, respEntityId, speedId);
   }
+}
 
+// 1.21.0 (jade 15.1.5) entity response: GrowingTime int + the mob_effects
+// data-codec list (era split from verifyEntityRequest, behaviour unchanged).
+function verifyEntityLegacy15(entRes, respEntityId) {
+  const growing = intTag(entRes.nbt, 'GrowingTime');
+  assert(typeof growing === 'number' && growing >= 900 && growing <= 1210,
+    'entity_growth', 'GrowingTime value',
+    `expected int in [900,1210], got ${growing}`, entRes.reply);
+  const mobEffects = entRes.nbt.value && entRes.nbt.value.mob_effects;
+  assert(!!mobEffects && mobEffects.type === lib.NBT.LIST,
+    'entity_potion', 'mob_effects list present',
+    `response keys: ${JSON.stringify(Object.keys(entRes.nbt.value || {}))}`, entRes.reply);
+  const effectEntries = mobEffects.value || [];
+  // Observed 1.21.0 MobEffectInstance.CODEC wire shape (captured CI bytes):
+  // field names are id / duration / show_icon, and amplifier, ambient and
+  // show_particles are omitted at their defaults — never assumed present.
+  const speedEntry = effectEntries.find((e) => e.id && e.id.value === 'minecraft:speed');
+  assert(!!speedEntry, 'entity_potion', 'speed entry in mob_effects',
+    `list entries: ${JSON.stringify(effectEntries.map((e) => e.id && e.id.value))}`, entRes.reply);
+  const amp = speedEntry.amplifier ? speedEntry.amplifier.value : 0;
+  const dur = speedEntry.duration && speedEntry.duration.value;
+  const ambient = speedEntry.ambient ? speedEntry.ambient.value : 0;
+  const showParticles = speedEntry.show_particles ? speedEntry.show_particles.value : null;
+  const showIcon = speedEntry.show_icon ? speedEntry.show_icon.value : null;
+  assertSpeedEntryFields(amp, dur, ambient, showParticles, showIcon, entRes);
+  record('entity_growth', 'baby-cow growth row', 'pass',
+    `EntityId=${respEntityId}; GrowingTime=${growing} ticks (Age:-1200 command)`,
+    entRes.reply);
+  record('entity_potion', 'visible potion-effect row', 'pass',
+    `mob_effects list size=${effectEntries.length}; speed amplifier=${amp}; duration=${dur} ticks; `
+    + `ambient=${ambient}; show_particles=${showParticles === null ? 'absent' : showParticles}; `
+    + `show_icon=${showIcon === null ? 'absent' : showIcon} `
+    + '(1.21.0 MobEffectInstance.CODEC field names: id/duration/show_icon; defaults omitted)',
+    entRes.reply);
+}
+
+function assertSpeedEntryFields(amp, dur, ambient, showParticles, showIcon, entRes) {
+  assert(typeof dur === 'number' && dur >= 300 && dur <= 650 && amp === 0 && ambient === 0,
+    'entity_potion', 'speed entry fields',
+    `amplifier=${amp} duration=${dur} ambient=${ambient} `
+    + `show_particles=${showParticles === null ? 'absent (fixture passes false)' : showParticles} `
+    + `show_icon=${showIcon === null ? 'absent' : showIcon}`,
+    entRes.reply);
+}
+
+// Byte-array provider stream (jade 16+ through 26.x) plus the EffectClock
+// sub-check (era split from verifyEntityRequest, behaviour unchanged).
+function verifyEntityModern(entRes, respEntityId, speedId) {
+  const growthBytes = byteArrayTag(entRes.nbt, 'minecraft:mob_growth');
+  assert(!!growthBytes, 'entity_growth', 'minecraft:mob_growth row present',
+    `response keys: ${JSON.stringify(Object.keys(entRes.nbt.value))}`, entRes.reply);
+  const growthRead = lib.readVarInt(growthBytes, 0);
+  assert(growthRead.offset === growthBytes.length && growthRead.value >= 900 && growthRead.value <= 1210,
+    'entity_growth', 'growth ticks value',
+    `expected single VarInt in [900,1210], got ${growthRead.value} (${growthBytes.length} bytes)`, entRes.reply);
+
+  const potionBytes = byteArrayTag(entRes.nbt, 'minecraft:potion_effects');
+  assert(!!potionBytes, 'entity_potion', 'minecraft:potion_effects row present',
+    `response keys: ${JSON.stringify(Object.keys(entRes.nbt.value))}`, entRes.reply);
+  // Folia cells whose effect give was rejected carry the effect via summon
+  // NBT: the row itself is fully asserted, but the EffectClock (which only
+  // records effect-application events) stays zero — skip that sub-check
+  // with a stated reason instead of failing or faking it.
+  const clockSkipped = FOLIA && ERA.potionTimestamps && !effectGiveOk;
+  if (clockSkipped) {
+    dynamicSkips.push({
+      id: 'entity_potion_timestamps',
+      reason: 'Folia rejects the effect give @e command (\"An unexpected error occurred trying '
+        + 'to execute that command\"), so the speed effect is pre-applied through summon '
+        + 'active_effects NBT; that load path does not fire the effect-application event the '
+        + 'EffectClock records, leaving updateTime/addTime at zero. The row structure, effect '
+        + 'id, duration, amplifier, ambient, particles and icon are still asserted here — only '
+        + 'the clock timestamps are not observable on this cell',
+    });
+  }
+  const potion = decodePotionRow(potionBytes, speedId, ERA.potionTimestamps,
+    ERA.potionTimestamps && !clockSkipped);
+  assert(potion.ok, 'entity_potion', 'potion-effect row structure', potion.detail, entRes.reply);
+  record('entity_growth', 'baby-cow growth row', 'pass',
+    `EntityId=${respEntityId}; mob_growth VarInt=${growthRead.value} ticks (Age:-1200 command)`,
+    entRes.reply);
+  record('entity_potion', 'visible potion-effect row', 'pass',
+    `count=${potion.count}; effect id ${potion.effectId} == speed ${speedId}; `
+    + `amplifier=${potion.amplifier}; duration=${potion.duration} ticks; updateTime=${potion.updateTime}; addTime=${potion.addTime}`
+    + ` (timestamps ${ERA.potionTimestamps ? 'present' : 'absent'} for ${ERA.serverMc} per run-book`
+    + `${clockSkipped ? '; clock check skipped on Folia, see skipped[]' : ''})`,
+    entRes.reply);
 }
 
 // 4a/4b negative controls, 26.x only (CodeFactor split, behaviour unchanged).
@@ -1224,20 +1241,63 @@ async function runRejoinAndFinish(rcon, client, fixtures, position) {
   return { status: 'pass' };
 }
 
+async function ensureFixtureCow(rcon, spawns, cowType, fixtures) {
+  let cowSpawn = await awaitCowAt(spawns, cowType, fixtures.cow.x, fixtures.cow.z,
+    FOLIA ? 60000 : 30000);
+  log(`cow entity id ${cowSpawn.entityId} at ${cowSpawn.x}, ${cowSpawn.y}, ${cowSpawn.z}`);
+  // data get entity takes a name/UUID/selector, not a numeric entity id.
+  let cowAge = await rcon.command(
+    `data get entity @e[type=minecraft:cow,x=${fixtures.cow.x},y=${fixtures.cow.y},`
+    + `z=${fixtures.cow.z},distance=..4,limit=1,sort=nearest] Age`,
+  );
+  log(`rcon data get entity Age: ${cowAge}`);
+  if (/No entity|not found/i.test(cowAge)) {
+    // The spawn packet reached the client but the entity is gone server-side
+    // (typically suffocation: the picked surface cell can be solid terrain).
+    // Clear the 1x2 cell, guarantee the floor, re-summon, re-verify.
+    log('fixture cow missing server-side — re-clearing and re-summoning (attempt 2)');
+    await rcon.command(`fill ${fixtures.cow.x} ${fixtures.cow.y} ${fixtures.cow.z} `
+      + `${fixtures.cow.x} ${fixtures.cow.y + 1} ${fixtures.cow.z} minecraft:air`);
+    await rcon.command(`fill ${fixtures.cow.x} ${fixtures.cow.y - 1} ${fixtures.cow.z} `
+      + `${fixtures.cow.x} ${fixtures.cow.y - 1} ${fixtures.cow.z} minecraft:stone`);
+    await rcon.command(`summon minecraft:cow ${fixtures.cow.x} ${fixtures.cow.y} `
+      + `${fixtures.cow.z} ${fixtures.cowNbt}`);
+    cowSpawn = await awaitCowAt(spawns, cowType, fixtures.cow.x, fixtures.cow.z,
+      FOLIA ? 60000 : 30000);
+    log(`cow entity id (retry) ${cowSpawn.entityId} at ${cowSpawn.x}, ${cowSpawn.y}, ${cowSpawn.z}`);
+    cowAge = await rcon.command(
+      `data get entity @e[type=minecraft:cow,x=${fixtures.cow.x},y=${fixtures.cow.y},`
+      + `z=${fixtures.cow.z},distance=..4,limit=1,sort=nearest] Age`,
+    );
+    log(`rcon data get entity Age (retry): ${cowAge}`);
+  }
+  assert(!/No entity|not found/i.test(cowAge), 'entity_request', 'fixture cow present server-side',
+    `cow missing after summon and retry: ${cowAge}`);
+  return cowSpawn;
+}
+
+async function runStatusOnly() {
+  if (!ERA.statusOnly) {
+    return null;
+  }
+  // No pinned minecraft-data exists for this protocol anywhere (see the
+  // era comment in the workflow). Prove the server speaks the pinned
+  // protocol over the status handshake, then skip the session honestly.
+  const status = await statusWithRetry(ERA.pinnedProtocol);
+  const serverProtocol = status.version && status.version.protocol;
+  assert(serverProtocol === ERA.pinnedProtocol, 'protocol_pin', 'server status protocol',
+    `server reports protocol ${serverProtocol}, pinned ${ERA.pinnedProtocol}; STOP — mismatched wire data`);
+  record('protocol_pin', 'server status protocol', 'pass',
+    `server ${ERA.serverMc} speaks protocol ${ERA.pinnedProtocol} `
+    + '(protocol id pinned from PrismarineJS/minecraft-data issue for this version)',
+    null);
+  return { status: 'skipped' };
+}
+
 async function run() {
-  if (ERA.statusOnly) {
-    // No pinned minecraft-data exists for this protocol anywhere (see the
-    // era comment in the workflow). Prove the server speaks the pinned
-    // protocol over the status handshake, then skip the session honestly.
-    const status = await statusWithRetry(ERA.pinnedProtocol);
-    const serverProtocol = status.version && status.version.protocol;
-    assert(serverProtocol === ERA.pinnedProtocol, 'protocol_pin', 'server status protocol',
-      `server reports protocol ${serverProtocol}, pinned ${ERA.pinnedProtocol}; STOP — mismatched wire data`);
-    record('protocol_pin', 'server status protocol', 'pass',
-      `server ${ERA.serverMc} speaks protocol ${ERA.pinnedProtocol} `
-      + '(protocol id pinned from PrismarineJS/minecraft-data issue for this version)',
-      null);
-    return { status: 'skipped' };
+  const statusOnly = await runStatusOnly();
+  if (statusOnly !== null) {
+    return statusOnly;
   }
   const mcData = require('minecraft-data')(ERA.mc);
   assert(!!mcData, 'data_pin', `pinned ${ERA.mc} data resolves`,
@@ -1285,37 +1345,7 @@ async function run() {
     await sleep(5000);
   }
 
-  let cowSpawn = await awaitCowAt(spawns, cowType, fixtures.cow.x, fixtures.cow.z,
-    FOLIA ? 60000 : 30000);
-  log(`cow entity id ${cowSpawn.entityId} at ${cowSpawn.x}, ${cowSpawn.y}, ${cowSpawn.z}`);
-  // data get entity takes a name/UUID/selector, not a numeric entity id.
-  let cowAge = await rcon.command(
-    `data get entity @e[type=minecraft:cow,x=${fixtures.cow.x},y=${fixtures.cow.y},`
-    + `z=${fixtures.cow.z},distance=..4,limit=1,sort=nearest] Age`,
-  );
-  log(`rcon data get entity Age: ${cowAge}`);
-  if (/No entity|not found/i.test(cowAge)) {
-    // The spawn packet reached the client but the entity is gone server-side
-    // (typically suffocation: the picked surface cell can be solid terrain).
-    // Clear the 1x2 cell, guarantee the floor, re-summon, re-verify.
-    log('fixture cow missing server-side — re-clearing and re-summoning (attempt 2)');
-    await rcon.command(`fill ${fixtures.cow.x} ${fixtures.cow.y} ${fixtures.cow.z} `
-      + `${fixtures.cow.x} ${fixtures.cow.y + 1} ${fixtures.cow.z} minecraft:air`);
-    await rcon.command(`fill ${fixtures.cow.x} ${fixtures.cow.y - 1} ${fixtures.cow.z} `
-      + `${fixtures.cow.x} ${fixtures.cow.y - 1} ${fixtures.cow.z} minecraft:stone`);
-    await rcon.command(`summon minecraft:cow ${fixtures.cow.x} ${fixtures.cow.y} `
-      + `${fixtures.cow.z} ${fixtures.cowNbt}`);
-    cowSpawn = await awaitCowAt(spawns, cowType, fixtures.cow.x, fixtures.cow.z,
-      FOLIA ? 60000 : 30000);
-    log(`cow entity id (retry) ${cowSpawn.entityId} at ${cowSpawn.x}, ${cowSpawn.y}, ${cowSpawn.z}`);
-    cowAge = await rcon.command(
-      `data get entity @e[type=minecraft:cow,x=${fixtures.cow.x},y=${fixtures.cow.y},`
-      + `z=${fixtures.cow.z},distance=..4,limit=1,sort=nearest] Age`,
-    );
-    log(`rcon data get entity Age (retry): ${cowAge}`);
-  }
-  assert(!/No entity|not found/i.test(cowAge), 'entity_request', 'fixture cow present server-side',
-    `cow missing after summon and retry: ${cowAge}`);
+  const cowSpawn = await ensureFixtureCow(rcon, spawns, cowType, fixtures);
 
   // 1) Handshake — already awaited at play entry above (join-time flow);
   // the provider-set assertions on the join reply follow here.

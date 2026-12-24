@@ -259,6 +259,16 @@ public final class JadeBridgeUniversalPlugin extends JavaPlugin {
             return true;
         }
         EraCommandBridge bridge = adapter.eraCommandBridge();
+        dispatchEraCommand(sender, bridge, subcommand, args);
+        return true;
+    }
+
+    /**
+     * The era-routed subcommand switch (extracted from {@link #onCommand};
+     * behaviour unchanged).
+     */
+    private void dispatchEraCommand(CommandSender sender, EraCommandBridge bridge,
+            String subcommand, String[] args) {
         switch (subcommand) {
             case "status" -> sendStatus(sender, bridge);
             case "providers" -> sendProviders(sender, bridge);
@@ -283,7 +293,6 @@ public final class JadeBridgeUniversalPlugin extends JavaPlugin {
             default -> sender.sendMessage(
                     "Usage: /jadebridge <version|status|providers|reload|update|debug [on|off]>");
         }
-        return true;
     }
 
     @Override
