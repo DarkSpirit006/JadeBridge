@@ -235,6 +235,27 @@ class ModrinthUpdateCheckerTest {
     }
 
     @Test
+    void rejectsReleaseDeclaredOnlyForUnqualifiedServerLoaders() {
+        responseBody.set("""
+                [{
+                  "id": "purpur_only",
+                  "version_number": "1.4.0+mc26.1.2",
+                  "version_type": "release",
+                  "game_versions": ["26.1.2"],
+                  "loaders": ["purpur", "folia"],
+                  "files": [{
+                    "filename": "JadeBridge-1.4.0-mc26.1.2.jar",
+                    "url": "https://cdn.modrinth.com/data/XeuhYV2X/versions/purpur_only/JadeBridge-1.4.0-mc26.1.2.jar",
+                    "primary": true
+                  }]
+                }]
+                """);
+
+        UpdateResult result = newClient().fetchLatestRelease("26.1.2");
+        assertEquals(UpdateResult.Status.NO_COMPATIBLE_RELEASE, result.status());
+    }
+
+    @Test
     void handlesHttpErrorsMalformedJsonAndUnsupportedServerVersionSafely() {
         ModrinthReleaseClient client = newClient();
 

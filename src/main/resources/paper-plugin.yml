@@ -3,7 +3,7 @@ version: '${version}'
 main: com.darkspirit69.jadebridge.JadeBridge
 api-version: '${apiVersion}'
 folia-supported: true
-description: Server-side support for the Jade client mod on Paper and Folia servers.
+description: Server-side support for the Jade client mod on the qualified Paper, Purpur, and Folia cells in docs/PLATFORM_SUPPORT_REGISTRY.md; lifecycle smoke, not client-verified.
 authors: [DarkSpirit006]
 website: https://github.com/DarkSpirit006/JadeBridge
 bootstrapper: com.darkspirit69.jadebridge.JadeBridgeBootstrap

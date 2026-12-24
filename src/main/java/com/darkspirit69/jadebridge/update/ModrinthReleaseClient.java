@@ -1,6 +1,6 @@
 package com.darkspirit69.jadebridge.update;
 
-import com.darkspirit69.jadebridge.JadeBridge;
+import org.bukkit.plugin.java.JavaPlugin;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -30,7 +30,7 @@ public final class ModrinthReleaseClient {
 
     static final String DEFAULT_VERSIONS_URL = "https://api.modrinth.com/v2/project/jadebridge/version";
     private static final String VERSION_PAGE_PREFIX = "https://modrinth.com/project/jadebridge/version/";
-    private static final Set<String> SUPPORTED_SERVER_LOADERS = Set.of("paper", "purpur", "folia");
+    private static final Set<String> SUPPORTED_SERVER_LOADERS = Set.of("paper");
     private static final Set<String> ALLOWED_DOWNLOAD_HOSTS = Set.of("cdn.modrinth.com", "cdn-raw.modrinth.com");
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(20);
@@ -41,7 +41,7 @@ public final class ModrinthReleaseClient {
     private final String userAgent;
     private final Logger logger;
 
-    public ModrinthReleaseClient(JadeBridge plugin, VersionComparator versionComparator) {
+    public ModrinthReleaseClient(JavaPlugin plugin, VersionComparator versionComparator) {
         this(
                 versionComparator,
                 HttpClient.newBuilder()

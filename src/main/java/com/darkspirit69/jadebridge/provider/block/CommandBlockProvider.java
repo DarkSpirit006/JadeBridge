@@ -1,9 +1,9 @@
 package com.darkspirit69.jadebridge.provider.block;
 
+import com.darkspirit69.jadebridge.ResourceId;
 import com.darkspirit69.jadebridge.provider.BlockContext;
 import com.darkspirit69.jadebridge.provider.BlockDataProvider;
 import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.entity.CommandBlockEntity;
 
 /**
@@ -13,13 +13,13 @@ import net.minecraft.world.level.block.entity.CommandBlockEntity;
 public final class CommandBlockProvider implements BlockDataProvider {
 
     public static final CommandBlockProvider INSTANCE = new CommandBlockProvider();
-    public static final Identifier ID = Identifier.withDefaultNamespace("command_block");
+    public static final ResourceId ID = ResourceId.withDefaultNamespace("command_block");
 
     private CommandBlockProvider() {
     }
 
     @Override
-    public Identifier id() {
+    public ResourceId id() {
         return ID;
     }
 

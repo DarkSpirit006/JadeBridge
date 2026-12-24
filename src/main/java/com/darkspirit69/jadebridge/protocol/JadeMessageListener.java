@@ -5,6 +5,7 @@ import com.darkspirit69.jadebridge.Settings;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRegisterChannelEvent;
 import org.bukkit.plugin.messaging.PluginMessageListener;
@@ -50,12 +51,24 @@ public final class JadeMessageListener implements PluginMessageListener, Listene
     }
 
     @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        // Join-stage instrumentation (C10 Part 1): identical line on every era.
+        com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, settings.isDebug(),
+                "player JOIN received",
+                "name=" + event.getPlayer().getName() + ", listening channels="
+                        + event.getPlayer().getListeningPluginChannels());
+    }
+
+    @EventHandler
     public void onChannelRegister(PlayerRegisterChannelEvent event) {
+        com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, settings.isDebug(),
+                "player CHANNEL_REGISTER received",
+                "channel=" + event.getChannel() + ", player=" + event.getPlayer().getName());
         if (JadeProtocol.CHANNEL_SERVER_HANDSHAKE.equals(event.getChannel())) {
             handshake.flushPendingReply(event.getPlayer());
         }
         if (settings.isDebug() && JadeProtocol.CHANNEL_RECEIVE_DATA.equals(event.getChannel())) {
-            plugin.getSLF4JLogger().info("Jade client detected: " + event.getPlayer().getName());
+            plugin.getLogger().info("Jade client detected: " + event.getPlayer().getName());
         }
     }
 

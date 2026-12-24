@@ -1,45 +1,24 @@
+// Supported Paper targets and the Jade wire/provider era they implement.
+// 1.21-era rows are protocol research metadata only until per-version adapters exist.
+// Minecraft 1.21.2 and 26.1 have no stable Paper target; 26.1.1 is alpha-only.
 def minecraftTargets = [
-    [
-        id                : 'mc26_1_2',
-        minecraftVersion  : '26.1.2',
-        paperApiVersion   : '26.1.2',
-        paperDevBundle    : '26.1.2.build.74-stable',
-        paperChannel      : 'STABLE',
-        jadeProtocol      : '9',
-        jadeReference     : '26.1.9+fabric / 26.1.12+neoforge',
-        javaRelease       : 25,
-    ],
-    [
-        id                : 'mc26_2',
-        minecraftVersion  : '26.2',
-        paperApiVersion   : '26.2',
-        paperDevBundle    : '26.2.build.135-stable',
-        paperChannel      : 'STABLE',
-        jadeProtocol      : '9',
-        jadeReference     : '26.2.11+fabric / 26.2.10+neoforge',
-        javaRelease       : 25,
-    ],
-    [
-        id                : 'mc26_3',
-        minecraftVersion  : '26.3',
-        paperApiVersion   : '26.3',
-        paperDevBundle    : '26.3.build.273-stable',
-        paperChannel      : 'STABLE',
-        jadeProtocol      : '9',
-        jadeReference     : '26.3.5+fabric / 26.3.5+neoforge',
-        javaRelease       : 25,
-    ],
-    [
-        id                : 'mc26_4',
-        minecraftVersion  : '26.4',
-        paperApiVersion   : '26.4',
-        paperDevBundle    : '26.4.build.58-alpha',
-        paperChannel      : 'ALPHA',
-        jadeProtocol      : '9',
-        jadeReference     : '26.4.1+fabric / 26.4.1+neoforge',
-        javaRelease       : 25,
-    ],
-].asImmutable()
+    [id:'mc1_21', minecraftVersion:'1.21', paperApiVersion:'1.21', paperDevBundle:'1.21-R0.1-SNAPSHOT', paperChannel:'STABLE', jadeProtocol:'legacy-ping-1', jadeReference:'15.1.5', javaRelease:21, compatibilityTier:'mc1_21', buildable:false, supportStatus:'catalogue-only'],
+    [id:'mc1_21_1', minecraftVersion:'1.21.1', paperApiVersion:'1.21.1', paperDevBundle:'1.21.1-R0.1-SNAPSHOT', paperChannel:'STABLE', jadeProtocol:'legacy-ping-2', jadeReference:'15.11.x', javaRelease:21, compatibilityTier:'mc1_21', buildable:false, supportStatus:'catalogue-only'],
+    [id:'mc1_21_3', minecraftVersion:'1.21.3', paperApiVersion:'1.21.3', paperDevBundle:'1.21.3-R0.1-SNAPSHOT', paperChannel:'STABLE', jadeProtocol:'legacy-ping-3', jadeReference:'16.0.4', javaRelease:21, compatibilityTier:'mc1_21_3', buildable:false, supportStatus:'catalogue-only'],
+    [id:'mc1_21_4', minecraftVersion:'1.21.4', paperApiVersion:'1.21.4', paperDevBundle:'1.21.4-R0.1-SNAPSHOT', paperChannel:'STABLE', jadeProtocol:'7', jadeReference:'17.3.x', javaRelease:21, compatibilityTier:'mc1_21_4', buildable:false, supportStatus:'catalogue-only'],
+    [id:'mc1_21_5', minecraftVersion:'1.21.5', paperApiVersion:'1.21.5', paperDevBundle:'1.21.5-R0.1-SNAPSHOT', paperChannel:'STABLE', jadeProtocol:'7', jadeReference:'18.2.x', javaRelease:21, compatibilityTier:'mc1_21_5', buildable:false, supportStatus:'catalogue-only'],
+    [id:'mc1_21_6', minecraftVersion:'1.21.6', paperApiVersion:'1.21.6', paperDevBundle:'1.21.6-R0.1-SNAPSHOT', paperChannel:'STABLE', jadeProtocol:'8', jadeReference:'19.3.x', javaRelease:21, compatibilityTier:'mc1_21_6', buildable:false, supportStatus:'catalogue-only'],
+    [id:'mc1_21_7', minecraftVersion:'1.21.7', paperApiVersion:'1.21.7', paperDevBundle:'1.21.7-R0.1-SNAPSHOT', paperChannel:'STABLE', jadeProtocol:'8', jadeReference:'19.3.x', javaRelease:21, compatibilityTier:'mc1_21_6', buildable:false, supportStatus:'catalogue-only'],
+    [id:'mc1_21_8', minecraftVersion:'1.21.8', paperApiVersion:'1.21.8', paperDevBundle:'1.21.8-R0.1-SNAPSHOT', paperChannel:'STABLE', jadeProtocol:'8', jadeReference:'19.3.x', javaRelease:21, compatibilityTier:'mc1_21_6', buildable:false, supportStatus:'catalogue-only'],
+    [id:'mc1_21_9', minecraftVersion:'1.21.9', paperApiVersion:'1.21.9', paperDevBundle:'1.21.9-R0.1-SNAPSHOT', paperChannel:'STABLE', jadeProtocol:'9', jadeReference:'20.1.x', javaRelease:21, compatibilityTier:'mc1_21_9', buildable:false, supportStatus:'catalogue-only'],
+    [id:'mc1_21_10', minecraftVersion:'1.21.10', paperApiVersion:'1.21.10', paperDevBundle:'1.21.10-R0.1-SNAPSHOT', paperChannel:'STABLE', jadeProtocol:'9', jadeReference:'20.1.x', javaRelease:21, compatibilityTier:'mc1_21_9', buildable:false, supportStatus:'catalogue-only'],
+    [id:'mc1_21_11', minecraftVersion:'1.21.11', paperApiVersion:'1.21.11', paperDevBundle:'1.21.11-R0.1-SNAPSHOT', paperChannel:'STABLE', jadeProtocol:'9', jadeReference:'21.1.x', javaRelease:21, compatibilityTier:'mc1_21_11', buildable:false, supportStatus:'catalogue-only'],
+    [id:'mc26_1_2', minecraftVersion:'26.1.2', paperApiVersion:'26.1.2', paperDevBundle:'26.1.2.build.74-stable', paperChannel:'STABLE', jadeProtocol:'9', jadeReference:'26.1.x', javaRelease:25, compatibilityTier:'mc26_1', buildable:true, supportStatus:'target-jar-build'],
+    [id:'mc26_2', minecraftVersion:'26.2', paperApiVersion:'26.2', paperDevBundle:'26.2.build.135-stable', paperChannel:'STABLE', jadeProtocol:'9', jadeReference:'26.2.x', javaRelease:25, compatibilityTier:'mc26_2', buildable:true, supportStatus:'target-jar-build'],
+    [id:'mc26_3', minecraftVersion:'26.3', paperApiVersion:'26.3', paperDevBundle:'26.3.build.273-stable', paperChannel:'STABLE', jadeProtocol:'9', jadeReference:'26.3.x', javaRelease:25, compatibilityTier:'mc26_3', buildable:true, supportStatus:'target-jar-build'],
+    [id:'mc26_4', minecraftVersion:'26.4', paperApiVersion:'26.4', paperDevBundle:'26.4.build.58-alpha', paperChannel:'ALPHA', jadeProtocol:'9', jadeReference:'26.4.x', javaRelease:25, compatibilityTier:'mc26_4', buildable:true, supportStatus:'target-jar-build'],
+].collect { it.asImmutable() }.asImmutable()
 
 ext.minecraftTargets = minecraftTargets
+ext.buildableMinecraftTargets = minecraftTargets.findAll { it.buildable }.asImmutable()
 ext.minecraftTargetsById = minecraftTargets.collectEntries { [(it.id): it] }.asImmutable()

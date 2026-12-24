@@ -1,8 +1,8 @@
 package com.darkspirit69.jadebridge.provider.block;
 
+import com.darkspirit69.jadebridge.ResourceId;
 import com.darkspirit69.jadebridge.provider.BlockContext;
 import com.darkspirit69.jadebridge.provider.BlockDataProvider;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.JukeboxBlockEntity;
 
@@ -10,13 +10,13 @@ import net.minecraft.world.level.block.entity.JukeboxBlockEntity;
 public final class JukeboxProvider implements BlockDataProvider {
 
     public static final JukeboxProvider INSTANCE = new JukeboxProvider();
-    public static final Identifier ID = Identifier.withDefaultNamespace("jukebox");
+    public static final ResourceId ID = ResourceId.withDefaultNamespace("jukebox");
 
     private JukeboxProvider() {
     }
 
     @Override
-    public Identifier id() {
+    public ResourceId id() {
         return ID;
     }
 

@@ -1,9 +1,9 @@
 package com.darkspirit69.jadebridge.provider.entity;
 
+import com.darkspirit69.jadebridge.ResourceId;
 import com.darkspirit69.jadebridge.provider.EntityContext;
 import com.darkspirit69.jadebridge.provider.EntityDataProvider;
 import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.LivingEntity;
 
 /**
@@ -14,13 +14,13 @@ import net.minecraft.world.entity.LivingEntity;
 public final class EntityHealthProvider implements EntityDataProvider {
 
     public static final EntityHealthProvider INSTANCE = new EntityHealthProvider();
-    public static final Identifier ID = Identifier.withDefaultNamespace("entity_health");
+    public static final ResourceId ID = ResourceId.withDefaultNamespace("entity_health");
 
     private EntityHealthProvider() {
     }
 
     @Override
-    public Identifier id() {
+    public ResourceId id() {
         return ID;
     }
 

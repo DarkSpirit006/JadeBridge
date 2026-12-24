@@ -1,6 +1,6 @@
 package com.darkspirit69.jadebridge.update;
 
-import com.darkspirit69.jadebridge.JadeBridge;
+import org.bukkit.plugin.java.JavaPlugin;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
@@ -13,12 +13,19 @@ public final class UpdateNotifier {
 
     private static final String PROJECT_URL = "https://modrinth.com/project/jadebridge";
 
-    private final JadeBridge plugin;
+    private final JavaPlugin plugin;
     private final UpdateService updateService;
 
-    public UpdateNotifier(JadeBridge plugin) {
+    public UpdateNotifier(JavaPlugin plugin) {
         this.plugin = plugin;
         this.updateService = new UpdateService(plugin);
+    }
+
+    private volatile String lastState = "not checked yet";
+
+    /** Last observed state line for the status view (thread-safe snapshot). */
+    public String stateLine() {
+        return lastState;
     }
 
     public void notifyIfUpdateAvailable(Player player) {
@@ -31,8 +38,46 @@ public final class UpdateNotifier {
         });
     }
 
+    public void close() {
+        updateService.close();
+    }
+
     public void checkNow(CommandSender sender) {
-        updateService.checkForSender(sender, result -> sendVersionResult(sender, result));
+        checkNow(sender, null);
+    }
+
+    /**
+     * Sends only the clickable Modrinth project link — the status-GUI update
+     * slot fires this, so the chat component is byte-identical to the one
+     * {@code /jadebridge version} shows for a release.
+     */
+    public void sendUpdateLink(CommandSender sender) {
+        sender.sendMessage(updateLink(PROJECT_URL, null));
+    }
+
+    /**
+     * Runs the cached async check and reports to the sender; {@code stateSink}
+     * (when present) receives the one-line state for the status view.
+     */
+    public void checkNow(CommandSender sender, java.util.function.Consumer<String> stateSink) {
+        updateService.checkForSender(sender, result -> {
+            sendVersionResult(sender, result);
+            lastState = stateForResult(result);
+            if (stateSink != null) {
+                stateSink.accept(lastState);
+            }
+        });
+    }
+
+    /** One-line honest state derived from the last result, for {@code /jadebridge status}. */
+    static String stateForResult(UpdateResult result) {
+        return switch (result.status()) {
+            case UNSUPPORTED_MINECRAFT -> "unavailable (server Minecraft version outside the supported range)";
+            case CHECK_FAILED -> "unavailable (could not reach Modrinth)";
+            case NO_COMPATIBLE_RELEASE -> "no release published yet for this Minecraft";
+            case RELEASE_FOUND -> "latest known release: v" + result.latestVersion()
+                    + " (Minecraft " + result.supportedMinecraftVersion() + ")";
+        };
     }
 
     private void sendVersionResult(CommandSender sender, UpdateResult result) {
@@ -47,10 +92,12 @@ public final class UpdateNotifier {
 
         switch (result.status()) {
             case UNSUPPORTED_MINECRAFT -> sender.sendMessage(Component.text(
-                    "Could not determine a supported server Minecraft version for update checks.",
+                    "update check: unavailable (could not determine a supported server Minecraft"
+                            + " version for update checks).",
                     NamedTextColor.RED));
             case CHECK_FAILED -> sender.sendMessage(Component.text(
-                    "Could not check Modrinth for JadeBridge updates compatible with Minecraft " + serverMc + ".",
+                    "update check: unavailable (could not check Modrinth for JadeBridge updates"
+                            + " compatible with Minecraft " + serverMc + ").",
                     NamedTextColor.RED));
             case NO_COMPATIBLE_RELEASE -> sender.sendMessage(Component.text(
                     "No stable Modrinth release of JadeBridge is published yet for Minecraft " + serverMc + ".",

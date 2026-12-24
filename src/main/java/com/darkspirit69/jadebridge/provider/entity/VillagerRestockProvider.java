@@ -1,12 +1,12 @@
 package com.darkspirit69.jadebridge.provider.entity;
 
+import com.darkspirit69.jadebridge.ResourceId;
 import com.darkspirit69.jadebridge.provider.EntityContext;
 import com.darkspirit69.jadebridge.provider.EntityDataProvider;
 import com.darkspirit69.jadebridge.util.Nms;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.trading.MerchantOffer;
 import org.jspecify.annotations.NonNull;
@@ -22,7 +22,7 @@ public final class VillagerRestockProvider implements EntityDataProvider {
     private static final long NEW_DAY_INTERVAL = 12000L;
 
     public static final VillagerRestockProvider INSTANCE = new VillagerRestockProvider();
-    public static final Identifier ID = Identifier.withDefaultNamespace("villager_restock");
+    public static final ResourceId ID = ResourceId.withDefaultNamespace("villager_restock");
 
     private record Data(int restocksToday, int ticksUntilRestock) {
         static final StreamCodec<ByteBuf, Data> CODEC = StreamCodec.composite(
@@ -38,7 +38,7 @@ public final class VillagerRestockProvider implements EntityDataProvider {
     }
 
     @Override
-    public Identifier id() {
+    public ResourceId id() {
         return ID;
     }
 

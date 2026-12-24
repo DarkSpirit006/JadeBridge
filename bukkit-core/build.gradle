@@ -1,0 +1,142 @@
+import jadebridge.audit.JadeBridgeBytecodeAudit
+
+plugins {
+    id 'java'
+}
+
+group = rootProject.group
+version = rootProject.version
+description = 'B1 neutral Java 21 core shared by the Paper controls and universal JAR'
+
+repositories {
+    mavenCentral()
+    maven {
+        name = 'SpigotSnapshots'
+        url = uri('https://hub.spigotmc.org/nexus/content/repositories/snapshots/')
+    }
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+sourceSets {
+    main.java.srcDirs = ['src/main/java', 'src/shared/java']
+}
+
+configurations {
+    currentCommonBukkitApi {
+        canBeConsumed = false
+        canBeResolved = true
+        transitive = false
+    }
+}
+
+dependencies {
+    // Oldest common 1.21 API. Production policy allows org.bukkit only, never Spigot extensions.
+    compileOnly('org.spigotmc:spigot-api:1.21.1-R0.1-SNAPSHOT') { transitive = false }
+    currentCommonBukkitApi 'org.spigotmc:spigot-api:1.21.11-R0.2-SNAPSHOT'
+
+    testImplementation('org.spigotmc:spigot-api:1.21.1-R0.1-SNAPSHOT') { transitive = false }
+    testRuntimeOnly('org.spigotmc:spigot-api:1.21.1-R0.1-SNAPSHOT') { transitive = false }
+    testImplementation platform('org.junit:junit-bom:6.1.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}
+
+tasks.withType(Jar).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+}
+
+def verifyCoreSources = tasks.register('verifyCoreSources') {
+    group = 'verification'
+    doLast {
+        sourceSets.main.java.srcDirs.each { JadeBridgeBytecodeAudit.verifySources(it) }
+    }
+}
+tasks.named('compileJava') { dependsOn(verifyCoreSources) }
+
+def compileAgainstCurrentCommonApi = tasks.register('compileAgainstCurrentCommonApi', JavaCompile) {
+    group = 'verification'
+    description = 'Recompiles the oldest-common-API core against current 1.21.11 R0.2 Bukkit API.'
+    source = sourceSets.main.allJava
+    classpath = configurations.currentCommonBukkitApi
+    destinationDirectory = layout.buildDirectory.dir('classes/api-check-1_21_11-r0_2')
+    options.encoding = 'UTF-8'
+    options.release = 21
+    doLast {
+        JadeBridgeBytecodeAudit.verifyClassDirectory(destinationDirectory.get().asFile, true).each {
+            logger.lifecycle(it)
+        }
+    }
+}
+
+def verifyCoreJar = tasks.register('verifyCoreJar') {
+    group = 'verification'
+    dependsOn(tasks.named('jar'), compileAgainstCurrentCommonApi)
+    def report = layout.buildDirectory.file('reports/core-artifact-audit.txt')
+    outputs.file(report)
+    doLast {
+        def lines = JadeBridgeBytecodeAudit.verifyJar(
+                tasks.named('jar').get().archiveFile.get().asFile, true)
+        lines << 'Oldest compile API: org.spigotmc:spigot-api:1.21.1-R0.1-SNAPSHOT (Bukkit-only symbolic policy)'
+        lines << 'Cross-checked compile API: org.spigotmc:spigot-api:1.21.11-R0.2-SNAPSHOT'
+        report.get().asFile.with { file -> file.parentFile.mkdirs(); file.setText(lines.join('\n') + '\n', 'UTF-8') }
+        lines.each { logger.lifecycle(it) }
+    }
+}
+
+def verifyCoreTestClasspath = tasks.register('verifyCoreTestClasspath') {
+    group = 'verification'
+    dependsOn(tasks.named('testClasses'))
+    def report = layout.buildDirectory.file('reports/core-test-classpath.txt')
+    outputs.file(report)
+    doLast {
+        def forbiddenNames = /(?i).*(paper|paperweight|craftbukkit|minecraft-server|mojang|netty|adventure|slf4j|bstats|guava|gson|snakeyaml).*/
+        def files = (configurations.testCompileClasspath.resolve() + configurations.testRuntimeClasspath.resolve()).unique()
+        def lines = ['Resolved :bukkit-core test compile/runtime artifacts (no Paper/NMS/server implementation):']
+        files.each { file ->
+            if (file.name ==~ forbiddenNames) {
+                throw new GradleException("Forbidden core test dependency: ${file}")
+            }
+            if (file.isFile() && file.name.endsWith('.jar')) {
+                def zip = new java.util.zip.ZipFile(file)
+                try {
+                    def entries = zip.entries()
+                    while (entries.hasMoreElements()) {
+                        def name = entries.nextElement().name
+                        if (['net/minecraft/', 'org/bukkit/craftbukkit/', 'io/papermc/',
+                             'io/netty/', 'net/kyori/', 'org/slf4j/'].any { name.startsWith(it) }) {
+                            throw new GradleException("Forbidden class ${name} resolved by :bukkit-core tests from ${file.name}")
+                        }
+                    }
+                } finally {
+                    zip.close()
+                }
+            }
+            lines << "  ${file.name}"
+        }
+        report.get().asFile.with { file -> file.parentFile.mkdirs(); file.setText(lines.join('\n') + '\n', 'UTF-8') }
+        logger.lifecycle("Verified :bukkit-core test classpath: ${files.size()} artifacts; report ${report.get().asFile}")
+    }
+}
+
+tasks.named('test', Test) {
+    dependsOn(verifyCoreTestClasspath)
+    useJUnitPlatform()
+    testLogging {
+        events 'failed', 'skipped'
+        exceptionFormat = 'full'
+    }
+}
+
+tasks.named('check') {
+    dependsOn(verifyCoreJar, verifyCoreTestClasspath)
+}

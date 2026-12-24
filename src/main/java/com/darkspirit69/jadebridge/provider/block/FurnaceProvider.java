@@ -1,12 +1,12 @@
 package com.darkspirit69.jadebridge.provider.block;
 
+import com.darkspirit69.jadebridge.ResourceId;
 import com.darkspirit69.jadebridge.provider.BlockContext;
 import com.darkspirit69.jadebridge.provider.BlockDataProvider;
 import java.util.List;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import org.jspecify.annotations.NonNull;
@@ -15,7 +15,7 @@ import org.jspecify.annotations.NonNull;
 public final class FurnaceProvider implements BlockDataProvider {
 
     public static final FurnaceProvider INSTANCE = new FurnaceProvider();
-    public static final Identifier ID = Identifier.withDefaultNamespace("furnace");
+    public static final ResourceId ID = ResourceId.withDefaultNamespace("furnace");
 
     private record Data(int progress, int total, List<ItemStack> inventory) {
         static final StreamCodec<RegistryFriendlyByteBuf, Data> CODEC = StreamCodec.composite(
@@ -33,7 +33,7 @@ public final class FurnaceProvider implements BlockDataProvider {
     }
 
     @Override
-    public Identifier id() {
+    public ResourceId id() {
         return ID;
     }
 

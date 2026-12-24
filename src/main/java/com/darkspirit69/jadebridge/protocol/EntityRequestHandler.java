@@ -11,6 +11,7 @@ import com.darkspirit69.jadebridge.util.ReachCheck;
 import io.netty.buffer.Unpooled;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
@@ -53,11 +54,18 @@ public final class EntityRequestHandler {
 
     public void handle(Player player, byte[] bytes) {
         if (bytes.length == 0 || bytes.length > JadeProtocol.MAX_INCOMING_SIZE) {
+            com.darkspirit69.jadebridge.universal.StageLog.failure(plugin, "request REJECTED",
+                    "kind=entity, player=" + player.getName() + ", reason=invalid size "
+                            + bytes.length + " (allowed 1.." + JadeProtocol.MAX_INCOMING_SIZE + ")", null);
             return;
         }
-        JadeSession session = sessions.get(player);
+        JadeSession session = sessions.get(player.getUniqueId());
         if (session == null || !session.tryAcquireEntityRequest(System.currentTimeMillis())) {
             sessions.countRejected();
+            // Always-on (C10 Part 1): an invisible drop must name itself.
+            com.darkspirit69.jadebridge.universal.StageLog.failure(plugin, "request REJECTED",
+                    "kind=entity, player=" + player.getName()
+                            + ", reason=no session or rate limited", null);
             return;
         }
 
@@ -71,23 +79,59 @@ public final class EntityRequestHandler {
                 throw new IllegalArgumentException("Trailing bytes in request");
             }
             sessions.countEntityRequest();
-            respond(serverPlayer, request);
-        } catch (Exception e) {
-            sessions.countRejected();
             if (settings.isDebug()) {
-                plugin.getSLF4JLogger().warn("Dropped malformed entity request from " + player.getName() + ": " + e);
+                plugin.getLogger().info("Served Jade entity data request from " + player.getName());
             }
+            com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, settings.isDebug(),
+                    "request served",
+                    "kind=entity, player=" + player.getName() + ", request bytes=" + bytes.length);
+            respond(serverPlayer, request);
+        } catch (Throwable e) {
+            sessions.countRejected();
+            // Always-on with the full throwable — never only its message
+            // (C10 Part 1: the live-vs-CI gap must not be silent).
+            com.darkspirit69.jadebridge.universal.StageLog.failure(plugin, "request REJECTED",
+                    "kind=entity, player=" + player.getName() + ", malformed request", e);
+            if (settings.isDebug()) {
+                plugin.getLogger().log(Level.WARNING, "Dropped malformed entity request from " + player.getName(), e);
+            }
+            sendWireError(serverPlayer, "entity: " + e);
         } finally {
             buf.release();
+        }
+    }
+
+    /**
+     * Surfaces a dropped request's cause to the wire client — CI job logs are
+     * not always retrievable, so the failure must name itself over the wire.
+     */
+    private void sendWireError(ServerPlayer player, String detail) {
+        com.darkspirit69.jadebridge.universal.StageLog.debug(plugin, settings.isDebug(),
+                "request wire_error", "kind=entity, player=" + player.getName()
+                        + ", payload=" + detail);
+        try {
+            CompoundTag error = new CompoundTag();
+            error.putString("jade:wire_error", detail);
+            ReceiveData.send(player.getBukkitEntity(), plugin, error);
+        } catch (Exception sendFailure) {
+            plugin.getLogger().log(Level.FINE, "wire error diagnostic could not be sent", sendFailure);
         }
     }
 
     private void respond(ServerPlayer player, EntityRequest request) {
         Entity parent = player.level().getEntity(request.entityId());
         if (parent == null) {
+            com.darkspirit69.jadebridge.universal.StageLog.failure(plugin, "request REJECTED",
+                    "kind=entity, player=" + player.getName() + ", reason=target "
+                            + request.entityId() + " not found on the server", null);
+            sendWireError(player, "entity: target " + request.entityId() + " not found on the server");
             return;
         }
         if (!Bukkit.isOwnedByCurrentRegion(parent.getBukkitEntity())) {
+            com.darkspirit69.jadebridge.universal.StageLog.failure(plugin, "request REJECTED",
+                    "kind=entity, player=" + player.getName() + ", reason=target "
+                            + request.entityId() + " owned by another region", null);
+            sendWireError(player, "entity: target " + request.entityId() + " owned by another region");
             return;
         }
         Entity entity = resolveEntity(parent, request.partIndex());
@@ -110,7 +154,8 @@ public final class EntityRequestHandler {
                     request.hitVec(),
                     request.showDetails(),
                     tag,
-                    scratch);
+                    scratch,
+                    providers.runtime());
             for (EntityDataProvider provider : providers.providersFor(entity.getClass())) {
                 if (!request.providers().contains(provider)) {
                     continue;
@@ -177,9 +222,9 @@ public final class EntityRequestHandler {
 
     private void logProviderError(EntityDataProvider provider, Exception e) {
         if (failedProviders.add(provider)) {
-            plugin.getSLF4JLogger().warn("Entity data provider " + provider.id() + " failed; further errors suppressed", e);
+            plugin.getLogger().log(Level.WARNING, "Entity data provider " + provider.id() + " failed; further errors suppressed", e);
         } else if (settings.isDebug()) {
-            plugin.getSLF4JLogger().warn("Entity data provider " + provider.id() + " failed again: " + e);
+            plugin.getLogger().log(Level.WARNING, "Entity data provider " + provider.id() + " failed again", e);
         }
     }
 }

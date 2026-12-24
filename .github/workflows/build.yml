@@ -6,6 +6,15 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
   workflow_dispatch:
+    inputs:
+      extra_fixture_url:
+        description: Optional HTTPS URL for an extra smoke fixture source (not run as a CI matrix cell)
+        required: false
+        type: string
+      extra_fixture_sha256:
+        description: Required SHA-256 when extra_fixture_url is supplied
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -13,6 +22,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      jar_sha256: ${{ steps.universal-hash.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -24,7 +35,9 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: 25
+          java-version: |
+            21
+            25
 
       - uses: gradle/actions/setup-gradle@v6
 
@@ -32,19 +45,1365 @@ jobs:
         env:
           BUILD_VERSION: ${{ github.event_name == 'pull_request' && format('pr.{0}', github.event.pull_request.number) || '' }}
         run: |
+          set +e
           if [ -n "$BUILD_VERSION" ]; then
-            bash ./gradlew build "-Pversion=$BUILD_VERSION"
+            bash ./gradlew build --stacktrace "-Pversion=$BUILD_VERSION" 2>&1 | tee build.log
           else
-            bash ./gradlew build
+            bash ./gradlew build --stacktrace 2>&1 | tee build.log
+          fi
+          build_status=${PIPESTATUS[0]}
+          set -e
+          if [ "$build_status" -ne 0 ]; then
+            python3 - <<'PY'
+          from pathlib import Path
+          import re
+          lines = Path('build.log').read_text(errors='replace').splitlines()
+          keys = ('Execution failed for task', 'Could not resolve', 'Could not find',
+                  'Could not determine', 'error:', 'FAILURE: Build failed', 'FAILED',
+                  'AssertionFailedError', 'NoSuchMethodError')
+          selected = [line.strip() for line in lines if any(key in line for key in keys)]
+          for index, line in enumerate(lines):
+              if 'What went wrong:' in line:
+                  selected.extend(item.rstrip() for item in lines[index:index + 24])
+          import xml.etree.ElementTree as ET
+          test_reports = list(Path('targets').glob('*/build/test-results/test/TEST-*.xml'))
+          test_reports.extend(Path('.').glob('compat-mc1_21_*/build/test-results/test/TEST-*.xml'))
+          test_reports.extend(Path('compat-bootstrap').glob('build/test-results/test/TEST-*.xml'))
+          test_reports.extend(Path('bukkit-core').glob('build/test-results/test/TEST-*.xml'))
+          for report in test_reports:
+              try:
+                  suite = ET.parse(report).getroot()
+              except ET.ParseError:
+                  continue
+              for case in suite.iter('testcase'):
+                  for failure in list(case):
+                      if failure.tag in ('failure', 'error'):
+                          detail = (failure.get('message', '') + ' ' + (failure.text or '')).strip()
+                          selected.append(f"{report.parents[3].name} {case.get('classname')}.{case.get('name')}: {detail[:1800]}")
+          diagnostic = '\n'.join(selected[-30:]) or '\n'.join(lines[-30:])
+          diagnostic = re.sub(r'[%\r\n]', lambda m: {'%': '%25', '\r': '%0D', '\n': '%0A'}[m.group()], diagnostic)
+          print(f'::error title=Gradle build diagnostic::{diagnostic[:5000]}')
+          PY
+            exit "$build_status"
           fi
 
-      - uses: ./.github/actions/find-jar
-        id: jars
+      - name: Write machine-readable test counts
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import glob
+          import json
+          import xml.etree.ElementTree as ET
+          total = failed = skipped = suites = 0
+          for path in glob.glob('**/build/test-results/test/*.xml', recursive=True):
+              try:
+                  root = ET.parse(path).getroot()
+              except Exception:
+                  continue
+              suites += 1
+              total += int(root.get('tests') or 0)
+              failed += int(root.get('failures') or 0) + int(root.get('errors') or 0)
+              skipped += int(root.get('skipped') or 0)
+          json.dump(
+              {"suites": suites, "total": total, "passed": total - failed - skipped,
+               "failed": failed, "skipped": skipped},
+              open('tests.json', 'w'), indent=1, sort_keys=True)
+          print(f"test counts: suites={suites} total={total} passed={total - failed - skipped}"
+                f" failed={failed} skipped={skipped}")
+          PY
+          test -s tests.json
+
+      - name: Upload build evidence (test counts)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-evidence-${{ github.run_id }}
+          path: tests.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Verify optional extra fixture source
+        if: github.event_name == 'workflow_dispatch' && (inputs.extra_fixture_url != '' || inputs.extra_fixture_sha256 != '')
+        env:
+          FIXTURE_URL: ${{ inputs.extra_fixture_url }}
+          EXPECTED_FIXTURE_SHA256: ${{ inputs.extra_fixture_sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$FIXTURE_URL" == https://* ]] || { echo 'Fixture source must use HTTPS' >&2; exit 2; }
+          [[ "$EXPECTED_FIXTURE_SHA256" =~ ^[[:xdigit:]]{64}$ ]] || {
+            echo 'An exact 64-character extra_fixture_sha256 is required with extra_fixture_url' >&2
+            exit 2
+          }
+          fixture="$RUNNER_TEMP/extra-fixture.bin"
+          curl --fail --location --silent --show-error "$FIXTURE_URL" --output "$fixture"
+          actual=$(sha256sum "$fixture" | awk '{print $1}')
+          [[ "${actual,,}" == "${EXPECTED_FIXTURE_SHA256,,}" ]] || {
+            echo "Extra fixture SHA-256 mismatch: expected $EXPECTED_FIXTURE_SHA256, got $actual" >&2
+            exit 1
+          }
+          echo "Verified extra fixture SHA-256: $actual" >> "$GITHUB_STEP_SUMMARY"
+          echo "Verified optional extra fixture source; no non-Paper smoke cell was run."
+
+      - name: Verify reproducible universal JAR checksum
+        id: universal-hash
+        shell: bash
+        env:
+          BUILD_VERSION: ${{ github.event_name == 'pull_request' && format('pr.{0}', github.event.pull_request.number) || '' }}
+        run: |
+          set -euo pipefail
+          jar=build/universal/JadeBridge-universal.jar
+          test -s "$jar"
+          first=$(sha256sum "$jar" | awk '{print $1}')
+          gradle_args=(--no-build-cache)
+          if [ -n "$BUILD_VERSION" ]; then
+            gradle_args+=("-Pversion=$BUILD_VERSION")
+          fi
+          rm -f "$jar"
+          bash ./gradlew :universalJar "${gradle_args[@]}"
+          second=$(sha256sum "$jar" | awk '{print $1}')
+          test "$first" = "$second"
+          echo "sha256=$second" >> "$GITHUB_OUTPUT"
+          echo "Universal JAR SHA-256 (reproducible rebuild verified): $second" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Live Modrinth project notice (informational)
+        shell: bash
+        run: |
+          set +e
+          code=$(curl -sS --max-time 15 -o "$RUNNER_TEMP/modrinth-project.json" -w '%{http_code}' \
+            https://api.modrinth.com/v2/project/jadebridge/version 2>/dev/null)
+          if [[ "$code" == "200" ]]; then
+            line="Live Modrinth query (notice-only): /v2/project/jadebridge/version reachable, HTTP 200 — update checks have a live endpoint; fixture tests remain the blocking update coverage."
+          else
+            line="Live Modrinth query (notice-only): /v2/project/jadebridge/version returned HTTP ${code:-unreachable} from CI — update checks stay fail-soft ('update check: unavailable'); fixture tests remain the blocking update coverage."
+          fi
+          echo "$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+
+      - name: Report B1 pure-core / native test split
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/report-b1-test-split.py | tee "$RUNNER_TEMP/b1-test-split-summary.txt"
+          cat "$RUNNER_TEMP/b1-test-split-summary.txt" >> "$GITHUB_STEP_SUMMARY"
+          python3 - <<'PY'
+          from pathlib import Path
+          lines = Path('build/reports/b1-test-split.txt').read_text(encoding='utf-8').splitlines()
+          message = '\n'.join(lines[-8:])
+          escaped = message.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          print(f'::notice title=Phase B1 XML test counts::{escaped}')
+          PY
+      - name: Stage universal JAR as the single artifact file
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp build/universal/JadeBridge-universal.jar "$GITHUB_WORKSPACE/JadeBridge-universal.jar"
+          test -s "$GITHUB_WORKSPACE/JadeBridge-universal.jar"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: plugin-jars
-          path: |
-            ${{ steps.jars.outputs.paths }}
-            ${{ steps.jars.outputs.manifest }}
+          name: plugin-jars-${{ steps.universal-hash.outputs.sha256 }}
+          path: JadeBridge-universal.jar
           if-no-files-found: error
+          retention-days: 7
+
+      - name: Report failing test cases as annotations
+        if: failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          # CI step logs are not retrievable through the API from restricted clients, so
+          # surface every failing test case as an annotation (readable via check-runs).
+          python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+          any_fail = False
+          for path in glob.glob('**/build/test-results/test/*.xml', recursive=True):
+              try:
+                  tree = ET.parse(path)
+              except Exception:
+                  continue
+              for tc in tree.getroot().iter('testcase'):
+                  for child in tc:
+                      if child.tag in ('failure', 'error'):
+                          any_fail = True
+                          msg = (child.get('message') or child.text or '')
+                          msg = ' '.join(msg.split())[:700]
+                          print(f"::error title=Failing test::{tc.get('classname')}.{tc.get('name')}: {msg}")
+          if not any_fail:
+              print('::error title=Failing test::gradle failed but no failing testcases were found in test XML (failure before tests ran?)')
+          PY
+
+  # Structural cure: every net/minecraft/** method reference in the universal
+  # JAR must resolve, descriptor-exact, against the oldest official server jar
+  # in each class's runtime era set (Paper1216Adapter shell = compiled 1.21.6,
+  # executes 1.21.1). Fetch + paperclip patch-only reproduce the exact runtime
+  # classes; Python stdlib scanner, fail-closed.
+  linkage-audit:
+    name: per-era linkage audit
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # PRs build the exact HEAD commit, not the merge preview
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+
+      - name: Download the build artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: plugin-jars-${{ needs.build.outputs.jar_sha256 }}
+          path: .
+
+      - name: Verify the artifact hash
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s JadeBridge-universal.jar
+          actual=$(sha256sum JadeBridge-universal.jar | awk '{print $1}')
+          test "$actual" = "${{ needs.build.outputs.jar_sha256 }}"
+          echo "universal_jar_sha256=$actual" >> "$GITHUB_ENV"
+
+      - name: Run per-era linkage audit
+        shell: bash
+        run: |
+          set +e
+          JAVA_BIN="${JAVA_HOME_21_X64}/bin/java" \
+          JAVA_BIN_25="${JAVA_HOME_25_X64}/bin/java" \
+          python3 scripts/audit-per-era-linkage.py \
+            --universal JadeBridge-universal.jar \
+            --fixtures-dir "$RUNNER_TEMP/linkage-fixtures" \
+            2>&1 | tee "$RUNNER_TEMP/linkage-audit.txt"
+          audit_status=${PIPESTATUS[0]}
+          set -e
+          if [[ $audit_status -ne 0 ]]; then
+            echo "::error title=Per-era linkage audit failed::exit $audit_status; failing class/method/receiver lines follow"
+            tail -n 80 "$RUNNER_TEMP/linkage-audit.txt"
+            {
+              echo "### Per-era linkage audit — FAIL (exit $audit_status)"
+              echo '```text'
+              tail -n 120 "$RUNNER_TEMP/linkage-audit.txt"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit "$audit_status"
+          fi
+          {
+            echo "### Per-era linkage audit — PASS"
+            echo '```text'
+            cat "$RUNNER_TEMP/linkage-audit.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Per-era linkage audit PASS::universal JAR SHA-256 $universal_jar_sha256; every net/minecraft method ref resolves against each era set's oldest patched official jar."
+
+  # Single boot matrix: every qualified cell runs against the one artifact the build
+  # job produced (hash-verified before boot), in parallel, fail-fast disabled.
+  smoke:
+    name: smoke (${{ matrix.name }})
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: paper-1.21.0
+            family: PAPER
+            fixture: Paper/paper-1.21-130.jar
+            fixture_sha256: ab9bb1afc3cea6978a0c03ce8448aa654fe8a9c4dddf341e7cbda1b0edaa73f5
+            mojang: Mojang/mojang_1.21.jar
+            minecraft: '1.21'
+            java: '21'
+          - name: paper-1.21.1
+            family: PAPER
+            fixture: Paper/paper-1.21.1-133.jar
+            fixture_sha256: 39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9
+            mojang: Mojang/mojang_1.21.1.jar
+            minecraft: '1.21.1'
+            java: '21'
+          - name: paper-1.21.3
+            family: PAPER
+            fixture: Paper/paper-1.21.3-83.jar
+            fixture_sha256: 87e973e1d338e869e7fdbc4b8fadc1579d7bb0246a0e0cf6e5700ace6c8bc17e
+            mojang: Mojang/mojang_1.21.3.jar
+            minecraft: '1.21.3'
+            java: '21'
+          - name: paper-1.21.4
+            family: PAPER
+            fixture: Paper/paper-1.21.4-232.jar
+            fixture_sha256: 5ee4f542f628a14c644410b08c94ea42e772ef4d29fe92973636b6813d4eaffc
+            mojang: Mojang/mojang_1.21.4.jar
+            mojang_sha256: 1066970b09e9c671844572291c4a871cc1ac2b85838bf7004fa0e778e10f1358
+            minecraft: '1.21.4'
+            java: '21'
+          - name: paper-1.21.5
+            family: PAPER
+            fixture: Paper/paper-1.21.5-114.jar
+            fixture_sha256: 2ae6ae22adf417699746e0f89fc2ef6cb6ee050a5f6608cee58f0535d60b509e
+            mojang: Mojang/mojang_1.21.5.jar
+            mojang_sha256: ae7681dadce21b6b4017d28e7eb567d86b6c100a6969994f540b9e54f812dc29
+            minecraft: '1.21.5'
+            java: '21'
+          - name: paper-1.21.6
+            family: PAPER
+            fixture: Paper/paper-1.21.6-48.jar
+            fixture_sha256: 35e2dfa66b3491b9d2f0bb033679fa5aca1e1fdf097e7a06a80ce8afeda5c214
+            mojang: Mojang/mojang_1.21.6.jar
+            mojang_sha256: 08abf384c48afb9e822144ad8a99166482857994389269e26c6a04c6c91d9171
+            minecraft: '1.21.6'
+            java: '21'
+          - name: paper-1.21.7
+            family: PAPER
+            fixture: Paper/paper-1.21.7-32.jar
+            fixture_sha256: 83838188699cb2837e55b890fb1a1d39ad0710285ed633fbf9fc14e9f47ce078
+            mojang: Mojang/mojang_1.21.7.jar
+            mojang_sha256: b955b8f75d811cc326179472174941358eeaf97a68999ee119ccd3873350c4ee
+            minecraft: '1.21.7'
+            java: '21'
+          - name: paper-1.21.8
+            family: PAPER
+            fixture: Paper/paper-1.21.8-60.jar
+            fixture_sha256: 8de7c52c3b02403503d16fac58003f1efef7dd7a0256786843927fa92ee57f1e
+            mojang: Mojang/mojang_1.21.8.jar
+            mojang_sha256: 2349d9a8f0d4be2c40e7692890ef46a4b07015e7955b075460d02793be7fbbe7
+            minecraft: '1.21.8'
+            java: '21'
+          - name: paper-1.21.9
+            family: PAPER
+            fixture: Paper/paper-1.21.9-59.jar
+            fixture_sha256: aec002e77c7566e49494fdf05430b96078ffd1d7430e652d4f338fef951e7a10
+            mojang: Mojang/mojang_1.21.9.jar
+            mojang_sha256: ebc5161abcd57523c14a04ce108f0b671da0d0d74a28926b19a7d139ebabaf31
+            minecraft: '1.21.9'
+            java: '21'
+          - name: paper-1.21.10
+            family: PAPER
+            fixture: Paper/paper-1.21.10-130.jar
+            fixture_sha256: 158703f75a26f842ea656b3dc6d75bf3d1ec176b97a2c36384d0b80b3871af53
+            mojang: Mojang/mojang_1.21.10.jar
+            mojang_sha256: 5bb64dc47379903e8f288bd6a4b276e889075c5c0f4c0b714e958d835c1874e7
+            minecraft: '1.21.10'
+            java: '21'
+          - name: paper-1.21.11
+            family: PAPER
+            fixture: Paper/paper-1.21.11-133.jar
+            fixture_sha256: 2b1e11c038d4ea44d7932c3bbd00c41b120f7e5b7824dd008fdc4dd18e5e8db1
+            mojang: Mojang/mojang_1.21.11.jar
+            mojang_sha256: f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726
+            minecraft: '1.21.11'
+            java: '21'
+          - name: paper-26.1.2
+            family: PAPER
+            fixture: Paper/paper-26.1.2-74.jar
+            fixture_sha256: 1d70b1dab9cf4a6de615209a536f3a45a2186240253c428213ce2188ab95e5f7
+            mojang: Mojang/mojang_26.1.2.jar
+            minecraft: '26.1.2'
+            java: '25'
+          - name: paper-26.2
+            family: PAPER
+            fixture: Paper/paper-26.2-135.jar
+            fixture_sha256: ef3dbc68b013deafdbbee3bebf1ba351671ebcda94a8f136809b7532d5ba2fe1
+            mojang: Mojang/mojang_26.2.jar
+            minecraft: '26.2'
+            java: '25'
+          - name: paper-26.3
+            family: PAPER
+            fixture: Paper/paper-26.3-277.jar
+            fixture_sha256: 7b1ede07ecd07adea3b6fa1f6438a4e05c9ad7884306f9f91529e702be66c425
+            mojang: Mojang/mojang_26.3.jar
+            minecraft: '26.3'
+            java: '25'
+          - name: paper-26.4
+            family: PAPER
+            fixture: Paper/paper-26.4-67.jar
+            fixture_sha256: ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215
+            mojang: Mojang/mojang_26.4.jar
+            minecraft: '26.4'
+            java: '25'
+          - name: paper-26.4.1
+            family: PAPER
+            fixture: Paper/paper-26.4.1-81.jar
+            fixture_sha256: 4fb4350f1b0f19aab3b0f0467b7f0c2607b2d14f4b2920b8605eef35b2c28e20
+            mojang: Mojang/mojang_26.4.1.jar
+            minecraft: '26.4.1'
+            java: '25'
+          - name: purpur-1.21
+            family: PURPUR
+            fixture: Purpur/purpur-1.21-2284.jar
+            fixture_sha256: 12885008efdc4777eba85e4ec3e35f6b916ccbbb168a4453506b4596e028abcb
+            mojang: Mojang/mojang_1.21.jar
+            minecraft: '1.21'
+            java: '21'
+            paper_provenance: paper-1.21-130.jar sha256 ab9bb1afc3cea6978a0c03ce8448aa654fe8a9c4dddf341e7cbda1b0edaa73f5
+          - name: purpur-1.21.1
+            family: PURPUR
+            fixture: Purpur/purpur-1.21.1-2329.jar
+            fixture_sha256: 30403cf54f981f16e1403f172645e82d3e4a59ad6c9f1d8e98df99edb1f8ae4c
+            mojang: Mojang/mojang_1.21.1.jar
+            minecraft: '1.21.1'
+            java: '21'
+            paper_provenance: paper-1.21.1-133.jar sha256 39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9
+          - name: purpur-1.21.3
+            family: PURPUR
+            fixture: Purpur/purpur-1.21.3-2358.jar
+            fixture_sha256: 445acfeead6380a533b45e75f0703a2668f5a976b9d65d477a0307d7032be56e
+            mojang: Mojang/mojang_1.21.3.jar
+            minecraft: '1.21.3'
+            java: '21'
+            paper_provenance: paper-1.21.3-83.jar sha256 87e973e1d338e869e7fdbc4b8fadc1579d7bb0246a0e0cf6e5700ace6c8bc17e
+          - name: purpur-1.21.4
+            family: PURPUR
+            fixture: Purpur/purpur-1.21.4-2416.jar
+            fixture_sha256: 5d5e7fbac52581f468768260a6ca3fa5879dcb7839ecf2bfbba342a1c639793d
+            mojang: Mojang/mojang_1.21.4.jar
+            minecraft: '1.21.4'
+            java: '21'
+            paper_provenance: paper-1.21.4-232.jar sha256 5ee4f542f628a14c644410b08c94ea42e772ef4d29fe92973636b6813d4eaffc
+          - name: purpur-1.21.5
+            family: PURPUR
+            fixture: Purpur/purpur-1.21.5-2450.jar
+            fixture_sha256: 2a2fd9b54d21a7bb6101afbe7c940fb286372e1a52c6dcfab209509ed558999d
+            mojang: Mojang/mojang_1.21.5.jar
+            minecraft: '1.21.5'
+            java: '21'
+            paper_provenance: paper-1.21.5-114.jar sha256 2ae6ae22adf417699746e0f89fc2ef6cb6ee050a5f6608cee58f0535d60b509e
+          - name: purpur-1.21.6
+            family: PURPUR
+            fixture: Purpur/purpur-1.21.6-2465.jar
+            fixture_sha256: 65d7d50c226c20ebdbfebd0eb6a48fcfa712d6cc07cb39f7943f328ec495691c
+            mojang: Mojang/mojang_1.21.6.jar
+            minecraft: '1.21.6'
+            java: '21'
+            paper_provenance: paper-1.21.6-48.jar sha256 35e2dfa66b3491b9d2f0bb033679fa5aca1e1fdf097e7a06a80ce8afeda5c214
+          - name: purpur-1.21.7
+            family: PURPUR
+            fixture: Purpur/purpur-1.21.7-2477.jar
+            fixture_sha256: 35ad2632e17f1d0e78496e61074b71e23d3180e6eb8f5c3fa978909b681c043e
+            mojang: Mojang/mojang_1.21.7.jar
+            minecraft: '1.21.7'
+            java: '21'
+            paper_provenance: paper-1.21.7-32.jar sha256 83838188699cb2837e55b890fb1a1d39ad0710285ed633fbf9fc14e9f47ce078
+          - name: purpur-1.21.8
+            family: PURPUR
+            fixture: Purpur/purpur-1.21.8-2497.jar
+            fixture_sha256: dd7b227f2555601c39cec091df678275f0a81fa7ed68ce954ec4924bb4575c46
+            mojang: Mojang/mojang_1.21.8.jar
+            minecraft: '1.21.8'
+            java: '21'
+            paper_provenance: paper-1.21.8-60.jar sha256 8de7c52c3b02403503d16fac58003f1efef7dd7a0256786843927fa92ee57f1e
+          - name: purpur-1.21.9
+            family: PURPUR
+            fixture: Purpur/purpur-1.21.9-2505.jar
+            fixture_sha256: 53cd77c09870120fe74d4808ba54dd22c95b1f177d4e9db03ec1a6d0c43bafbd
+            mojang: Mojang/mojang_1.21.9.jar
+            minecraft: '1.21.9'
+            java: '21'
+            paper_provenance: paper-1.21.9-59.jar sha256 aec002e77c7566e49494fdf05430b96078ffd1d7430e652d4f338fef951e7a10
+          - name: purpur-1.21.10
+            family: PURPUR
+            fixture: Purpur/purpur-1.21.10-2535.jar
+            fixture_sha256: 4159783677b08b6395782e6150cb28646c70ed988b7948c09e01aa5a5e90f548
+            mojang: Mojang/mojang_1.21.10.jar
+            minecraft: '1.21.10'
+            java: '21'
+            paper_provenance: paper-1.21.10-130.jar sha256 158703f75a26f842ea656b3dc6d75bf3d1ec176b97a2c36384d0b80b3871af53
+          - name: purpur-1.21.11
+            family: PURPUR
+            fixture: Purpur/purpur-1.21.11-2568.jar
+            fixture_sha256: ee199511bf0a970ee8459fe3a351703fec37293f00bc2de1c5cb746c7e4acc34
+            mojang: Mojang/mojang_1.21.11.jar
+            minecraft: '1.21.11'
+            java: '21'
+            paper_provenance: paper-1.21.11-133.jar sha256 2b1e11c038d4ea44d7932c3bbd00c41b120f7e5b7824dd008fdc4dd18e5e8db1
+          - name: purpur-26.1.2
+            family: PURPUR
+            fixture: Purpur/purpur-26.1.2-2592.jar
+            fixture_sha256: d88e3826a7f3ad3cb4b07be02fc732ba732bf1a1b113d96b605e9f8d1d119608
+            mojang: Mojang/mojang_26.1.2.jar
+            minecraft: '26.1.2'
+            java: '25'
+            paper_provenance: paper-26.1.2-74.jar sha256 1d70b1dab9cf4a6de615209a536f3a45a2186240253c428213ce2188ab95e5f7
+          - name: purpur-26.2
+            family: PURPUR
+            fixture: Purpur/purpur-26.2-2633.jar
+            fixture_sha256: 41f7c0535c1cec47ede48d25c8d9bd7f053d4dc44f87293e5a007314dbcfc32c
+            mojang: Mojang/mojang_26.2.jar
+            minecraft: '26.2'
+            java: '25'
+            paper_provenance: paper-26.2-135.jar sha256 ef3dbc68b013deafdbbee3bebf1ba351671ebcda94a8f136809b7532d5ba2fe1
+          - name: purpur-26.3
+            family: PURPUR
+            fixture: Purpur/purpur-26.3-2662.jar
+            fixture_sha256: 7de4b76859d6611764c250833d5f658166f8a756440c01a27904d2400cf7a1d3
+            mojang: Mojang/mojang_26.3.jar
+            minecraft: '26.3'
+            java: '25'
+            paper_provenance: paper-26.3-277.jar sha256 7b1ede07ecd07adea3b6fa1f6438a4e05c9ad7884306f9f91529e702be66c425
+          - name: purpur-26.4
+            family: PURPUR
+            fixture: Purpur/purpur-26.4-2665.jar
+            fixture_sha256: 73fc943a9bd8aaa5d9c5572310abccb06f4eef12a1e173d34be5d3bb4eeb1a77
+            mojang: Mojang/mojang_26.4.jar
+            minecraft: '26.4'
+            java: '25'
+            paper_provenance: paper-26.4-67.jar sha256 ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215
+          - name: purpur-26.4.1
+            family: PURPUR
+            fixture: Purpur/purpur-26.4.1-2668.jar
+            fixture_sha256: 2c5b990c0524a3d28fc93987fc6880c65f06d44568416aeb71a317497fd3e886
+            mojang: Mojang/mojang_26.4.1.jar
+            minecraft: '26.4.1'
+            java: '25'
+            paper_provenance: paper-26.4.1-81.jar sha256 4fb4350f1b0f19aab3b0f0467b7f0c2607b2d14f4b2920b8605eef35b2c28e20
+          - name: folia-1.21.4
+            family: FOLIA
+            fixture: Folia/folia-1.21.4-6.jar
+            fixture_sha256: dcf2333211c1468c8eddc482bc8549600818cc661a709124a79c752f8fa2ac3a
+            mojang: Mojang/mojang_1.21.4.jar
+            minecraft: '1.21.4'
+            java: '21'
+            paper_provenance: paper-1.21.4-232.jar sha256 5ee4f542f628a14c644410b08c94ea42e772ef4d29fe92973636b6813d4eaffc
+          - name: folia-1.21.5
+            family: FOLIA
+            fixture: Folia/folia-1.21.5-12.jar
+            fixture_sha256: ebeb8f2f9e97fd972c89ebc276bc547c6194c6542d3a1884e3cfef7228f69cdb
+            mojang: Mojang/mojang_1.21.5.jar
+            minecraft: '1.21.5'
+            java: '21'
+            paper_provenance: paper-1.21.5-114.jar sha256 2ae6ae22adf417699746e0f89fc2ef6cb6ee050a5f6608cee58f0535d60b509e
+          - name: folia-1.21.6
+            family: FOLIA
+            fixture: Folia/folia-1.21.6-6.jar
+            fixture_sha256: 917a8abaa542c1d0ef0e969693e227a7bfe1c42e671aaa806309e00a64efc234
+            mojang: Mojang/mojang_1.21.6.jar
+            minecraft: '1.21.6'
+            java: '21'
+            paper_provenance: paper-1.21.6-48.jar sha256 35e2dfa66b3491b9d2f0bb033679fa5aca1e1fdf097e7a06a80ce8afeda5c214
+          - name: folia-1.21.8
+            family: FOLIA
+            fixture: Folia/folia-1.21.8-6.jar
+            fixture_sha256: 233843cfd5001b6f658fcab549178d694cc37f0277d004ea295de0a94c57278f
+            mojang: Mojang/mojang_1.21.8.jar
+            minecraft: '1.21.8'
+            java: '21'
+            paper_provenance: paper-1.21.8-60.jar sha256 8de7c52c3b02403503d16fac58003f1efef7dd7a0256786843927fa92ee57f1e
+          - name: folia-1.21.11
+            family: FOLIA
+            fixture: Folia/folia-1.21.11-14.jar
+            fixture_sha256: f52c408490a0225611e67907a3ca19f7e6da2c6bc899e715d5f46844e7103c39
+            mojang: Mojang/mojang_1.21.11.jar
+            minecraft: '1.21.11'
+            java: '21'
+            paper_provenance: paper-1.21.11-133.jar sha256 2b1e11c038d4ea44d7932c3bbd00c41b120f7e5b7824dd008fdc4dd18e5e8db1
+          - name: folia-26.1.2
+            family: FOLIA
+            fixture: Folia/folia-26.1.2-8.jar
+            fixture_sha256: 607afd1c3320008e1ffd2eaee6780ace4419d5f8c527b75e79f259be79ebf57b
+            mojang: Mojang/mojang_26.1.2.jar
+            minecraft: '26.1.2'
+            java: '25'
+            paper_provenance: paper-26.1.2-74.jar sha256 1d70b1dab9cf4a6de615209a536f3a45a2186240253c428213ce2188ab95e5f7
+          - name: folia-26.2
+            family: FOLIA
+            fixture: Folia/folia-26.2-7.jar
+            fixture_sha256: 128a634192261cd38bb4a5dc54075018a0f896fd6c6f529e37dca6e99e32b3b3
+            mojang: Mojang/mojang_26.2.jar
+            minecraft: '26.2'
+            java: '25'
+            paper_provenance: paper-26.2-135.jar sha256 ef3dbc68b013deafdbbee3bebf1ba351671ebcda94a8f136809b7532d5ba2fe1
+          - name: folia-26.3
+            family: FOLIA
+            fixture: Folia/folia-26.3-31.jar
+            fixture_sha256: c6c4db65d72cad13f3c6b3ebb994298c787db4b71e849ce44153876b349a086e
+            mojang: Mojang/mojang_26.3.jar
+            minecraft: '26.3'
+            java: '25'
+            paper_provenance: paper-26.3-277.jar sha256 7b1ede07ecd07adea3b6fa1f6438a4e05c9ad7884306f9f91529e702be66c425
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # PRs build the exact HEAD commit, not the merge preview
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+
+      # The single artifact from the build job; its hash is asserted before boot.
+      - name: Download the build artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: plugin-jars-${{ needs.build.outputs.jar_sha256 }}
+          path: .
+
+      - name: Verify the artifact hash
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s JadeBridge-universal.jar
+          actual=$(sha256sum JadeBridge-universal.jar | awk '{print $1}')
+          test "$actual" = "${{ needs.build.outputs.jar_sha256 }}"
+          echo "universal_jar_sha256=$actual" >> "$GITHUB_ENV"
+
+      - name: Fetch server fixture from official sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixtures="$RUNNER_TEMP/fixtures"
+          ./scripts/fetch-official-fixture.sh "${{ matrix.fixture }}" "${{ matrix.fixture_sha256 }}" "$fixtures"
+          ./scripts/fetch-official-fixture.sh "${{ matrix.mojang }}" "${{ matrix.mojang_sha256 }}" "$fixtures"
+          echo "fixtures_dir=$fixtures" >> "$GITHUB_ENV"
+
+      - name: Run adapter smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXPECTED_PLUGIN_SHA256="${universal_jar_sha256:?universal JAR hash missing}"
+          fixtures="${fixtures_dir:?official fixtures missing}"
+          plugin="$GITHUB_WORKSPACE/JadeBridge-universal.jar"
+          actual_plugin_sha=$(sha256sum "$plugin" | awk '{print $1}')
+          [[ "$actual_plugin_sha" == "$EXPECTED_PLUGIN_SHA256" ]]
+          smoke_dir="$GITHUB_WORKSPACE/build/smoke/${{ matrix.name }}"
+          mkdir -p "$smoke_dir"
+          set +e
+          EULA_ACCEPTED=yes \
+          JAVA_BIN="$JAVA_HOME_${{ matrix.java }}_X64/bin/java" \
+          PAPER_SERVER_JAR="$fixtures/$(basename '${{ matrix.fixture }}')" \
+          PAPERCLIP_MOJANG_JAR="$fixtures/$(basename '${{ matrix.mojang }}')" \
+          EXPERIMENTAL_PLUGIN_JAR="$plugin" \
+          EXPECTED_MINECRAFT="${{ matrix.minecraft }}" \
+          EXPECTED_JAVA="${{ matrix.java }}" \
+          EXPECT_ADAPTER=active \
+          EXPECT_PLATFORM="${{ matrix.family }}" \
+          SMOKE_OUTPUT_DIR="$smoke_dir" \
+            ./scripts/smoke-experimental-paper.sh 2>&1 | tee "$smoke_dir/step-output.txt"
+          smoke_status=$?
+          set -e
+          # C9 evidence: every cell publishes result.json (pass or fail) for the
+          # composed run summary; the upload step below is fail-closed on it.
+          smoke_status_word=pass
+          if [[ $smoke_status -ne 0 ]]; then smoke_status_word=fail; fi
+          command_gate=not-observed
+          if [[ -f "$smoke_dir/command-gate.log" ]] && grep -Fq "command gate passed" "$smoke_dir/step-output.txt" 2>/dev/null; then
+            command_gate=pass
+          fi
+          python3 - "$smoke_dir/result.json" <<PYEOF
+          import json, sys
+          json.dump({
+              "kind": "smoke",
+              "cell": "${{ matrix.name }}",
+              "family": "${{ matrix.family }}",
+              "minecraft": "${{ matrix.minecraft }}",
+              "java": "${{ matrix.java }}",
+              "fixture": "${{ matrix.fixture }}",
+              "fixture_sha256": "${{ matrix.fixture_sha256 }}",
+              "universal_jar_sha256": "$EXPECTED_PLUGIN_SHA256",
+              "status": "$smoke_status_word",
+              "exit": int("$smoke_status"),
+              "command_gate": "$command_gate",
+          }, open(sys.argv[1], "w"), indent=1, sort_keys=True)
+          PYEOF
+          if [[ $smoke_status -ne 0 ]]; then
+            echo "::error title=Smoke failure::${{ matrix.name }} (Minecraft ${{ matrix.minecraft }}, Java ${{ matrix.java }}, ${{ matrix.family }}) exited $smoke_status; see server log tail in this step."
+            echo "::group::Failed smoke diagnostics: ${{ matrix.name }} (exit $smoke_status)"
+            if [[ -f "$smoke_dir/test-metadata.txt" ]]; then cat "$smoke_dir/test-metadata.txt"; fi
+            if [[ -f "$smoke_dir/server.log" ]]; then tail -n 160 "$smoke_dir/server.log"; else echo 'No server.log was created'; fi
+            echo '::endgroup::'
+            {
+              echo "### Smoke: ${{ matrix.name }} — FAIL (exit $smoke_status)"
+              echo '```text'
+              if [[ -f "$smoke_dir/test-metadata.txt" ]]; then cat "$smoke_dir/test-metadata.txt"; fi
+              if [[ -f "$smoke_dir/server.log" ]]; then tail -n 160 "$smoke_dir/server.log"; else echo 'server.log missing'; fi
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit "$smoke_status"
+          fi
+          if ! grep -Fq "plugin_jar_sha256=$EXPECTED_PLUGIN_SHA256" "$smoke_dir/test-metadata.txt"; then
+            echo 'Build artifact hash mismatch in smoke metadata' >&2
+            exit 1
+          fi
+          {
+            echo "### Smoke: ${{ matrix.name }} — PASS"
+            echo '```text'
+            echo "smoke_result=PASS"
+            echo "family=${{ matrix.family }}"
+            echo "minecraft=${{ matrix.minecraft }}"
+            echo "java=${{ matrix.java }}"
+            echo "fixture=${{ matrix.fixture }}"
+            echo "fixture_sha256=${{ matrix.fixture_sha256 }}"
+            if [ "${{ matrix.family }}" != "PAPER" ]; then
+              echo "paper_provenance=${{ matrix.paper_provenance }} (provenance, not a Paper cell)"
+            fi
+            echo "universal_jar_sha256=$EXPECTED_PLUGIN_SHA256"
+            echo 'jade_client_handshake=not tested (lifecycle smoke; not client-verified)'
+            cat "$smoke_dir/test-metadata.txt"
+            grep -E 'Starting minecraft server version|This server is running|MC: |Done \(|Paper 1.21 shearable lookup uses MinecraftServer\.reloadableRegistries|JadeBridge adapter active|Paper 1.21.0 Jade 15.1.5 adapter|Paper 1.21.1/Jade 15.11.1 adapter active|Paper 1.21.3 Jade 16.0.4 adapter|Paper 1.21.4 Jade 17.2.2 adapter|Paper 1.21.5 Jade 18.2.0 adapter|Paper 1.21.6 Jade 19.0.1 adapter|Paper 1.21.7 Jade 19.1.1 adapter|Paper 1.21.8 Jade 19.3.2 adapter|Paper 1.21.9 Jade 20.1.0 adapter|Paper 1.21.10 Jade 20.1.0 adapter|Paper 1.21.11 Jade 21.1.6 adapter|Paper 26.4 Jade adapter registered|target payload enabled through its isolated plugin classloader|JadeBridge enabled for Minecraft|No JadeBridge adapter for Minecraft|Could not load the selected JadeBridge adapter|Paper 26.4 Jade adapter stopped|Paper 1.21.1 legacy adapter stopped|Paper 1.21.3 Jade 16.0.4 adapter stopped|Paper 1.21.4 Jade 17.2.2 adapter stopped|Paper 1.21.5 Jade 18.2.0 adapter stopped|Paper 1.21.6 Jade 19.0.1 adapter stopped|Paper 1.21.7 Jade 19.1.1 adapter stopped|Paper 1.21.8 Jade 19.3.2 adapter stopped|Paper 1.21.9 Jade 20.1.0 adapter stopped|Paper 1.21.10 Jade 20.1.0 adapter stopped|Paper 1.21.11 Jade 21.1.6 adapter stopped|Embedded JadeBridge target payload shutdown completed|JadeBridge adapter shutdown completed|Stopping server' \
+              "$smoke_dir/server.log" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Smoke PASS::${{ matrix.name }} (Minecraft ${{ matrix.minecraft }}, Java ${{ matrix.java }}, ${{ matrix.family }}) used build-artifact JAR SHA-256 $EXPECTED_PLUGIN_SHA256; lifecycle only, no Jade-client test."
+
+      - name: Upload smoke logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-logs-${{ matrix.name }}-${{ github.run_id }}
+          path: |
+            build/smoke/**/server.log
+            build/smoke/**/test-metadata.txt
+            build/smoke/**/paperclip-metadata.txt
+            build/smoke/**/runtime-evidence.txt
+            build/smoke/**/step-output.txt
+          if-no-files-found: warn
+          retention-days: 3
+
+      - name: Upload smoke result (always)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-result-${{ matrix.name }}
+          path: build/smoke/${{ matrix.name }}/result.json
+          if-no-files-found: error
+          retention-days: 7
+
+  # Wire cells: the run-book sequence spoken by the protocol bot. Cell 1 is
+  # paper-26.4 (protocol 9 envelope, pinned minecraft-data overlay, pinned
+  # Jade client artifact). Cell 2 is paper-1.21.1 — the exact cell that
+  # crashed on ServerPlayer.level():ServerLevel — on the Jade 15.11.1 ping-era
+  # wire (server_ping_v1 push, Jade15 request/response codecs). Assertions the
+  # run-book does not define for an era are skipped with a stated reason in
+  # wire-results.json; nothing is faked.
+  wire-validation:
+    name: wire-validation (${{ matrix.name }})
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      WIRE_ERA: ${{ matrix.wire_era }}
+      WIRE_MINECRAFT: ${{ matrix.minecraft }}
+      WIRE_FAMILY: ${{ matrix.family }}
+      WIRE_DATA_VERSION: ${{ matrix.data_version || matrix.minecraft }}
+      WIRE_STATUS_ONLY: ${{ matrix.status_only && '1' || '0' }}
+      WIRE_PROTOCOL: ${{ matrix.pinned_protocol || 0 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: paper-1.21.0
+            wire_cell: paper-1.21.0
+            wire_era: legacy-ping-1
+            family: PAPER
+            fixture: Paper/paper-1.21-130.jar
+            fixture_sha256: ab9bb1afc3cea6978a0c03ce8448aa654fe8a9c4dddf341e7cbda1b0edaa73f5
+            mojang: Mojang/mojang_1.21.jar
+            mojang_sha256: ''
+            minecraft: '1.21'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-1.21.1
+            wire_cell: paper-1.21.1
+            wire_era: legacy-ping-2
+            family: PAPER
+            fixture: Paper/paper-1.21.1-133.jar
+            fixture_sha256: 39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9
+            mojang: Mojang/mojang_1.21.1.jar
+            mojang_sha256: ''
+            minecraft: '1.21.1'
+            java: '21'
+            jade_source_sha: 41cc9019eb10e0b6d692292fe46e31418ac87b81
+          - name: paper-1.21.3
+            wire_cell: paper-1.21.3
+            wire_era: legacy-ping-3
+            family: PAPER
+            fixture: Paper/paper-1.21.3-83.jar
+            fixture_sha256: 87e973e1d338e869e7fdbc4b8fadc1579d7bb0246a0e0cf6e5700ace6c8bc17e
+            mojang: Mojang/mojang_1.21.3.jar
+            mojang_sha256: ''
+            minecraft: '1.21.3'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-1.21.4
+            wire_cell: paper-1.21.4
+            wire_era: protocol7
+            family: PAPER
+            fixture: Paper/paper-1.21.4-232.jar
+            fixture_sha256: 5ee4f542f628a14c644410b08c94ea42e772ef4d29fe92973636b6813d4eaffc
+            mojang: Mojang/mojang_1.21.4.jar
+            mojang_sha256: '1066970b09e9c671844572291c4a871cc1ac2b85838bf7004fa0e778e10f1358'
+            minecraft: '1.21.4'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-1.21.5
+            wire_cell: paper-1.21.5
+            wire_era: protocol7
+            family: PAPER
+            fixture: Paper/paper-1.21.5-114.jar
+            fixture_sha256: 2ae6ae22adf417699746e0f89fc2ef6cb6ee050a5f6608cee58f0535d60b509e
+            mojang: Mojang/mojang_1.21.5.jar
+            mojang_sha256: 'ae7681dadce21b6b4017d28e7eb567d86b6c100a6969994f540b9e54f812dc29'
+            minecraft: '1.21.5'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-1.21.6
+            wire_cell: paper-1.21.6
+            wire_era: protocol8
+            family: PAPER
+            fixture: Paper/paper-1.21.6-48.jar
+            fixture_sha256: 35e2dfa66b3491b9d2f0bb033679fa5aca1e1fdf097e7a06a80ce8afeda5c214
+            mojang: Mojang/mojang_1.21.6.jar
+            mojang_sha256: '08abf384c48afb9e822144ad8a99166482857994389269e26c6a04c6c91d9171'
+            minecraft: '1.21.6'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-1.21.7
+            wire_cell: paper-1.21.7
+            wire_era: protocol8
+            family: PAPER
+            fixture: Paper/paper-1.21.7-32.jar
+            fixture_sha256: 83838188699cb2837e55b890fb1a1d39ad0710285ed633fbf9fc14e9f47ce078
+            mojang: Mojang/mojang_1.21.7.jar
+            mojang_sha256: 'b955b8f75d811cc326179472174941358eeaf97a68999ee119ccd3873350c4ee'
+            minecraft: '1.21.7'
+            java: '21'
+            data_version: '1.21.8'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-1.21.8
+            wire_cell: paper-1.21.8
+            wire_era: protocol8
+            family: PAPER
+            fixture: Paper/paper-1.21.8-60.jar
+            fixture_sha256: 8de7c52c3b02403503d16fac58003f1efef7dd7a0256786843927fa92ee57f1e
+            mojang: Mojang/mojang_1.21.8.jar
+            mojang_sha256: '2349d9a8f0d4be2c40e7692890ef46a4b07015e7955b075460d02793be7fbbe7'
+            minecraft: '1.21.8'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-1.21.9
+            wire_cell: paper-1.21.9
+            wire_era: protocol9-jade20
+            family: PAPER
+            fixture: Paper/paper-1.21.9-59.jar
+            fixture_sha256: aec002e77c7566e49494fdf05430b96078ffd1d7430e652d4f338fef951e7a10
+            mojang: Mojang/mojang_1.21.9.jar
+            mojang_sha256: 'ebc5161abcd57523c14a04ce108f0b671da0d0d74a28926b19a7d139ebabaf31'
+            minecraft: '1.21.9'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-1.21.10
+            wire_cell: paper-1.21.10
+            wire_era: protocol9-jade20
+            family: PAPER
+            fixture: Paper/paper-1.21.10-130.jar
+            fixture_sha256: 158703f75a26f842ea656b3dc6d75bf3d1ec176b97a2c36384d0b80b3871af53
+            mojang: Mojang/mojang_1.21.10.jar
+            mojang_sha256: '5bb64dc47379903e8f288bd6a4b276e889075c5c0f4c0b714e958d835c1874e7'
+            minecraft: '1.21.10'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-1.21.11
+            wire_cell: paper-1.21.11
+            wire_era: protocol9-jade21
+            family: PAPER
+            fixture: Paper/paper-1.21.11-133.jar
+            fixture_sha256: 2b1e11c038d4ea44d7932c3bbd00c41b120f7e5b7824dd008fdc4dd18e5e8db1
+            mojang: Mojang/mojang_1.21.11.jar
+            mojang_sha256: 'f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726'
+            minecraft: '1.21.11'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-26.1.2
+            wire_cell: paper-26.1.2
+            wire_era: protocol9-26x
+            family: PAPER
+            fixture: Paper/paper-26.1.2-74.jar
+            fixture_sha256: 1d70b1dab9cf4a6de615209a536f3a45a2186240253c428213ce2188ab95e5f7
+            mojang: Mojang/mojang_26.1.2.jar
+            mojang_sha256: ''
+            minecraft: '26.1.2'
+            java: '25'
+            data_version: '26.1'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-26.2
+            wire_cell: paper-26.2
+            wire_era: protocol9-26x
+            family: PAPER
+            fixture: Paper/paper-26.2-135.jar
+            fixture_sha256: ef3dbc68b013deafdbbee3bebf1ba351671ebcda94a8f136809b7532d5ba2fe1
+            mojang: Mojang/mojang_26.2.jar
+            mojang_sha256: ''
+            minecraft: '26.2'
+            java: '25'
+            status_only: true
+            pinned_protocol: 776
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-26.3
+            wire_cell: paper-26.3
+            wire_era: protocol9-26x
+            family: PAPER
+            fixture: Paper/paper-26.3-277.jar
+            fixture_sha256: 7b1ede07ecd07adea3b6fa1f6438a4e05c9ad7884306f9f91529e702be66c425
+            mojang: Mojang/mojang_26.3.jar
+            mojang_sha256: ''
+            minecraft: '26.3'
+            java: '25'
+            status_only: true
+            pinned_protocol: 777
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: paper-26.4
+            wire_cell: paper-26.4
+            wire_era: protocol9-26x
+            family: PAPER
+            fixture: Paper/paper-26.4-67.jar
+            fixture_sha256: ad51e20a08f65ba808db3a7d22e39c780a6e26c948232262a23ffcd7715e7215
+            mojang: Mojang/mojang_26.4.jar
+            mojang_sha256: ''
+            minecraft: '26.4'
+            java: '25'
+            overlay_pinned_data: true
+            jade_source_sha: e7e78d9fb2f03c3cef484747451de997d550102c
+          - name: paper-26.4.1
+            wire_cell: paper-26.4.1
+            wire_era: protocol9-26x
+            family: PAPER
+            fixture: Paper/paper-26.4.1-81.jar
+            fixture_sha256: 4fb4350f1b0f19aab3b0f0467b7f0c2607b2d14f4b2920b8605eef35b2c28e20
+            mojang: Mojang/mojang_26.4.1.jar
+            mojang_sha256: ''
+            minecraft: '26.4.1'
+            java: '25'
+            status_only: true
+            pinned_protocol: 779
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: folia-1.21.4
+            wire_cell: folia-1.21.4
+            wire_era: protocol7
+            family: FOLIA
+            fixture: Folia/folia-1.21.4-6.jar
+            fixture_sha256: dcf2333211c1468c8eddc482bc8549600818cc661a709124a79c752f8fa2ac3a
+            mojang: Mojang/mojang_1.21.4.jar
+            mojang_sha256: ''
+            minecraft: '1.21.4'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: folia-1.21.5
+            wire_cell: folia-1.21.5
+            wire_era: protocol7
+            family: FOLIA
+            fixture: Folia/folia-1.21.5-12.jar
+            fixture_sha256: ebeb8f2f9e97fd972c89ebc276bc547c6194c6542d3a1884e3cfef7228f69cdb
+            mojang: Mojang/mojang_1.21.5.jar
+            mojang_sha256: ''
+            minecraft: '1.21.5'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: folia-1.21.6
+            wire_cell: folia-1.21.6
+            wire_era: protocol8
+            family: FOLIA
+            fixture: Folia/folia-1.21.6-6.jar
+            fixture_sha256: 917a8abaa542c1d0ef0e969693e227a7bfe1c42e671aaa806309e00a64efc234
+            mojang: Mojang/mojang_1.21.6.jar
+            mojang_sha256: ''
+            minecraft: '1.21.6'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: folia-1.21.8
+            wire_cell: folia-1.21.8
+            wire_era: protocol8
+            family: FOLIA
+            fixture: Folia/folia-1.21.8-6.jar
+            fixture_sha256: 233843cfd5001b6f658fcab549178d694cc37f0277d004ea295de0a94c57278f
+            mojang: Mojang/mojang_1.21.8.jar
+            mojang_sha256: ''
+            minecraft: '1.21.8'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: folia-1.21.11
+            wire_cell: folia-1.21.11
+            wire_era: protocol9-jade21
+            family: FOLIA
+            fixture: Folia/folia-1.21.11-14.jar
+            fixture_sha256: f52c408490a0225611e67907a3ca19f7e6da2c6bc899e715d5f46844e7103c39
+            mojang: Mojang/mojang_1.21.11.jar
+            mojang_sha256: ''
+            minecraft: '1.21.11'
+            java: '21'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: folia-26.1.2
+            wire_cell: folia-26.1.2
+            wire_era: protocol9-26x
+            family: FOLIA
+            fixture: Folia/folia-26.1.2-8.jar
+            fixture_sha256: 607afd1c3320008e1ffd2eaee6780ace4419d5f8c527b75e79f259be79ebf57b
+            mojang: Mojang/mojang_26.1.2.jar
+            mojang_sha256: ''
+            minecraft: '26.1.2'
+            java: '25'
+            data_version: '26.1'
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: folia-26.2
+            wire_cell: folia-26.2
+            wire_era: protocol9-26x
+            family: FOLIA
+            fixture: Folia/folia-26.2-7.jar
+            fixture_sha256: 128a634192261cd38bb4a5dc54075018a0f896fd6c6f529e37dca6e99e32b3b3
+            mojang: Mojang/mojang_26.2.jar
+            mojang_sha256: ''
+            minecraft: '26.2'
+            java: '25'
+            status_only: true
+            pinned_protocol: 776
+            jade_source_sha: not-applicable-protocol-bot-only
+          - name: folia-26.3
+            wire_cell: folia-26.3
+            wire_era: protocol9-26x
+            family: FOLIA
+            fixture: Folia/folia-26.3-31.jar
+            fixture_sha256: c6c4db65d72cad13f3c6b3ebb994298c787db4b71e849ce44153876b349a086e
+            mojang: Mojang/mojang_26.3.jar
+            mojang_sha256: ''
+            minecraft: '26.3'
+            java: '25'
+            status_only: true
+            pinned_protocol: 777
+            jade_source_sha: not-applicable-protocol-bot-only
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # PRs build the exact HEAD commit, not the merge preview
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      # Every downstream job consumes the single build artifact; nothing rebuilds the JAR.
+      - name: Download the build artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: plugin-jars-${{ needs.build.outputs.jar_sha256 }}
+          path: .
+
+      - name: Verify the artifact hash
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s JadeBridge-universal.jar
+          actual=$(sha256sum JadeBridge-universal.jar | awk '{print $1}')
+          test "$actual" = "${{ needs.build.outputs.jar_sha256 }}"
+          echo "universal_jar_sha256=$actual" >> "$GITHUB_ENV"
+
+      - name: Fetch wire-validation fixtures from official sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixtures="$RUNNER_TEMP/fixtures"
+          # Single-cell pin: the exact Paper jar this run's wire cell applies to.
+          ./scripts/fetch-official-fixture.sh "${{ matrix.fixture }}" "${{ matrix.fixture_sha256 }}" "$fixtures"
+          ./scripts/fetch-official-fixture.sh "${{ matrix.mojang }}" "${{ matrix.mojang_sha256 }}" "$fixtures"
+          echo "fixtures_dir=$fixtures" >> "$GITHUB_ENV"
+
+      - name: Install wire-bot dependencies from lockfile
+        run: |
+          set -euo pipefail
+          cd tools/wire-bot
+          npm ci --no-audit --no-fund
+
+      - name: Overlay pinned 26.4 protocol data (PrismarineJS minecraft-data PR #1359)
+        if: matrix.overlay_pinned_data
+        run: |
+          set -euo pipefail
+          data_repo="$RUNNER_TEMP/minecraft-data"
+          git clone --filter=blob:none --no-checkout --single-branch --branch pc_26_4 \
+            https://github.com/PrismarineJS/minecraft-data.git "$data_repo"
+          git -C "$data_repo" fetch origin pull/1359/head:pr1359
+          git -C "$data_repo" sparse-checkout set data/pc
+          git -C "$data_repo" checkout a2dc0aedf163d9aa386d9acc1b8d5ff3448113f8
+          test "$(git -C "$data_repo" rev-parse HEAD)" = a2dc0aedf163d9aa386d9acc1b8d5ff3448113f8
+          dest="$GITHUB_WORKSPACE/tools/wire-bot/node_modules/minecraft-data/minecraft-data/data"
+          cp -r "$data_repo/data/pc" "$dest/"
+          cp "$data_repo/data/dataPaths.json" "$dest/dataPaths.json"
+          test -f "$dest/pc/26.4/protocol.json"
+          echo "wire_minecraft_data_sha256=$(git -C "$data_repo" rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Record native minecraft-data provenance (no overlay for this era)
+        if: ${{ !matrix.overlay_pinned_data }}
+        run: |
+          set -euo pipefail
+          node -e "console.log(require('./tools/wire-bot/node_modules/minecraft-data/package.json').version)"
+          echo "wire_minecraft_data_sha256=native-minecraft-data-$(node -e "console.log(require('./tools/wire-bot/node_modules/minecraft-data/package.json').version)")" >> "$GITHUB_ENV"
+
+      - name: Download and hash-verify Jade client artifact (Modrinth kLlEF7fh)
+        if: matrix.overlay_pinned_data
+        run: |
+          set -euo pipefail
+          curl -fsSL https://api.modrinth.com/v2/version/kLlEF7fh -o "$RUNNER_TEMP/modrinth-version.json"
+          file_url=$(python3 -c "
+          import json, sys
+          version = json.load(open(sys.argv[1]))
+          target = 'Jade-mc26.4-Fabric-26.4.2.jar'
+          files = [f for f in version['files'] if f['filename'] == target]
+          if len(files) != 1:
+              raise SystemExit('expected exactly one ' + target + ' in Modrinth version kLlEF7fh')
+          print(files[0]['url'])
+          " "$RUNNER_TEMP/modrinth-version.json")
+          curl -fsSL "$file_url" -o "$RUNNER_TEMP/Jade-mc26.4-Fabric-26.4.2.jar"
+          echo '2b50fed8891b32b71cda6a062ae6d0b328f650392d2df8986072637f4c43c522  '"$RUNNER_TEMP"'/Jade-mc26.4-Fabric-26.4.2.jar' | sha256sum --check --strict
+          echo "wire_client_artifact_sha256=2b50fed8891b32b71cda6a062ae6d0b328f650392d2df8986072637f4c43c522" >> "$GITHUB_ENV"
+          echo "wire_client_artifact_name=Jade-mc26.4-Fabric-26.4.2.jar" >> "$GITHUB_ENV"
+
+      - name: Record absent client-artifact provenance (protocol bot only)
+        if: ${{ !matrix.overlay_pinned_data }}
+        run: |
+          set -euo pipefail
+          echo "wire_client_artifact_sha256=not-applicable-protocol-bot-only" >> "$GITHUB_ENV"
+          echo "wire_client_artifact_name=not-applicable-protocol-bot-only" >> "$GITHUB_ENV"
+
+      - name: Run wire-validation smoke with protocol bot
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Exported to GITHUB_ENV by the build/verify steps above.
+          EXPECTED_PLUGIN_SHA256="${universal_jar_sha256:?universal JAR hash missing}"
+          fixtures="${fixtures_dir:?official fixtures missing}"
+          plugin="$GITHUB_WORKSPACE/JadeBridge-universal.jar"
+          actual_plugin_sha=$(sha256sum "$plugin" | awk '{print $1}')
+          [[ "$actual_plugin_sha" == "$EXPECTED_PLUGIN_SHA256" ]]
+          smoke_dir="$GITHUB_WORKSPACE/build/smoke/wire-${{ matrix.name }}"
+          mkdir -p "$smoke_dir"
+          set +e
+          EULA_ACCEPTED=yes \
+          JAVA_BIN="$JAVA_HOME_${{ matrix.java }}_X64/bin/java" \
+          PAPER_SERVER_JAR="$fixtures/$(basename '${{ matrix.fixture }}')" \
+          PAPERCLIP_MOJANG_JAR="$fixtures/$(basename '${{ matrix.mojang }}')" \
+          EXPERIMENTAL_PLUGIN_JAR="$plugin" \
+          EXPECTED_MINECRAFT="${{ matrix.minecraft }}" \
+          EXPECTED_JAVA="${{ matrix.java }}" \
+          EXPECT_ADAPTER=active \
+          EXPECT_PLATFORM="${{ matrix.family }}" \
+          SMOKE_OUTPUT_DIR="$smoke_dir" \
+          WIRE_VALIDATION=1 \
+          WIRE_CELL="${{ matrix.wire_cell }}" \
+          WIRE_RCON_PASSWORD="wirebot" \
+          WIRE_CI_RUN_ID="$GITHUB_RUN_ID" \
+          WIRE_UNIVERSAL_JAR_SHA256="$EXPECTED_PLUGIN_SHA256" \
+          WIRE_SERVER_JAR_SHA256="${{ matrix.fixture_sha256 }}" \
+          WIRE_JADE_SOURCE_SHA="${{ matrix.jade_source_sha }}" \
+          WIRE_MINECRAFT_DATA_SHA="${wire_minecraft_data_sha256:-missing}" \
+          WIRE_CLIENT_JAR_SHA256="${wire_client_artifact_sha256:-missing}" \
+          WIRE_CLIENT_ARTIFACT_NAME="${wire_client_artifact_name:-missing}" \
+            ./scripts/smoke-experimental-paper.sh 2>&1 | tee "$smoke_dir/step-output.txt"
+          smoke_status=$?
+          set -e
+          # C9 evidence: every wire cell publishes a wrapper result.json (the
+          # bot's wire-results.json rides along) for the composed run summary.
+          wire_status_word=pass
+          if [[ $smoke_status -ne 0 ]]; then wire_status_word=fail; fi
+          wire_results_present=false
+          if [[ -f "$smoke_dir/wire-results.json" ]]; then wire_results_present=true; fi
+          python3 - "$smoke_dir/result.json" "$smoke_dir/wire-results.json" "$wire_status_word" "$smoke_status" <<PYEOF
+          import json, os, sys
+          wrapper_path, results_path, status_word, exit_code = sys.argv[1:5]
+          assertions_total = 0
+          assertions_passed = 0
+          assertions_failed = 0
+          skipped_reasons = []
+          if os.path.exists(results_path):
+              try:
+                  report = json.load(open(results_path))
+                  rows = report.get("assertions", [])
+                  assertions_total = len(rows)
+                  assertions_passed = sum(1 for a in rows if a.get("status") == "pass")
+                  assertions_failed = sum(1 for a in rows if a.get("status") != "pass")
+                  # honest status-only cells report 'skipped' from the bot
+                  if report.get("status") == "skipped" and status_word == "pass":
+                      status_word = "skipped"
+                  skipped_reasons = [s.get("reason", "") for s in report.get("skipped", [])]
+              except Exception:
+                  pass
+          json.dump({
+              "kind": "wire",
+              "cell": "${{ matrix.name }}",
+              "wire_cell": "${{ matrix.wire_cell }}",
+              "family": "${{ matrix.family }}",
+              "minecraft": "${{ matrix.minecraft }}",
+              "java": "${{ matrix.java }}",
+              "fixture": "${{ matrix.fixture }}",
+              "fixture_sha256": "${{ matrix.fixture_sha256 }}",
+              "universal_jar_sha256": "$EXPECTED_PLUGIN_SHA256",
+              "status": status_word,
+              "exit": int(exit_code),
+              "wire_results_present": "$wire_results_present" == "true",
+              "assertions_total": assertions_total,
+              "assertions_passed": assertions_passed,
+              "assertions_failed": assertions_failed,
+              "skipped": [{"reason": r} for r in skipped_reasons],
+          }, open(wrapper_path, "w"), indent=1, sort_keys=True)
+          PYEOF
+          if [[ $smoke_status -ne 0 ]]; then
+            echo "::error title=Wire validation failure::${{ matrix.name }} wire bot exited $smoke_status; see server log tail in this step."
+            # Job logs are not retrievable from every environment; surface the
+            # key diagnostics through annotations so results stay diagnosable.
+            if [[ -f "$smoke_dir/wire-results.json" ]]; then
+              echo "::error title=Wire results::$(tr '\n' '\v' < "$smoke_dir/wire-results.json" | tail -c 6000 | sed 's/%/%25/g' | tr '\v' ' ')"
+            fi
+            if [[ -f "$smoke_dir/test-metadata.txt" ]]; then
+              echo "::error title=Smoke metadata::$(tr '\n' '\v' < "$smoke_dir/test-metadata.txt" | tail -c 4000 | sed 's/%/%25/g' | tr '\v' ' ')"
+            fi
+            if [[ -f "$smoke_dir/server.log" ]]; then
+              echo "::error title=Server log tail::$(tail -n 120 "$smoke_dir/server.log" | tac | tr '\n' '\v' | sed 's/%/%25/g' | tr '\v' ' ')"
+            fi
+            if [[ -f "$smoke_dir/wire-bot-output.txt" ]]; then
+              echo "::error title=Wire bot output::$(tr '\n' '\v' < "$smoke_dir/wire-bot-output.txt" | tail -c 6000 | sed 's/%/%25/g' | tr '\v' ' ')"
+            fi
+            if [[ -f "$smoke_dir/wire-results.json" ]]; then cat "$smoke_dir/wire-results.json"; fi
+            if [[ -f "$smoke_dir/test-metadata.txt" ]]; then cat "$smoke_dir/test-metadata.txt"; fi
+            if [[ -f "$smoke_dir/server.log" ]]; then tail -n 200 "$smoke_dir/server.log"; else echo 'No server.log was created'; fi
+            {
+              echo "### Wire validation (${{ matrix.name }}) — FAIL (exit $smoke_status)"
+              echo '```text'
+              if [[ -f "$smoke_dir/wire-results.json" ]]; then cat "$smoke_dir/wire-results.json"; fi
+              if [[ -f "$smoke_dir/server.log" ]]; then tail -n 200 "$smoke_dir/server.log"; else echo 'server.log missing'; fi
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit "$smoke_status"
+          fi
+          if ! grep -Fq "plugin_jar_sha256=$EXPECTED_PLUGIN_SHA256" "$smoke_dir/test-metadata.txt"; then
+            echo 'Universal JAR hash mismatch in smoke metadata' >&2
+            exit 1
+          fi
+          if [[ ! -f "$smoke_dir/wire-results.json" ]]; then
+            echo 'wire-results.json missing after successful smoke' >&2
+            exit 1
+          fi
+          python3 -c "
+          import json, sys
+          report = json.load(open(sys.argv[1]))
+          failed = [a for a in report.get('assertions', []) if a.get('status') != 'pass']
+          status = report.get('status')
+          if status not in ('pass', 'skipped') or failed:
+              raise SystemExit('wire assertions failed: ' + json.dumps(failed))
+          print('wire report status: ' + str(status))
+          " "$smoke_dir/wire-results.json"
+          {
+            echo "### Wire validation (${{ matrix.name }}) — PASS"
+            echo '```json'
+            cat "$smoke_dir/wire-results.json"
+            echo '```'
+            echo '```text'
+            echo "universal_jar_sha256=$EXPECTED_PLUGIN_SHA256"
+            echo "paper_server_jar_sha256=${{ matrix.fixture_sha256 }}"
+            echo "jade_source_sha256=${{ matrix.jade_source_sha }}"
+            echo "minecraft_data_sha256=${wire_minecraft_data_sha256:-missing}"
+            echo "jade_client_artifact_sha256=${wire_client_artifact_sha256:-missing}"
+            grep -E 'Starting minecraft server version|This server is running|Done \(|JadeBridge adapter active|adapter registered|server_ping_v1 to WireBot|Jade handshake with WireBot|adapter stopped|Stopping server' "$smoke_dir/server.log" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          # Per-assertion notices: annotations are the API-retrievable evidence
+          # channel (step summaries and job logs are not fetchable externally).
+          python3 - "$smoke_dir/wire-results.json" <<'PYEOF'
+          import json, sys
+          report = json.load(open(sys.argv[1]))
+          for a in report.get('assertions', []):
+              msg = a.get('detail', '')
+              if a.get('bytes_hex'):
+                  msg += ' | bytes=' + a['bytes_hex']
+              msg = msg.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+              title = ('wire ' + a['id'] + ' ' + a.get('status', '')).replace('%', '%25')
+              print('::notice title=' + title + '::' + msg)
+          PYEOF
+          echo "::notice title=Wire validation PASS::${{ matrix.name }} automated protocol validation complete; universal JAR SHA-256 $EXPECTED_PLUGIN_SHA256; visual rendering not verified."
+
+      - name: Upload wire-validation logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: wire-validation-logs-${{ matrix.name }}-${{ github.run_id }}
+          path: |
+            build/smoke/**/server.log
+            build/smoke/**/wire-results.json
+            build/smoke/**/wire-bot-output.txt
+            build/smoke/**/test-metadata.txt
+            build/smoke/**/paperclip-metadata.txt
+            build/smoke/**/step-output.txt
+          if-no-files-found: warn
+          retention-days: 3
+
+      - name: Upload wire result (always)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: wire-result-${{ matrix.name }}
+          path: |
+            build/smoke/wire-${{ matrix.name }}/result.json
+            build/smoke/wire-${{ matrix.name }}/wire-results.json
+          if-no-files-found: error
+          retention-days: 7
+
+  # C9 composed run summary: ONE evidence page built from the actual uploaded
+  # per-cell result files (fail-closed on missing/mismatched counts) plus the
+  # registry tuples from the checked-in PlatformSupportRegistry source.
+  summarize:
+    name: run summary (evidence page)
+    needs: [build, linkage-audit, smoke, wire-validation]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Download per-cell smoke results (fail-closed counts in the composer)
+        uses: actions/download-artifact@v7
+        with:
+          pattern: smoke-result-*
+          path: evidence/smoke
+
+      - name: Download per-cell wire results
+        uses: actions/download-artifact@v7
+        with:
+          pattern: wire-result-*
+          path: evidence/wire
+
+      - name: Download build test counts
+        uses: actions/download-artifact@v7
+        with:
+          pattern: build-evidence-*
+          path: evidence/build
+          merge-multiple: true
+
+      - name: Compose evidence page (fail-closed)
+        shell: bash
+        env:
+          SMOKE_RESULTS_DIR: evidence/smoke
+          WIRE_RESULTS_DIR: evidence/wire
+          TESTS_JSON: evidence/build/tests.json
+          REGISTRY_SOURCE: bukkit-core/src/shared/java/com/darkspirit69/jadebridge/compat/PlatformSupportRegistry.java
+          UNIVERSAL_SHA: ${{ needs.build.outputs.jar_sha256 }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_ID: ${{ github.run_id }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          LINKAGE_RESULT: ${{ needs.linkage-audit.result }}
+          SMOKE_RESULT: ${{ needs.smoke.result }}
+          WIRE_RESULT: ${{ needs.wire-validation.result }}
+        run: |
+          set -euo pipefail
+          python3 scripts/compose_run_summary.py | tee -a "$GITHUB_STEP_SUMMARY"

@@ -22,12 +22,23 @@ tasks.named('wrapper', org.gradle.api.tasks.wrapper.Wrapper) {
     distributionType = org.gradle.api.tasks.wrapper.Wrapper.DistributionType.BIN
 }
 
-def targetProjects = minecraftTargets.collect { target ->
-    [target: target, project: project(":targets:${target.id}")]
+def buildableTargets = rootProject.ext.buildableMinecraftTargets
+def targetProjects = buildableTargets.collect { target ->
+    [target: target, project: project(":compat-${target.id}")]
 }
+// Build-file audit: the 11 exact-version 1.21 modules intentionally keep their own
+// build.gradle files — per-version dev bundles, shared-source wiring, and bytecode
+// guards differ, so there is no near-identical boilerplate to extract into a
+// convention plugin. The four 26.x modules are configured centrally by the
+// subprojects block below and carry no build file of their own.
+def legacyAdapterProjectPaths = [0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11].collect { "compat-mc1_21_${it}" }
+evaluationDependsOn(':compat-bootstrap')
+legacyAdapterProjectPaths.each { evaluationDependsOn(":${it}") }
 
 subprojects { sub ->
-    def target = rootProject.ext.minecraftTargetsById[sub.name]
+    // The four buildable 26.x catalogue rows drive their compat-mc<version>
+    // modules; every other subproject configures itself.
+    def target = buildableTargets.find { sub.path == ":compat-${it.id}" }
     if (target == null) {
         return
     }
@@ -48,10 +59,16 @@ subprojects { sub ->
         mavenCentral()
     }
 
+    sub.paperweight.reobfArtifactConfiguration =
+            io.papermc.paperweight.userdev.ReobfArtifactConfiguration.getMOJANG_PRODUCTION()
+
     sub.dependencies {
         paperweight.paperDevBundle(target.paperDevBundle as String)
 
+        compileOnly 'org.jspecify:jspecify:1.0.0'
+        testCompileOnly 'org.jspecify:jspecify:1.0.0'
         implementation 'org.bstats:bstats-bukkit:3.2.1'
+        implementation project(':bukkit-core')
 
         testImplementation platform('org.junit:junit-bom:6.1.3')
         testImplementation 'org.junit.jupiter:junit-jupiter'
@@ -61,9 +78,25 @@ subprojects { sub ->
     sub.sourceSets {
         main {
             java.srcDirs = [
+                rootProject.file("src/main/tiers/${target.compatibilityTier}/java"),
                 rootProject.file('src/main/java'),
                 sub.file('src/main/java'),
             ]
+            if (target.id == 'mc26_4') {
+                // This adapter is compiled only into the universal JAR;
+                // keep the established mc26_4 target JAR unchanged.
+                java.exclude '**/adapter/mc26_4/Paper264Adapter.java'
+            }
+            if (target.id in ['mc26_3', 'mc26_4']) {
+                // Shared version-identical compatibility helpers: one physical source
+                // tree compiled by both targets against their own server APIs.
+                java.srcDir rootProject.file('src/compat-shared/mc26_3-mc26_4/java')
+            }
+            if (target.id in ['mc26_1_2', 'mc26_2']) {
+                // Shared version-identical loot-condition helpers: one physical source
+                // tree compiled by both targets against their own server APIs.
+                java.srcDir rootProject.file('src/compat-shared/mc26_1_2-mc26_2/java')
+            }
             resources.srcDirs = [
                 rootProject.file('src/main/resources'),
                 sub.file('src/main/resources'),
@@ -81,6 +114,22 @@ subprojects { sub ->
         }
     }
 
+    // src/main carries the universal UpdateGate SPI implementation
+    // (UniversalUpdateGate), which implements the bootstrap interface — every
+    // target compileJava therefore needs the bootstrap JAR on its classpath.
+    // The bootstrap compiles at release 21 (classfile 65, readable by both
+    // release-21 and release-25 javac) and has no project dependencies, so
+    // this adds no dependency cycle. The bootstrap never compiles against
+    // src/main; only this direction is wired.
+    sub.tasks.named('compileJava') {
+        classpath = sub.files(classpath, project(':compat-bootstrap').tasks.named('jar'))
+    }
+    // Tests exercising the universal UpdateGate SPI implementation need the
+    // bootstrap interface on the test compile classpath and the bootstrap
+    // classes on the test runtime classpath (files() covers both).
+    sub.dependencies.add('testImplementation',
+            sub.files(project(':compat-bootstrap').tasks.named('jar')))
+
     sub.tasks.named('jar') {
         enabled = false
     }
@@ -92,9 +141,109 @@ subprojects { sub ->
         relocate 'org.bstats', 'com.darkspirit69.jadebridge.lib.bstats'
     }
 
+    def verifyPluginJar = sub.tasks.register('verifyNoServerClassesInPluginJar') {
+        group = 'verification'
+        description = 'Fails if the shaded plugin archive contains server API or implementation classes.'
+        dependsOn(sub.tasks.named('shadowJar'))
+        doLast {
+            def jarFile = sub.tasks.named('shadowJar').get().archiveFile.get().asFile
+            def forbidden = ['org/bukkit/', 'org/bukkit/craftbukkit/', 'io/papermc/paper/',
+                             'org/spigotmc/', 'net/minecraft/']
+            def archive = new java.util.zip.ZipFile(jarFile)
+            try {
+                def matches = []
+                def classEntryCounts = [:].withDefault { 0 }
+                def entries = archive.entries()
+                while (entries.hasMoreElements()) {
+                    def entry = entries.nextElement()
+                    if (entry.directory) {
+                        continue
+                    }
+                    if (forbidden.any { prefix -> entry.name.startsWith(prefix) }) {
+                        matches << entry.name
+                    }
+                    if (entry.name.endsWith('.class')) {
+                        classEntryCounts[entry.name]++
+                    }
+                }
+                if (!matches.isEmpty()) {
+                    throw new GradleException("Server classes were bundled in ${jarFile.name}: ${matches.take(20)}")
+                }
+                def duplicateClasses = classEntryCounts.findAll { name, count -> count > 1 }.keySet()
+                if (!duplicateClasses.isEmpty()) {
+                    throw new GradleException("Duplicate class entries in ${jarFile.name}: ${duplicateClasses.take(20)}")
+                }
+
+                def preflightEntryName = 'com/darkspirit69/jadebridge/compat/RuntimePlatform.class'
+                def preflightEntry = archive.getEntry(preflightEntryName)
+                if (preflightEntry == null) {
+                    throw new GradleException("Java 21 runtime preflight is missing from ${jarFile.name}")
+                }
+                def preflightMajor = new java.io.DataInputStream(archive.getInputStream(preflightEntry)).withCloseable {
+                    it.readInt()
+                    it.readUnsignedShort()
+                    it.readUnsignedShort()
+                }
+                if (preflightMajor != 65) {
+                    throw new GradleException("${preflightEntryName} in ${jarFile.name} must be Java 21 classfile 65, found ${preflightMajor}")
+                }
+            } finally {
+                archive.close()
+            }
+        }
+    }
+
+    sub.tasks.named('check') {
+        dependsOn(verifyPluginJar)
+    }
+
     sub.tasks.withType(JavaCompile).configureEach {
         options.encoding = 'UTF-8'
         options.release = target.javaRelease as int
+    }
+
+    def toolchains = sub.extensions.getByType(org.gradle.jvm.toolchain.JavaToolchainService)
+
+    if (target.id == 'mc26_4') {
+        def bootstrapJarForAdapter = project(':compat-bootstrap').tasks.named('jar')
+        def universalCompiler = toolchains.compilerFor {
+            languageVersion = JavaLanguageVersion.of(25)
+        }
+        def universalClasses = sub.tasks.register('compileUniversalClassesJava21', JavaCompile) {
+            group = 'build'
+            description = 'Compiles combined-JAR 26.4 implementation classes to Java 21 bytecode for older Paper remappers.'
+            source = sub.sourceSets.main.allJava.matching {
+                exclude '**/JadeBridge.java'
+                exclude '**/JadeBridgeBootstrap.java'
+                exclude '**/command/**'
+                // update/** ships in the universal JAR: the /jadebridge version and
+                // status paths need the update gate (widened to JavaPlugin, C9).
+            }
+            // The update gate references the bootstrap UpdateGate interface, so the
+            // bootstrap JAR joins this task's classpath (mirrors the adapter task below).
+            classpath = sub.files(
+                    sub.sourceSets.main.compileClasspath,
+                    bootstrapJarForAdapter.map { it.archiveFile.get().asFile })
+            destinationDirectory = sub.layout.buildDirectory.dir('classes/universal-java21')
+            javaCompiler = universalCompiler
+            options.encoding = 'UTF-8'
+            options.release = 21
+            dependsOn(bootstrapJarForAdapter)
+        }
+        sub.tasks.register('compileUniversalPaper264Adapter', JavaCompile) {
+            group = 'build'
+            description = 'Compiles the Paper 26.4 adapter to Java 21 bytecode for the universal JAR.'
+            source = rootProject.file('compat-mc26_4/src/main/java/com/darkspirit69/jadebridge/adapter/mc26_4/Paper264Adapter.java')
+            classpath = sub.files(
+                    sub.sourceSets.main.compileClasspath,
+                    universalClasses.get().destinationDirectory,
+                    bootstrapJarForAdapter.map { it.archiveFile.get().asFile })
+            destinationDirectory = sub.layout.buildDirectory.dir('classes/universal-paper264-adapter')
+            javaCompiler = universalCompiler
+            dependsOn(universalClasses, bootstrapJarForAdapter)
+            options.encoding = 'UTF-8'
+            options.release = 21
+        }
     }
 
     sub.tasks.named('javadoc', Javadoc) {
@@ -137,7 +286,7 @@ def generateModrinthReleaseManifest = tasks.register('generateModrinthReleaseMan
     dependsOn(collectTargetJars)
 
     def pluginVersion = project.version.toString()
-    def targetsSnapshot = minecraftTargets
+    def targetsSnapshot = buildableTargets
     def outputFile = layout.buildDirectory.file('modrinth/release-manifest.json')
 
     inputs.property('pluginVersion', pluginVersion)
@@ -154,7 +303,7 @@ def generateModrinthReleaseManifest = tasks.register('generateModrinthReleaseMan
                 version_number  : "${pluginVersion}+mc${mc}",
                 version_type    : 'release',
                 game_versions   : [mc],
-                loaders         : ['paper', 'purpur', 'folia'],
+                loaders         : ['paper'],
                 featured        : true,
                 primary_file    : jarName,
                 artifact_path   : "build/libs/${jarName}",
@@ -177,19 +326,325 @@ def generateModrinthReleaseManifest = tasks.register('generateModrinthReleaseMan
     }
 }
 
-minecraftTargets.each { target ->
+buildableTargets.each { target ->
     def capId = target.id.capitalize()
     tasks.register("build${capId}", Copy) {
         group = 'build'
         description = "Builds and tests JadeBridge for Minecraft ${target.minecraftVersion} (${target.id}) and copies its JAR into build/libs."
-        dependsOn(":targets:${target.id}:build")
-        from(project(":targets:${target.id}").tasks.named('shadowJar'))
+        dependsOn(":compat-${target.id}:build")
+        from(project(":compat-${target.id}").tasks.named('shadowJar'))
         into layout.buildDirectory.dir('libs')
     }
 }
 
+// Keep each API/NMS-bound 26.x implementation behind its own Paper plugin classloader.
+// The nested payloads are resources, not top-level class entries, so the universal bootstrap
+// and Paper's outer-jar remapper cannot eagerly scan incompatible target bytecode.
+def embedded26Targets = buildableTargets.findAll { it.id in ['mc26_1_2', 'mc26_2', 'mc26_3'] }
+def embeddedTargetJars = embedded26Targets.collectEntries { target ->
+    def targetProject = project(":compat-${target.id}")
+    def capId = target.id.split('_').collect { it.capitalize() }.join('')
+    def descriptorFile = layout.buildDirectory.file("embedded-target-descriptors/${target.id}/plugin.yml")
+    def descriptorTask = tasks.register("generateEmbeddedDescriptor${capId}") {
+        group = 'build'
+        outputs.file(descriptorFile)
+        doLast {
+            def descriptor = """name: JadeBridgeRuntime
+version: '${rootProject.version}'
+main: com.darkspirit69.jadebridge.JadeBridge
+api-version: '${target.paperApiVersion}'
+description: JadeBridge exact Paper ${target.minecraftVersion} runtime payload
+folia-supported: true
+permissions:
+  jadebridge.admin:
+    description: Allows JadeBridge administration
+    default: op
+"""
+            def file = descriptorFile.get().asFile
+            file.parentFile.mkdirs()
+            file.setText(descriptor, 'UTF-8')
+        }
+    }
+    def payloadJar = tasks.register("packageEmbedded${capId}Runtime", Jar) {
+        group = 'build'
+        description = "Packages the exact ${target.minecraftVersion} plugin behind a nested plugin classloader."
+        archiveFileName = "${target.id}.jar"
+        destinationDirectory = layout.buildDirectory.dir('embedded-targets')
+        dependsOn(targetProject.tasks.named('shadowJar'), descriptorTask)
+        from({ zipTree(targetProject.tasks.named('shadowJar').get().archiveFile.get().asFile) }) {
+            exclude 'META-INF/MANIFEST.MF'
+            exclude 'paper-plugin.yml'
+            exclude 'plugin.yml'
+        }
+        from(descriptorFile)
+    }
+    [(target.id): payloadJar]
+}
+
+def bootstrapJar = project(':compat-bootstrap').tasks.named('jar')
+def mc264TargetJar = project(':compat-mc26_4').tasks.named('shadowJar')
+def mc264UniversalClasses = project(':compat-mc26_4').tasks.named('compileUniversalClassesJava21')
+def mc264AdapterClass = project(':compat-mc26_4').tasks.named('compileUniversalPaper264Adapter')
+def legacyAdapterCompileTasks = legacyAdapterProjectPaths.collect { project(":${it}").tasks.named('compileJava') }
+
+// The 1.21.6/1.21.7 and 1.21.9/1.21.10 adapter pairs share byte-identical sources: the
+// higher version's module compiles the lower version's source tree, and the universal JAR
+// packs only the lower version's compiled copy. This check proves both compilations emit
+// byte-identical classes, so the single packed copy links safely on both server versions.
+def verifySharedAdapterParity = tasks.register('verifySharedAdapterParity') {
+    group = 'verification'
+    description = 'Proves the shared exact-version adapter sources compile to byte-identical classes in both consuming modules.'
+    dependsOn(legacyAdapterCompileTasks)
+    doLast {
+        def pairs = [
+            [ref: ':compat-mc1_21_6', consumer: ':compat-mc1_21_7',
+             root: 'com/darkspirit69/jadebridge/adapter/mc1_21_6'],
+            [ref: ':compat-mc1_21_9', consumer: ':compat-mc1_21_10',
+             root: 'com/darkspirit69/jadebridge/adapter/mc1_21_9'],
+        ]
+        // Contributors compile the shared protocol subtree; byte-identical output proves the
+        // shared wire/registry code is era-independent (the adapter base itself compiles per
+        // era for type-checking only — the universal JAR always packs module 6's copy).
+        ['1', '3', '4', '5', '8', '9', '10', '11'].each { suffix ->
+            pairs << [ref: ':compat-mc1_21_6', consumer: ":compat-mc1_21_${suffix}",
+                      root: 'com/darkspirit69/jadebridge/adapter/mc1_21_6/protocol']
+        }
+        def sha256 = { File f ->
+            def md = java.security.MessageDigest.getInstance('SHA-256')
+            f.withInputStream { input ->
+                def buffer = new byte[8192]
+                int read
+                while ((read = input.read(buffer)) > 0) {
+                    md.update(buffer, 0, read)
+                }
+            }
+            md.digest().collect { String.format('%02x', it) }.join()
+        }
+        def collectClasses = { File root ->
+            def classes = [:]
+            root.eachFileRecurse { file ->
+                if (file.isFile()) {
+                    classes[file.absolutePath.substring(root.absolutePath.length())] = file
+                }
+            }
+            classes
+        }
+        pairs.each { pair ->
+            def refRoot = new File(project(pair.ref).layout.buildDirectory.dir('classes/java/main').get().asFile, pair.root)
+            def consumerRoot = new File(project(pair.consumer).layout.buildDirectory.dir('classes/java/main').get().asFile, pair.root)
+            if (!refRoot.isDirectory() || !consumerRoot.isDirectory()) {
+                throw new GradleException("Missing shared adapter classes: ${refRoot} / ${consumerRoot}")
+            }
+            def refClasses = collectClasses(refRoot)
+            def consumerClasses = collectClasses(consumerRoot)
+            def missing = refClasses.keySet() - consumerClasses.keySet()
+            def extra = consumerClasses.keySet() - refClasses.keySet()
+            if (!missing.isEmpty() || !extra.isEmpty()) {
+                throw new GradleException("Shared adapter class set mismatch for ${pair.root}: missing=${missing}, extra=${extra}")
+            }
+            def mismatched = refClasses.keySet().findAll { path ->
+                sha256(refClasses[path]) != sha256(consumerClasses[path])
+            }
+            if (!mismatched.isEmpty()) {
+                throw new GradleException("Shared adapter bytecode differs between ${pair.ref} and ${pair.consumer} for: ${mismatched}")
+            }
+            logger.lifecycle("Shared adapter parity OK (${pair.ref} == ${pair.consumer}): ${refClasses.size()} classes under ${pair.root}")
+        }
+    }
+}
+def universalJar = tasks.register('universalJar', Jar) {
+    group = 'build'
+    description = 'Builds the universal Java 21 Bukkit bootstrap plus exact Paper 1.21 legacy adapters and 26.4 payload.'
+    archiveFileName = 'JadeBridge-universal.jar'
+    destinationDirectory = layout.buildDirectory.dir('universal')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    dependsOn(bootstrapJar, mc264TargetJar, mc264UniversalClasses, mc264AdapterClass,
+            legacyAdapterCompileTasks, verifySharedAdapterParity, embeddedTargetJars.values())
+    from({ zipTree(bootstrapJar.get().archiveFile.get().asFile) }) {
+        exclude 'META-INF/MANIFEST.MF'
+    }
+    from({ zipTree(mc264TargetJar.get().archiveFile.get().asFile) }) {
+        exclude 'META-INF/MANIFEST.MF'
+        exclude 'paper-plugin.yml'
+        // Replace 26.4 project classes with Java 21 classfiles. Paper 1.21.1's
+        // plugin remapper uses ASM 9.7.1 and cannot even inspect Java 25 classfiles.
+        exclude { details ->
+            details.path.endsWith('.class')
+                    && details.path.startsWith('com/darkspirit69/jadebridge/')
+                    && !details.path.startsWith('com/darkspirit69/jadebridge/lib/')
+        }
+    }
+    from({ mc264UniversalClasses.get().destinationDirectory.get().asFile })
+    from({ mc264AdapterClass.get().destinationDirectory.get().asFile })
+    // Exact-version Java 21 adapters compile separately against their target Paper server APIs.
+    legacyAdapterCompileTasks.each { compileTask ->
+            def consumingProject = compileTask.get().path
+            from({ compileTask.get().destinationDirectory.get().asFile }) {
+                // Modules that compile a shared producer tree pack only the producer's
+                // copy of that tree (byte-proven identical by verifySharedAdapterParity).
+                if (consumingProject != ':compat-mc1_21_6:compileJava'
+                        && consumingProject in [
+                        ':compat-mc1_21_1:compileJava', ':compat-mc1_21_3:compileJava',
+                        ':compat-mc1_21_4:compileJava', ':compat-mc1_21_5:compileJava',
+                        ':compat-mc1_21_7:compileJava', ':compat-mc1_21_8:compileJava',
+                        ':compat-mc1_21_9:compileJava', ':compat-mc1_21_10:compileJava',
+                        ':compat-mc1_21_11:compileJava']) {
+                    exclude 'com/darkspirit69/jadebridge/adapter/mc1_21_6/**'
+                }
+                if (consumingProject == ':compat-mc1_21_10:compileJava') {
+                    // Paper12110Adapter extends the shared Paper1219Adapter sources; only the
+                    // 1.21.9-compiled copy is packed (byte-proven identical by verifySharedAdapterParity).
+                    exclude 'com/darkspirit69/jadebridge/adapter/mc1_21_9/**'
+                }
+                if (consumingProject != ':compat-mc1_21_6:compileJava') {
+                    // EraCommandBridgeSupport compiles from src/compat-shared/legacy-bridge
+                    // into every legacy module (Paper1216Adapter, which all of them compile,
+                    // references it); pack only module 6's copy — the same single-copy rule
+                    // the shared adapter subtree already follows.
+                    exclude 'com/darkspirit69/jadebridge/universal/EraCommandBridgeSupport.class'
+                }
+            }
+    }
+    embeddedTargetJars.each { targetId, targetJar ->
+        from(targetJar) {
+            into 'META-INF/jadebridge/payloads'
+            rename { "${targetId}.jar" }
+        }
+    }
+}
+
+def verifyUniversalJar = tasks.register('verifyUniversalJar') {
+    group = 'verification'
+    description = 'Verifies class versions, unique entries, and no bundled server/API classes in the universal JAR.'
+    dependsOn(universalJar)
+    doLast {
+        def file = universalJar.get().archiveFile.get().asFile
+        def forbidden = ['org/bukkit/', 'org/spigotmc/', 'io/papermc/paper/', 'net/minecraft/', 'com/mojang/']
+        def names = [:].withDefault { 0 }
+        def archive = new java.util.zip.ZipFile(file)
+        try {
+            def entries = archive.entries()
+            while (entries.hasMoreElements()) {
+                def entry = entries.nextElement()
+                if (entry.directory) continue
+                if (forbidden.any { entry.name.startsWith(it) }) {
+                    throw new GradleException("Server/API class bundled in universal JAR: ${entry.name}")
+                }
+                if (entry.name.endsWith('.class')) {
+                    names[entry.name]++
+                    def classMajor = new java.io.DataInputStream(archive.getInputStream(entry)).withCloseable {
+                        it.readInt(); it.readUnsignedShort(); it.readUnsignedShort()
+                    }
+                    if (classMajor > 65) {
+                        throw new GradleException("${entry.name}: universal JAR classes must be Java 21-readable by Paper 1.21.1's remapper (major <= 65), found ${classMajor}")
+                    }
+                }
+            }
+            def duplicateNames = names.findAll { name, count -> count > 1 }.keySet()
+            if (!duplicateNames.isEmpty()) {
+                throw new GradleException("Duplicate classes in universal JAR: ${duplicateNames.take(20)}")
+            }
+            if (archive.getEntry('plugin.yml') == null || archive.getEntry('paper-plugin.yml') != null) {
+                throw new GradleException('Universal JAR must contain plugin.yml only, not a Paper plugin descriptor.')
+            }
+            embedded26Targets.each { target ->
+                def payloadEntryName = "META-INF/jadebridge/payloads/${target.id}.jar"
+                def payloadEntry = archive.getEntry(payloadEntryName)
+                if (payloadEntry == null || payloadEntry.size <= 0) {
+                    throw new GradleException("Missing embedded ${target.minecraftVersion} runtime payload ${payloadEntryName}")
+                }
+                def nested = new java.util.zip.ZipInputStream(archive.getInputStream(payloadEntry))
+                def nestedNames = [] as Set
+                def hasLegacyDescriptor = false
+                def hasMainClass = false
+                try {
+                    def nestedEntry
+                    while ((nestedEntry = nested.nextEntry) != null) {
+                        nestedNames << nestedEntry.name
+                        if (nestedEntry.name == 'plugin.yml') hasLegacyDescriptor = true
+                        if (nestedEntry.name == 'paper-plugin.yml') {
+                            throw new GradleException("Embedded ${target.minecraftVersion} payload must use plugin.yml, not paper-plugin.yml")
+                        }
+                        if (nestedEntry.name == 'com/darkspirit69/jadebridge/JadeBridge.class') hasMainClass = true
+                    }
+                } finally {
+                    nested.close()
+                }
+                if (!hasLegacyDescriptor || !hasMainClass) {
+                    throw new GradleException("Embedded ${target.minecraftVersion} runtime payload is missing its descriptor or entry point")
+                }
+            }
+            legacyAdapterProjectPaths.each { projectName ->
+                def projectPath = ":${projectName}"
+                def adapterRoot = project(projectPath).layout.buildDirectory.dir('classes/java/main').get().asFile
+                fileTree(adapterRoot).matching { include '**/*.class' }.files.each { classFile ->
+                    def entryName = adapterRoot.toPath().relativize(classFile.toPath()).toString()
+                            .replace(java.io.File.separator, '/')
+                    def entry = archive.getEntry(entryName)
+                    if (entry == null) {
+                        throw new GradleException("Missing isolated Java 21 adapter helper ${entryName} in universal JAR")
+                    }
+                    def actualMajor = new java.io.DataInputStream(archive.getInputStream(entry)).withCloseable {
+                        it.readInt(); it.readUnsignedShort(); it.readUnsignedShort()
+                    }
+                    if (actualMajor != 65) {
+                        throw new GradleException("${entryName}: legacy adapter classes must be Java 21 classfile 65, got ${actualMajor}")
+                    }
+                }
+            }
+            // The combined artifact is expected to package the exact Java 21 compile output.
+            // Compare this class byte-for-byte so bundling cannot silently alter the symbolic
+            // RegistryAccess method descriptor that caused the Paper 1.21 linkage failure.
+            def collectorPath = 'com/darkspirit69/jadebridge/adapter/mc1_21_0/protocol/Jade15_1_5ShearableBlockCollector.class'
+            def compiledCollector = project(':compat-mc1_21_0').layout.buildDirectory
+                    .file("classes/java/main/${collectorPath}").get().asFile
+            def packagedCollector = archive.getEntry(collectorPath)
+            if (!compiledCollector.isFile() || packagedCollector == null) {
+                throw new GradleException("Missing compiled or packaged Paper 1.21 collector class: ${collectorPath}")
+            }
+            def packagedBytes = archive.getInputStream(packagedCollector).withCloseable { it.readAllBytes() }
+            if (!java.util.Arrays.equals(compiledCollector.bytes, packagedBytes)) {
+                throw new GradleException("Universal JAR changed ${collectorPath} from its compile output")
+            }
+            logger.lifecycle("Verified universal JAR preserves ${collectorPath} byte-for-byte from compile output.")
+            [
+                'com/darkspirit69/jadebridge/universal/JadeBridgeUniversalPlugin.class': 65,
+                'com/darkspirit69/jadebridge/adapter/mc1_21_0/Paper1210LegacyAdapter.class': 65,
+                'com/darkspirit69/jadebridge/adapter/mc1_21_1/Paper1211LegacyAdapter.class': 65,
+                'com/darkspirit69/jadebridge/adapter/mc1_21_3/Paper1213LegacyAdapter.class': 65,
+                'com/darkspirit69/jadebridge/adapter/mc1_21_4/Paper1214Adapter.class': 65,
+                'com/darkspirit69/jadebridge/adapter/mc1_21_5/Paper1215Adapter.class': 65,
+                'com/darkspirit69/jadebridge/adapter/mc1_21_6/Paper1216Adapter.class': 65,
+                'com/darkspirit69/jadebridge/adapter/mc1_21_7/Paper1217Adapter.class': 65,
+                'com/darkspirit69/jadebridge/adapter/mc1_21_8/Paper1218Adapter.class': 65,
+                'com/darkspirit69/jadebridge/adapter/mc1_21_9/Paper1219Adapter.class': 65,
+                'com/darkspirit69/jadebridge/adapter/mc1_21_10/Paper12110Adapter.class': 65,
+                'com/darkspirit69/jadebridge/adapter/mc1_21_11/Paper12111Adapter.class': 65,
+                'com/darkspirit69/jadebridge/adapter/mc26_4/Paper264Adapter.class': 65,
+            ].each { entryName, expectedMajor ->
+                def entry = archive.getEntry(entryName)
+                if (entry == null) throw new GradleException("Missing ${entryName} in universal JAR")
+                def actualMajor = new java.io.DataInputStream(archive.getInputStream(entry)).withCloseable {
+                    it.readInt(); it.readUnsignedShort(); it.readUnsignedShort()
+                }
+                if (actualMajor != expectedMajor) {
+                    throw new GradleException("${entryName}: expected classfile ${expectedMajor}, got ${actualMajor}")
+                }
+            }
+        } finally {
+            archive.close()
+        }
+    }
+}
+
 tasks.named('assemble') {
-    dependsOn(collectTargetJars, generateModrinthReleaseManifest)
+    dependsOn(collectTargetJars, generateModrinthReleaseManifest, universalJar)
+}
+
+tasks.named('check') {
+    dependsOn(':bukkit-core:check', ':compat-bootstrap:test', verifyUniversalJar)
+    legacyAdapterProjectPaths.each { projectName -> dependsOn(":${projectName}:check") }
 }
 
 tasks.named('check') {
@@ -199,6 +654,8 @@ tasks.named('check') {
 }
 
 tasks.named('clean') {
+    dependsOn(':bukkit-core:clean', ':compat-bootstrap:clean')
+    legacyAdapterProjectPaths.each { projectName -> dependsOn(":${projectName}:clean") }
     targetProjects.each { entry ->
         dependsOn(entry.project.tasks.named('clean'))
     }

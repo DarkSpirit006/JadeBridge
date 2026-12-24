@@ -1,8 +1,8 @@
 package com.darkspirit69.jadebridge.provider.entity;
 
+import com.darkspirit69.jadebridge.ResourceId;
 import com.darkspirit69.jadebridge.provider.EntityContext;
 import com.darkspirit69.jadebridge.provider.EntityDataProvider;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.entity.Mob;
 
@@ -10,13 +10,13 @@ import net.minecraft.world.entity.Mob;
 public final class PetArmorProvider implements EntityDataProvider {
 
     public static final PetArmorProvider INSTANCE = new PetArmorProvider();
-    public static final Identifier ID = Identifier.withDefaultNamespace("pet_armor");
+    public static final ResourceId ID = ResourceId.withDefaultNamespace("pet_armor");
 
     private PetArmorProvider() {
     }
 
     @Override
-    public Identifier id() {
+    public ResourceId id() {
         return ID;
     }
 

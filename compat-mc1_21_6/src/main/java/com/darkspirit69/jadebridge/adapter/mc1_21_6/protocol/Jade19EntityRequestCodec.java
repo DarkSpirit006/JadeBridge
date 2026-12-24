@@ -1,0 +1,62 @@
+package com.darkspirit69.jadebridge.adapter.mc1_21_6.protocol;
+
+import io.netty.buffer.Unpooled;
+import java.util.List;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import org.joml.Vector3f;
+
+/** Decoder for Jade 19.0.1 EntityAccessorImpl.SyncData and RequestEntityPacket.CODEC at commit 20facf3c3ab60e45fa7ee19d6dd0a38756c61025. */
+public class Jade19EntityRequestCodec {
+    public static final int MOB_GROWTH_PROVIDER_INDEX = 0;
+    public static final int STATUS_EFFECTS_PROVIDER_INDEX = 1;
+    public static final int MAX_PROVIDERS = 256;
+    public static final int MAX_PACKET_BYTES = 32 * 1024;
+
+    protected Jade19EntityRequestCodec() {
+    }
+
+    public static Request decode(byte[] bytes, RegistryAccess registryAccess) {
+        if (bytes == null || bytes.length == 0 || bytes.length > MAX_PACKET_BYTES) {
+            throw new IllegalArgumentException("Invalid Jade request_entity payload length");
+        }
+        RegistryFriendlyByteBuf input = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(bytes), registryAccess);
+        try {
+            // Pinned upstream order: showDetails BOOL, entity id VAR_INT, partIndex VAR_INT,
+            // hitVec VECTOR3F; RequestEntityPacket appends provider-index list afterwards.
+            boolean showDetails = ByteBufCodecs.BOOL.decode(input);
+            int entityId = ByteBufCodecs.VAR_INT.decode(input);
+            int partIndex = ByteBufCodecs.VAR_INT.decode(input);
+            Object decodedHitVector = ByteBufCodecs.VECTOR3F.decode(input);
+            Vector3f hitVector = new Vector3f((org.joml.Vector3fc) decodedHitVector);
+            if (entityId < 0) {
+                throw new IllegalArgumentException("Negative Jade entity id: " + entityId);
+            }
+            // The adapter deliberately supports ordinary entities only. Ender-dragon part
+            // requests are rejected until their parent/part mapping has its own tests.
+            if (partIndex != -1) {
+                throw new IllegalArgumentException("Unsupported Jade entity part index: " + partIndex);
+            }
+            if (!Float.isFinite(hitVector.x) || !Float.isFinite(hitVector.y) || !Float.isFinite(hitVector.z)) {
+                throw new IllegalArgumentException("Non-finite Jade entity hit vector");
+            }
+            return new Request(showDetails, entityId, partIndex, hitVector, EntityRequestWire.readProviders(input));
+        } catch (RuntimeException e) {
+            if (e instanceof IllegalArgumentException illegal) {
+                throw illegal;
+            }
+            throw new IllegalArgumentException("Malformed or truncated Jade request_entity payload", e);
+        } finally {
+            input.release();
+        }
+    }
+
+    public record Request(
+            boolean showDetails,
+            int entityId,
+            int partIndex,
+            Vector3f hitVector,
+            List<Integer> providerIndices) {
+    }
+}
