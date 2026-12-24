@@ -497,6 +497,13 @@ def universalJar = tasks.register('universalJar', Jar) {
                     // 1.21.9-compiled copy is packed (byte-proven identical by verifySharedAdapterParity).
                     exclude 'com/darkspirit69/jadebridge/adapter/mc1_21_9/**'
                 }
+                if (consumingProject != ':compat-mc1_21_6:compileJava') {
+                    // EraCommandBridgeSupport compiles from src/compat-shared/legacy-bridge
+                    // into every legacy module (Paper1216Adapter, which all of them compile,
+                    // references it); pack only module 6's copy — the same single-copy rule
+                    // the shared adapter subtree already follows.
+                    exclude 'com/darkspirit69/jadebridge/universal/EraCommandBridgeSupport.class'
+                }
             }
     }
     embeddedTargetJars.each { targetId, targetJar ->

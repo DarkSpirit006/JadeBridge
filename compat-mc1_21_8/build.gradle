@@ -15,6 +15,10 @@ java {
 sourceSets {
     main {
         java.srcDir rootProject.file('compat-mc1_21_6/src/main/java')
+        // Shared EraCommandBridge debug/GUI bodies referenced by Paper1216Adapter
+        // (src/compat-shared/legacy-bridge; the universal JAR packs only the
+        // compat-mc1_21_6 copy — see the root universalJar pack rules).
+        java.srcDir rootProject.file('src/compat-shared/legacy-bridge/java')
     }
 }
 

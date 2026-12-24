@@ -32,6 +32,15 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
+// Shared EraCommandBridge debug/GUI bodies (one copy with per-era plugin
+// hooks, extracted from the Paper1210/Paper1216 duplicate). This module's
+// compilation is the copy the universal JAR packs.
+sourceSets {
+    main {
+        java.srcDir rootProject.file('src/compat-shared/legacy-bridge/java')
+    }
+}
+
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
     options.release = 21
